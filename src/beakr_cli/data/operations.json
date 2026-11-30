@@ -3908,10 +3908,11 @@
       "type": "string"
      },
      {
-      "description": "links: in (default) or out.",
+      "description": "links: in (default), out, or both.",
       "enum": [
        "in",
-       "out"
+       "out",
+       "both"
       ],
       "name": "direction",
       "required": false,
