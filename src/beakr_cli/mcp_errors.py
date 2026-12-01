@@ -171,12 +171,16 @@ async def call_api(request: Callable[[AsyncBeakr], Awaitable[T]]) -> T:
                     describe_error(response), request=response.request, response=response
                 )
                 if refused.fields.get("error_code") == scope_session.PROJECT_REQUIRED:
-                    # The API's fix names its own parameter and route; say it as tools do.
+                    # The API's fix names its own parameter and route; say it as tools
+                    # do, with the session's projects the refusal lists.
+                    named = scope_session.projects_named(
+                        scope_session.refusal_field(exc, "projects")
+                    )
                     refused.fields = {
                         **refused.fields,
-                        "fix": "Pass `scope` (the project's name or id) with one of this "
-                        "session's projects (session_status lists them), and call once for "
-                        "each project you need.",
+                        "fix": "Pass `scope` (the project's name or id) with the one of this "
+                        "session's projects that holds what you need, and call once for each "
+                        "project you need. " + (named or "session_status lists them."),
                     }
                 raise refused from exc
     raise AssertionError("unreachable")  # pragma: no cover

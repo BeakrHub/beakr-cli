@@ -895,15 +895,38 @@ def explain_refusal(exc: BaseException) -> BaseException:
             ),
         )
     if exc.code == PROJECT_REQUIRED and not isinstance(exc, SessionScopeError):
+        named = projects_named(refusal_field(exc, "projects"))
         return SessionScopeError(
             exc.message,
             code=PROJECT_REQUIRED,
             fix=(
-                "Name one of the session's projects with --project (`beakr session show` "
-                "lists them), and run the command once for each project you need."
+                "Name the session's project that holds what you need with --project, and run "
+                "the command once for each project you need. "
+                + (named or "`beakr session show` lists them.")
             ),
         )
     return exc
+
+
+def projects_named(projects: Any) -> str:
+    """The session's projects a ``session_project_required`` refusal lists, as one sentence.
+
+    The engine names them with their descriptions (Octant, 30 Nov 2026: agents
+    refused for naming no project left Beakr instead of picking the one whose
+    description named the program). "" when the refusal lists none (an older
+    engine), so the caller says where to look instead.
+    """
+    if not isinstance(projects, list):
+        return ""
+    shown = []
+    for project in projects:
+        if not isinstance(project, dict) or not project.get("id"):
+            continue
+        line = f"{project.get('name') or 'Untitled'} (id: {project['id']})"
+        if project.get("description"):
+            line += f": {project['description']}"
+        shown.append(line)
+    return f"The session's projects: {'; '.join(shown)}." if shown else ""
 
 
 def refusal_field(exc: BeakrError, name: str) -> Any:
