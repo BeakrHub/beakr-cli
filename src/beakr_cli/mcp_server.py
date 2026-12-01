@@ -78,9 +78,13 @@ _INSTRUCTIONS_TEMPLATE = (
     "composed from several sources, not for a lookup. It is quick by default (one search, "
     "within 15 seconds); quick=false takes minutes and is for questions about connected "
     "services.{integrations}{start}\n\n"
-    "Scope: pass 'scope' (a project name or id) to work in one project, or omit it to read "
-    "everything you can see; list_projects names them, the user's personal project "
-    "included (project_type='personal').\n\n"
+    "Projects: name a project to work in it alone. knowledge_base takes it as 'scope'; "
+    "research, documents and read_file take it as 'project' (a project's name or id). Left "
+    "out, a read or research covers every project you can read. When a question names a "
+    "program, product, customer or person and you do not know which project holds it, call "
+    "list_projects first: it lists every project with its description, the user's personal "
+    "project included (project_type='personal'). Pick the project whose description names "
+    "the subject.\n\n"
     "WRITE BACK with knowledge_base_write, often and without being asked. This is half "
     "of the job: Beakr knows only what is written to it, and what you worked out in this "
     "session is gone when it ends unless you save it. What to write, before you finish a "
@@ -145,12 +149,10 @@ BOUNDARIES_INSTRUCTIONS = (
     'id it names>", or ask the user. '
     "When a write is refused, tell the user and start a new session (a new agent "
     "conversation) to work in the other project. "
-    "Choosing the project: when you do not know which project holds what you are asked "
-    "about (a program, product or person named by its common name), call list_projects "
-    "and pick by the names and descriptions. research in this session must name one "
-    "(scope). A call refused for naming no project (session_project_required) lists this "
-    "session's projects with their descriptions: call again with the one that fits "
-    "instead of answering without Beakr."
+    "A read or research naming no project covers this session's projects, less locked "
+    "ones it has not touched. A call refused for naming no project "
+    "(session_project_required) lists this session's projects with their descriptions: "
+    "call again with the one that fits instead of answering without Beakr."
 )
 
 
@@ -1027,7 +1029,16 @@ async def documents(
 @mcp.tool(**tool_surface.tool_kwargs("research"))
 async def research(
     query: str,
-    project: str = "",
+    project: Annotated[
+        str,
+        Field(
+            description="The project to research: its name or id from list_projects. Name it "
+            "when you know which project holds the subject; a project's description says what "
+            "it holds. Left out, research covers every project you can read (in a Beakr "
+            "session, the session's projects less locked ones it has not touched). `scope` "
+            "and `project_id` are read as the same argument."
+        ),
+    ] = "",
     quick: bool = True,
     sources: SourceMode = DEFAULT_SOURCE_MODE,
 ) -> dict:
@@ -1041,8 +1052,11 @@ async def research(
     exhaustive questions, or when a quick answer is thin or stopped early. Use
     this as the primary tool for answering questions about the organization.
 
-    Preserve the user's question and scope when delegating: pass their original
-    wording, adding context only when needed. Do not silently restrict a broad
+    Preserve the user's question, and the project it is about, when delegating:
+    pass their original wording, adding context only when needed. When the
+    question names a program, product, customer or person and you do not know
+    which project holds it, call list_projects first and pass the project whose
+    description names it as ``project``. Do not silently restrict a broad
     concept to an exact taxonomy label. For counts, averages, all/none claims,
     inspect checked/not_checked coverage: citations support the listed evidence
     but do not establish that every qualifying record was found. Resolve material
@@ -1057,7 +1071,8 @@ async def research(
 
     Args:
         query: The question to answer.
-        project: Optional project name or ID to scope the search. ``scope`` and
+        project: The project to research, by name or ID from list_projects. Left
+            out, research covers every project you can read. ``scope`` and
             ``project_id`` are read as the same argument.
         quick: True (default) for a short cited answer within 15 seconds from
             one search of Knowledge and documents; False for the full

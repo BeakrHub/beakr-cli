@@ -734,7 +734,7 @@ class TieredMCPServer(MCPServer):
     async def _call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         from beakr_sdk.errors import APIConnectionError
 
-        from beakr_cli import mcp_call_shaping
+        from beakr_cli import mcp_call_shaping, scope_session
         from beakr_cli.capabilities import NOT_PROVIDED_CODE
         from beakr_cli.mcp_errors import ApiCallError
         from beakr_cli.mcp_tools_platform import ScopeNotFound
@@ -785,8 +785,19 @@ class TieredMCPServer(MCPServer):
             if isinstance(cause, ApiCallError):
                 if cause.fields.get("error_code") == NOT_PROVIDED_CODE:
                     await self.hide(name)
+                fields = dict(cause.fields)
+                if (
+                    fields.get("error_code") == scope_session.PROJECT_REQUIRED
+                    and "project" in declared
+                    and "scope" not in declared
+                    and fields.get("fix")
+                ):
+                    # Name the argument this tool lists: research, documents and
+                    # read_file take `project` (Octant, 30 Nov 2026: a fix saying
+                    # `scope` sent agents after a name research does not show).
+                    fields["fix"] = str(fields["fix"]).replace("`scope`", "`project`")
                 return _error_result(
-                    mcp_call_shaping.compact_error(name, {**cause.fields, "status": "error"})
+                    mcp_call_shaping.compact_error(name, {**fields, "status": "error"})
                 )
             if isinstance(cause, APIConnectionError):
                 return _error_result(unreachable_error(name, cause))
