@@ -66,7 +66,7 @@ You are not just a read interface. Writing back is half of the job. When the wor
 | `research` | When your client exposes it: Beakr composes one cited answer for you. For a lookup (a fact, a count, a name, a status) read Knowledge yourself with `knowledge_base`: it is faster and shows the rows themselves. Quick by default (one search of the knowledge base and documents, within 15 seconds); `quick=false` runs the full researcher (up to 150 seconds), which also reads connected services (Slack, Gmail, Calendar, Jira...): use it for a question about those services, not to make an answer complete. |
 | `integrations` | Live reads of the user's connected services (Slack, Drive, Gmail, Jira, Notion, Benchling...), as the user, with the read-only tools Beakr's own agent uses: `command: list` names the tools you can call and their options, `describe` with `tool` gives one tool's schema, and `call` with `tool` runs it with its options in `arguments` (`connector_id` when a service is connected twice). A call ends with a Sources list whose `source_ref` a Knowledge write accepts as a citation. For what the organization already knows, the knowledge base comes first. |
 | `show_proposal` / `accept_proposal` / `dismiss_proposal` | Review a staged proposal, which names who filed it ("filed by Dana Reyes via claude-code/2.1"); accept only when the user explicitly asks, passing the `content_hash` the write or `show_proposal` printed as `reviewed_hash`. A proposal that changed since it was shown is refused; one that changes a card's table rows is not accepted without the hash. Where the organization or project requires a person to accept what agents write, `accept_proposal` is refused (`person_review_required`) and nothing is applied; the hosted server's `show_proposal` says "Needs a person to accept". Tell the user it waits for them to accept in Beakr, and do not retry. |
-| `list_projects` | Discover projects (including the personal one) to use as `scope`. |
+| `list_projects` | Discover projects (including the personal one) and what each holds (its description), to pass as `scope` or `project`. |
 | `get_profile`, `wiki_stats`, `wiki_graph` | Org/project profile, counts, and the most-connected pages. |
 | `context` | The user's Beakr context for a project (its name or ID): profile, recent activity, relevant memories and skills. |
 | `conversations_search` / `import_conversation` | Find past agent sessions and chats that answered something; import a session transcript. |
@@ -119,7 +119,10 @@ User asks something you can only describe
   → knowledge_base sections {query}; then cat {page, section_id} on the best hit (a hit is Knowledge's own text: quote from the section or its source, not from the hit)
 
 User wants an answer composed from several sources, and research is available
-  → research(query=...)   (quick by default; quick=false only for questions about connected services)
+  → research(query=..., project=...)   (project: the one whose list_projects description names the subject; leave it out only for a question across projects. Quick by default; quick=false only for questions about connected services)
+
+User names a program, product, customer or person and you don't know which project holds it
+  → list_projects, pick the project whose description names it, then pass it as `scope` (knowledge_base) or `project` (research, documents, read_file)
 
 User asks for the most recent or largest X
   → knowledge_base rows {table: facts, page_type, attribute, order_by: when (or value), descending: true}; cat the top few, then their children for the executed documents
@@ -160,7 +163,7 @@ User wants to audit knowledge base quality
 
 ## Scoping
 
-- `knowledge_base` and `knowledge_base_write` take `scope`: a project name or ID. Omit it on reads to search everything the user can see.
+- `knowledge_base` and `knowledge_base_write` take `scope`: a project name or ID. Omit it on reads to search everything the user can see. When the question is about one program, product or customer, find its project first (`list_projects`, by description) and pass it: a search across every project can return hundreds of pages.
 - A `scope` that names no project the user can read is refused with the closest names (`scope_not_found`, or `scope_ambiguous` when several share the name); it is never widened to everything. Retry with a name or ID `list_projects` printed.
 - `research`, `documents`, `read_file`, `wiki_stats` and `wiki_graph` take `project`. Pass the project's ID from `list_projects` to work on every server; the local CLI server (`beakr mcp`) also accepts its name and refuses one that names no readable project as `scope` is refused. On `read_file` it opens only a file in that project.
 - The personal project is a project like any other: `list_projects` reports it with type `personal`. Pass its name or ID as the scope.

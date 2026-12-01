@@ -68,7 +68,7 @@ def test_the_cli_says_to_name_one_of_the_sessions_projects(monkeypatch):
 
 
 @respx.mock
-def test_beakr_mcp_says_to_pass_scope():
+def test_beakr_mcp_says_to_pass_the_project():
     from beakr_cli.mcp_server import mcp
 
     held = McpSession(folder=None)
@@ -82,7 +82,8 @@ def test_beakr_mcp_says_to_pass_scope():
     assert result.is_error
     body = json.loads(result.content[0].text)
     assert body["error_code"] == "session_project_required"
-    assert "Pass `scope`" in body["fix"] and "session_status lists them" in body["fix"]
+    # research lists `project`, so its fix names `project` (Octant, 30 Nov 2026).
+    assert "Pass `project`" in body["fix"] and "session_status lists them" in body["fix"]
 
 
 # Octant, 30 Nov 2026: an agent refused for naming no project left Beakr for Slack
@@ -116,7 +117,7 @@ def test_beakr_mcp_names_the_sessions_projects_with_their_descriptions():
 
     assert result.is_error
     fix = json.loads(result.content[0].text)["fix"]
-    assert "Pass `scope`" in fix
+    assert "Pass `project`" in fix
     assert f"Libra (id: {LIBRA}): Polaris program assays and decisions; Merak (id: {MERAK})." in fix
     # The engine's own route is not an MCP agent's to call.
     assert "GET /v1/sessions/current" not in fix
@@ -140,6 +141,35 @@ def test_the_instructions_say_to_pick_a_project_by_its_description_and_retry():
     from beakr_cli.mcp_server import instructions
 
     text = instructions()
-    assert "call list_projects and pick by the names and descriptions" in text
-    assert "research in this session must name one (scope)" in text
+    assert "call list_projects first" in text
+    assert "Pick the project whose description names the subject" in text
+    assert "research, documents and read_file take it as 'project'" in text
+    assert "A read or research naming no project covers this session's projects" in text
     assert "call again with the one that fits instead of answering without Beakr" in text
+    # The guidance no longer sends research to an argument it does not list.
+    assert "omit it to read everything" not in text
+
+
+
+def test_researchs_project_argument_is_described_in_its_schema():
+    from beakr_cli.mcp_server import mcp
+
+    tool = mcp._tool_manager.get_tool("research")
+    described = tool.parameters["properties"]["project"].get("description", "")
+    assert "list_projects" in described and "Left out, research covers" in described
+
+
+@respx.mock
+def test_a_project_refusal_through_research_names_its_project_argument():
+    from beakr_cli.mcp_server import mcp
+
+    held = McpSession(folder=None)
+    held.state = TokenState(SID, "bk_st_first", _later())
+    held.session = {"id": SID, "status": "active", "read_projects": [], "write_projects": []}
+    scope_session.ACTIVE = held
+    respx.post(f"{API}/v1/knowledge/research").respond(403, json=_LISTING_REFUSAL)
+
+    result = asyncio.run(mcp.call_tool("research", {"question": "Status of Polaris?"}))
+
+    fix = json.loads(result.content[0].text)["fix"]
+    assert "Pass `project`" in fix and "`scope`" not in fix
