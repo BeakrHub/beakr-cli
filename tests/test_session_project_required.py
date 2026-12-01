@@ -117,8 +117,7 @@ def test_beakr_mcp_names_the_sessions_projects_with_their_descriptions():
     assert result.is_error
     fix = json.loads(result.content[0].text)["fix"]
     assert "Pass `scope`" in fix
-    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions." in fix
-    assert f"Merak (id: {MERAK})" in fix
+    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions; Merak (id: {MERAK})." in fix
     # The engine's own route is not an MCP agent's to call.
     assert "GET /v1/sessions/current" not in fix
 
@@ -134,7 +133,7 @@ def test_the_cli_names_the_sessions_projects(monkeypatch):
     assert result.exit_code == 3, result.output
     text = " ".join(result.output.split())
     assert "--project" in text
-    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions." in text
+    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions;" in text
 
 
 def test_the_instructions_say_to_pick_a_project_by_its_description_and_retry():

@@ -923,8 +923,9 @@ def projects_named(projects: Any) -> str:
         if not isinstance(project, dict) or not project.get("id"):
             continue
         line = f"{project.get('name') or 'Untitled'} (id: {project['id']})"
-        if project.get("description"):
-            line += f": {project['description']}"
+        description = str(project.get("description") or "").rstrip(" .")
+        if description:
+            line += f": {description}"
         shown.append(line)
     return f"The session's projects: {'; '.join(shown)}." if shown else ""
 
@@ -2170,7 +2171,30 @@ def key_refused(exc: BaseException) -> SessionScopeError | None:
 
     if isinstance(exc, AuthenticationError) and getattr(exc, "response", None) is not None:
         return SessionScopeError(KEY_REFUSED_MESSAGE, code=KEY_REFUSED, fix=KEY_REFUSED_FIX)
-    return None
+    return other_key_refused(exc)
+
+
+#: The conversation's session was opened with another of the person's keys, one
+#: that reaches fewer projects than this one, so it cannot move to this key.
+OPENED_BY_ANOTHER_KEY = "session_opened_by_another_key"
+
+
+def other_key_refused(exc: BaseException) -> SessionScopeError | None:
+    """``403 session_opened_by_another_key``: not transient, and a new conversation fixes it.
+
+    The engine carries a session on to another of the person's keys (Octant,
+    30 Nov 2026), except one that would reach more projects than the key that
+    opened it. Retrying never helps, so this is never "retry shortly".
+    """
+    if not (isinstance(exc, BeakrError) and exc.code == OPENED_BY_ANOTHER_KEY):
+        return None
+    return SessionScopeError(
+        exc.message
+        or "This conversation's Beakr session was opened with another of your API keys.",
+        code=OPENED_BY_ANOTHER_KEY,
+        fix=NEW_CONVERSATION_FIX
+        + " Or use a key restricted to the projects of the key that opened it.",
+    )
 
 
 def _not_started(session: dict[str, Any]) -> bool:
