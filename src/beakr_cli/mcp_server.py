@@ -144,7 +144,13 @@ BOUNDARIES_INSTRUCTIONS = (
     'nothing is read or written: to go in, repeat the call with confirm_lock="<the project '
     'id it names>", or ask the user. '
     "When a write is refused, tell the user and start a new session (a new agent "
-    "conversation) to work in the other project."
+    "conversation) to work in the other project. "
+    "Choosing the project: when you do not know which project holds what you are asked "
+    "about (a program, product or person named by its common name), call list_projects "
+    "and pick by the names and descriptions. research in this session must name one "
+    "(scope). A call refused for naming no project (session_project_required) lists this "
+    "session's projects with their descriptions: call again with the one that fits "
+    "instead of answering without Beakr."
 )
 
 

@@ -63,7 +63,7 @@ def test_the_cli_says_to_name_one_of_the_sessions_projects(monkeypatch):
     assert result.exit_code == 3, result.output
     text = " ".join(result.output.split())
     assert "Research in a session must name a project" in text
-    assert "with --project (`beakr session show` lists them)" in text
+    assert "with --project" in text and "`beakr session show` lists them." in text
     assert "lacks the" not in text and "beakr keys create" not in text
 
 
@@ -83,3 +83,63 @@ def test_beakr_mcp_says_to_pass_scope():
     body = json.loads(result.content[0].text)
     assert body["error_code"] == "session_project_required"
     assert "Pass `scope`" in body["fix"] and "session_status lists them" in body["fix"]
+
+
+# Octant, 30 Nov 2026: an agent refused for naming no project left Beakr for Slack
+# and Notion. The engine's refusal now lists the session's projects with their
+# descriptions (``detail.projects``), and both surfaces pass them on.
+LIBRA = "5f0e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+MERAK = "6a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d"
+_LISTING_REFUSAL = {
+    "detail": {
+        **_REFUSAL["detail"],
+        "projects": [
+            {"id": LIBRA, "name": "Libra", "description": "Polaris program assays and decisions."},
+            {"id": MERAK, "name": "Merak", "description": ""},
+        ],
+    },
+    "error": _REFUSAL["error"],
+}
+
+
+@respx.mock
+def test_beakr_mcp_names_the_sessions_projects_with_their_descriptions():
+    from beakr_cli.mcp_server import mcp
+
+    held = McpSession(folder=None)
+    held.state = TokenState(SID, "bk_st_first", _later())
+    held.session = {"id": SID, "status": "active", "read_projects": [], "write_projects": []}
+    scope_session.ACTIVE = held
+    respx.post(f"{API}/v1/knowledge/research").respond(403, json=_LISTING_REFUSAL)
+
+    result = asyncio.run(mcp.call_tool("research", {"question": "Status of Polaris?"}))
+
+    assert result.is_error
+    fix = json.loads(result.content[0].text)["fix"]
+    assert "Pass `scope`" in fix
+    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions; Merak (id: {MERAK})." in fix
+    # The engine's own route is not an MCP agent's to call.
+    assert "GET /v1/sessions/current" not in fix
+
+
+@respx.mock
+def test_the_cli_names_the_sessions_projects(monkeypatch):
+    scope_session.save_state(TokenState(SID, "bk_st_shell", _later()))
+    monkeypatch.setenv(scope_session.SESSION_ENV, SID)
+    respx.post(f"{API}/v1/knowledge/research").respond(403, json=_LISTING_REFUSAL)
+
+    result = runner.invoke(app, ["research", "Status of Polaris?"])
+
+    assert result.exit_code == 3, result.output
+    text = " ".join(result.output.split())
+    assert "--project" in text
+    assert f"Libra (id: {LIBRA}): Polaris program assays and decisions;" in text
+
+
+def test_the_instructions_say_to_pick_a_project_by_its_description_and_retry():
+    from beakr_cli.mcp_server import instructions
+
+    text = instructions()
+    assert "call list_projects and pick by the names and descriptions" in text
+    assert "research in this session must name one (scope)" in text
+    assert "call again with the one that fits instead of answering without Beakr" in text

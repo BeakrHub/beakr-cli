@@ -121,3 +121,30 @@ def test_the_gate_answers_a_revoked_key_without_retry(monkeypatch):
     assert refusal["error_code"] == "unauthorized"
     assert "Retry shortly" not in f"{refusal['message']} {refusal['fix']}"
     assert "Settings › Developer" in refusal["fix"]
+
+
+@respx.mock
+def test_a_session_another_narrower_key_opened_says_start_a_new_conversation():
+    # Octant, 30 Nov 2026: the engine now carries a conversation's session on to
+    # the person's new key, except a key reaching more projects than the one
+    # that opened it. That refusal is not transient: never "retry shortly".
+    message = (
+        "This session was opened with another of your API keys, which reaches fewer "
+        "projects than this one, so it cannot move to this key. Start a new session."
+    )
+    respx.post(f"{API}/v1/sessions").respond(
+        403,
+        json={
+            "detail": {"code": "session_opened_by_another_key", "message": message},
+            "error": {"code": "session_opened_by_another_key", "message": message},
+        },
+    )
+    held = McpSession(folder=None, agent="conv-1")
+
+    with pytest.raises(SessionScopeError) as refused:
+        asyncio.run(held.ensure_started())
+
+    assert refused.value.code == "session_opened_by_another_key"
+    assert "opened with another of your API keys" in refused.value.message
+    assert "Start a new agent conversation" in (refused.value.fix or "")
+    assert "Retry shortly" not in f"{refused.value.message} {refused.value.fix}"
