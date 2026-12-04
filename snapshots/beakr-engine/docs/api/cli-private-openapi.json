@@ -54,7 +54,7 @@
      },
      "details": {
       "additionalProperties": true,
-      "description": "Structured context for this error; `{}` when there is none. A validation error lists every failing field in `errors`; a scope refusal names `required_scope`.",
+      "description": "Structured context for this error; `{}` when there is none. A validation error lists every failing field in `errors`; a scope refusal names `required_scope`. A session refusal that needs a project (`session_project_required`) also lists the session's projects in `projects`, each `id`, `name` and a one-line `description`.",
       "properties": {
        "errors": {
         "description": "Every field that failed validation (422 only).",

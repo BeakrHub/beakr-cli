@@ -4,9 +4,37 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## Unreleased
+## beakr-cli 0.9.0 (2026-11-30)
 
 ### Changes
+
+- `GET /v1/projects/{project_id}/sources/{attachment_id}/tracked-items`: a
+  failed item's `reason_code` may be `read_failed`: Beakr hit an error reading
+  it from the source, so nothing of it reached Knowledge, and the next sync
+  reads it again. After 3 failed reads it reads `retry_gave_up`.
+- Errors: a `session_project_required` refusal lists the session's projects
+  in `error.details.projects`, each with `id`, `name` and a one-line
+  `description`, so an agent can choose one and call again with it.
+- `POST /v1/sessions/{session_id}/tokens`: another of the same person's
+  credentials may mint a token for a session. The session moves to that key,
+  keeping only the scopes both grant, and tokens minted with the earlier key
+  are revoked. A key that reaches more projects than the one that opened the
+  session is refused with `403 session_opened_by_another_key`; start a new
+  session.
+- `POST /v1/knowledge/wiki/command`, command `links`: `direction` takes the
+  new value `both`, which lists the first page of links into the page and then
+  of links from it (`offset` is refused with `both`; page one direction at a
+  time). With no `direction`, a page nothing links to now lists the pages it
+  links to instead of answering only "No backlinks.", and any read of
+  incoming links says how many pages the page links to when there are any.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolutions`: on a flag on a
+  card's Facts or Connections table where no row needs to change, the answer
+  says so instead of failing: `options` is empty, `no_draft_reason` is the new
+  `no_row_change`, and the new `no_draft_explanation` field holds the reason in
+  one sentence, to show the reviewer (dismiss the flag if the card is right).
+  `no_draft_explanation` is null in every other answer.
+
+### CLI and SDK
 
 - **The commands `beakr sources` suggests run as printed.** Every suggested
   command for one source (`next:` piped, and the terminal's "Start it", "Stop
@@ -24,6 +52,8 @@ Each release lists the public API changes it supports, taken from the API change
   than 20 authors, an entry that is not a name, `Name <email>` or an email, and
   a date that is not one or is in the future exit 2 and say why, and nothing is
   sent.
+- **Installs beside beakr-sdk 0.6.** The CLI now takes
+  `beakr-sdk>=0.2.0,<0.7`. It still needs nothing newer than 0.2.0.
 
 ## beakr-cli 0.8.0 (2026-11-26)
 
