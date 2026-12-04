@@ -1831,9 +1831,10 @@ def tracked(
     too large, or Knowledge read it and found nothing to add), failed (nothing
     of its version reached Knowledge, with the reason: compile_failed is sent
     again by the next sync, import_gave_up when a history import stopped trying
-    it, retry_gave_up when Beakr stopped sending a stuck item again) or removed
-    (gone from the source). A pending item says why it waits and when Beakr
-    tries next. Counts cover the whole source; the filters narrow the list.
+    it, retry_gave_up when Beakr stopped sending a stuck item again, read_failed
+    when Beakr could not read it from the source) or removed (gone from the
+    source). A pending item says why it waits and when Beakr tries next. Counts
+    cover the whole source; the filters narrow the list.
     """
     state = _choice(state, TRACKED_STATES, "--state")
     if skipped:
