@@ -3796,13 +3796,23 @@
       "type": "string"
      },
      {
+      "enum": [
+       "added",
+       "ended",
+       "any"
+      ],
+      "name": "change",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "ls: pages with a revision by this person.",
       "name": "changed_by",
       "required": false,
       "type": "string"
      },
      {
-      "description": "ls: pages with a revision on or after this date.",
+      "description": "ls: pages revised, rows: rows added or ended, on or after it.",
       "name": "changed_since",
       "required": false,
       "type": "string"
