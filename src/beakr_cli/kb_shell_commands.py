@@ -256,6 +256,8 @@ COMMANDS: dict[str, _Spec] = {
             "start_date": "--start",
             "end_date": "--end",
             "as_of": "--as-of",
+            "changed_since": "--changed-since",
+            "change": "--change",
             "to": "--to",
             "connected_to": "--connected-to",
             "group_by": "--group-by",
