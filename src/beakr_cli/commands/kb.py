@@ -1019,8 +1019,11 @@ def links(
         None,
         "--direction",
         "-d",
-        click_type=click.Choice(["in", "out"]),
-        help="in (default): pages that link to this one. out: the pages it links to.",
+        click_type=click.Choice(["in", "out", "both"]),
+        help=(
+            "in (default): pages that link to this one. out: the pages it links to. "
+            "both: the first page of each (page one direction at a time with --offset)."
+        ),
     ),
     limit: int | None = typer.Option(None, "--limit", "-n", min=1, help="Max links."),
     offset: int | None = typer.Option(
