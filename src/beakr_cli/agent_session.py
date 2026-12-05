@@ -16,14 +16,19 @@ The answer, :func:`detect`:
    ``antigravity.google/conversation_id``), else its own variable. With neither,
    no session is sent, never an id inherited from another agent. A client that
    is none of the agents below gets no session.
-2. **Otherwise, the agent whose session variable is set.** When several are set,
-   the innermost one, the agent actually running this command, is found from
-   the process ancestry (:mod:`beakr_cli.process_ancestry`): the nearest
-   ancestor that is an agent decides. If that agent's own variable is missing,
-   nothing is declared rather than an outer agent's id. When no ancestor is an
-   agent, or ancestry cannot be read, a non-Claude agent's variable is preferred
-   to ``CLAUDE_CODE_SESSION_ID`` (:data:`FALLBACK_ORDER`): Claude Code is the
-   usual orchestrator, so its variable is the one most likely inherited.
+2. **Otherwise, the agent running the command, from the process ancestry**
+   (:mod:`beakr_cli.process_ancestry`) whenever it can be read: the nearest
+   ancestor that is an agent owns the label and the session. If that agent's
+   own variable is missing, nothing is declared rather than an outer agent's
+   id. Only when ancestry cannot be read, or holds no agent, does a precedence
+   rule guess (:data:`FALLBACK_ORDER`, non-Claude first); that guess is wrong
+   when Codex orchestrates Claude Code.
+
+**The parent.** An outer agent's inherited id is not dropped: the nearest outer
+agent whose id is in the environment is reported as the parent
+(``X-Beakr-Parent-Agent`` and ``X-Beakr-Parent-Session``), found from the
+ancestry beyond the acting agent, else from the remaining variables. It is
+never used as the session or the agent.
 
 ``BEAKR_AGENT`` and ``BEAKR_SESSION`` still win for their own header (see
 :func:`beakr_cli.sdk.attribution`).
@@ -135,8 +140,10 @@ CURSOR = Agent(
     process_path_markers=("/cursor.app/",),
 )
 
-#: Every agent recognised, in the order used when ancestry cannot decide: any
-#: non-Claude agent before Claude Code, which usually started the others.
+#: Every agent recognised, in the precedence used only when the process
+#: ancestry cannot decide: any non-Claude agent before Claude Code. That guess
+#: is wrong when Codex orchestrates (Claude Code started from a Codex shell has
+#: both variables and is the innermost), which is why ancestry comes first.
 FALLBACK_ORDER: tuple[Agent, ...] = (CODEX, ANTIGRAVITY, CURSOR, CLAUDE_CODE)
 AGENTS = FALLBACK_ORDER
 
@@ -148,10 +155,17 @@ SESSION_VARIABLES: tuple[str, ...] = tuple(
 
 @dataclass(frozen=True)
 class Detected:
-    """The agent label and session, both from the same agent; either may be None."""
+    """The acting agent and its own session, and the agent that started it.
+
+    ``agent`` and ``session`` always come from the same agent; ``parent_agent``
+    and ``parent_session`` from the nearest outer agent whose id was inherited.
+    The parent is never used as the session or the agent. Any may be None.
+    """
 
     agent: str | None
     session: str | None
+    parent_agent: str | None = None
+    parent_session: str | None = None
 
 
 NOTHING = Detected(agent=None, session=None)
@@ -165,50 +179,94 @@ def agent_named(label: str | None) -> Agent | None:
 
 
 @cache
-def running_agent() -> Agent | None:
-    """The nearest ancestor process that is a known agent; None when none or unreadable.
+def agent_lineage() -> tuple[Agent, ...]:
+    """The agents among this process's ancestors, nearest first; empty when none or unreadable.
 
     Cached for the process: a command's ancestry does not change while it
     runs, and the MCP server keeps the parent that started it.
     """
+    lineage: list[Agent] = []
     for candidates in process_ancestry.ancestors():
-        for agent in AGENTS:
-            if agent.is_process(candidates):
-                return agent
-    return None
+        agent = next((agent for agent in AGENTS if agent.is_process(candidates)), None)
+        if agent is not None:
+            lineage.append(agent)
+    return tuple(lineage)
 
 
-def _innermost(present: list[Agent]) -> Agent | None:
-    """Of the agents whose variable is set, the one running this command."""
-    nearest = running_agent()
-    if nearest is not None:
-        # The nearest agent decides, even when its variable is missing: an outer
-        # agent's id must never be filed as this agent's work.
-        return nearest if nearest in present else None
-    return present[0]  # ``present`` is in FALLBACK_ORDER
+def running_agent() -> Agent | None:
+    """The nearest ancestor process that is a known agent; None when none or unreadable."""
+    lineage = agent_lineage()
+    return lineage[0] if lineage else None
+
+
+def _outer(inner: Agent, outside: tuple[Agent, ...], present: list[Agent]) -> Agent | None:
+    """The nearest agent outside ``inner`` whose own id is in the environment.
+
+    ``outside`` is the ancestry beyond ``inner``, nearest first. An ancestor of
+    ``inner``'s own kind is skipped: a nested Codex overwrote the outer one's
+    variable, so its id is not known. An ancestor without its variable (an
+    editor app holding the terminal) is skipped too. A variable whose agent was
+    not seen among the ancestors (ancestry unreadable, or cut short) was still
+    inherited from outside; it is taken last, in :data:`FALLBACK_ORDER`.
+    """
+    candidates = [agent for agent in outside if agent is not inner and agent in present]
+    candidates += [agent for agent in present if agent is not inner]
+    return candidates[0] if candidates else None
+
+
+def _with_parent(
+    agent_label: str, inner: Agent, session: str | None, parent: Agent | None
+) -> Detected:
+    parent_session = parent.session_from_environment() if parent else None
+    if parent is None or not parent_session or parent_session == session:
+        return Detected(agent=agent_label, session=session)
+    return Detected(
+        agent=agent_label, session=session, parent_agent=parent.slug, parent_session=parent_session
+    )
+
+
+def _present() -> list[Agent]:
+    return [agent for agent in FALLBACK_ORDER if agent.session_from_environment()]
 
 
 def detect(
     *, mcp_client: str | None = None, request_meta: Mapping[str, Any] | None = None
 ) -> Detected:
-    """The agent running this command and its session, never one agent's id under another's name.
+    """The agent running this command, its own session, and the agent that started it.
 
     ``mcp_client`` is the MCP client being answered (``name/version`` from its
     clientInfo), ``request_meta`` the tool call's ``_meta``; both None outside a
     ``beakr mcp`` tool call.
     """
+    present = _present()
     if mcp_client:
         agent = agent_named(mcp_client)
         if agent is None:
             return Detected(agent=mcp_client, session=None)
-        return Detected(agent=mcp_client, session=session_of(agent, request_meta))
-    present = [agent for agent in FALLBACK_ORDER if agent.session_from_environment()]
+        session = session_of(agent, request_meta)
+        others = [other for other in present if other is not agent]
+        if not others:
+            return Detected(agent=mcp_client, session=session)
+        lineage = agent_lineage()
+        outside = lineage[lineage.index(agent) + 1 :] if agent in lineage else lineage
+        return _with_parent(mcp_client, agent, session, _outer(agent, outside, present))
     if not present:
         return NOTHING
-    agent = _innermost(present)
-    if agent is None:
-        return NOTHING
-    return Detected(agent=agent.slug, session=agent.session_from_environment())
+    lineage = agent_lineage()
+    if lineage:
+        inner = lineage[0]
+        if inner not in present:
+            # The agent running this command set no id of its own: an outer
+            # agent's id must never be filed as its work.
+            return NOTHING
+        outside = lineage[1:]
+    else:
+        # Ancestry unreadable, or no agent among the ancestors (tmux, nohup):
+        # the precedence guess, which can name the wrong agent (see FALLBACK_ORDER).
+        inner, outside = present[0], ()
+    return _with_parent(
+        inner.slug, inner, inner.session_from_environment(), _outer(inner, outside, present)
+    )
 
 
 def session_of(agent: Agent, request_meta: Mapping[str, Any] | None = None) -> str | None:

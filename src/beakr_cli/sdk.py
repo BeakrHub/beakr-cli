@@ -19,6 +19,7 @@ import re
 import uuid
 from collections.abc import Mapping
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 
 from beakr_cli import __version__, agent_session
@@ -82,45 +83,74 @@ def _header_safe(value: str | None) -> str | None:
     return cleaned[:_MAX_AGENT_CHARS] or None
 
 
-def attribution() -> tuple[str | None, str | None]:
-    """``(X-Beakr-Agent, X-Beakr-Session)``: who is acting, and in which agent session.
+@dataclass(frozen=True)
+class Attribution:
+    """Who is acting and in which session, and the agent session that started it."""
+
+    #: ``X-Beakr-Agent``.
+    agent: str | None
+    #: ``X-Beakr-Session``.
+    session: str | None
+    #: ``X-Beakr-Parent-Agent``: the outer agent whose session was inherited.
+    parent_agent: str | None = None
+    #: ``X-Beakr-Parent-Session``: that outer agent's id; never the session.
+    parent_session: str | None = None
+
+
+def attribution() -> Attribution:
+    """The agent headers: who is acting, in which agent session, started by whom.
 
     Never invented, and never one agent's session under another agent's name:
 
     - The agent is ``BEAKR_AGENT`` when set; else the MCP client being answered
       (its clientInfo, ``claude-code/2.1.283``); else the agent running the
-      command, found from its session variable and, when several agents' are
-      set, the process ancestry (:func:`beakr_cli.agent_session.detect`: Codex
-      started from Claude Code is Codex). A person at their own terminal
-      declares none.
+      command, found from the process ancestry and its session variable
+      (:func:`beakr_cli.agent_session.detect`: Codex started from Claude Code is
+      Codex). A person at their own terminal declares none.
     - The session is ``BEAKR_SESSION`` when set. Else, when ``BEAKR_AGENT`` names
       a known agent (``codex``), that agent's own session; when it is a label of
       the caller's own (``nightly-bot``), the session of the agent that ran it.
       Else the detected agent's own session, or none: in ``beakr mcp`` an id
       inherited from another agent (Antigravity passes on Claude Code's) is
-      never sent.
+      never sent as the session.
+    - The parent is the nearest outer agent whose id was inherited (Claude Code,
+      for Codex started from its shell), sent even when ``BEAKR_SESSION`` is set.
+      It is dropped when it names the acting agent or repeats the session.
     """
-    detected = agent_session.detect(
-        mcp_client=MCP_CLIENT_AGENT.get(), request_meta=MCP_REQUEST_META.get()
-    )
+    meta = MCP_REQUEST_META.get()
+    detected = agent_session.detect(mcp_client=MCP_CLIENT_AGENT.get(), request_meta=meta)
     declared_agent = os.environ.get("BEAKR_AGENT", "").strip() or None
+    named = agent_session.agent_named(declared_agent)
     session = os.environ.get("BEAKR_SESSION", "").strip() or None
     if session is None:
-        named = agent_session.agent_named(declared_agent)
-        if named is not None:
-            session = agent_session.session_of(named, MCP_REQUEST_META.get())
-        else:
-            session = detected.session
-    return declared_agent or detected.agent, _header_safe(session)
+        session = agent_session.session_of(named, meta) if named else detected.session
+    agent = declared_agent or detected.agent
+    parent_agent, parent_session = detected.parent_agent, detected.parent_session
+    acting = agent_session.agent_named(agent)
+    if (acting is not None and acting.slug == parent_agent) or parent_session == session:
+        parent_agent = parent_session = None
+    return Attribution(
+        agent=agent,
+        session=_header_safe(session),
+        parent_agent=parent_agent,
+        parent_session=_header_safe(parent_session),
+    )
 
 
-def _headers(session: str | None) -> dict[str, str]:
-    """The CLI's own headers: its version, and the agent session when one is known.
+def _headers(who: Attribution) -> dict[str, str]:
+    """The CLI's own headers: its version, and the agent sessions when known.
 
-    Sent as a default header, not the SDK's ``session=`` option, so it works with
-    SDK builds that predate it; the API shows it on the writes' provenance.
+    Sent as default headers, not the SDK's ``session=`` option, so they work with
+    SDK builds that predate it; the API shows them on the writes' provenance. An
+    engine that predates ``X-Beakr-Parent-*`` ignores them.
     """
-    return {**_CLI_HEADERS, "X-Beakr-Session": session} if session else dict(_CLI_HEADERS)
+    headers = dict(_CLI_HEADERS)
+    if who.session:
+        headers["X-Beakr-Session"] = who.session
+    if who.parent_session and who.parent_agent:
+        headers["X-Beakr-Parent-Agent"] = who.parent_agent
+        headers["X-Beakr-Parent-Session"] = who.parent_session
+    return headers
 
 
 def get_sdk(
@@ -128,19 +158,20 @@ def get_sdk(
 ) -> PrivateBeakr:
     """A client sending ``X-Beakr-Client: beakr-cli/<version>`` (or ``client_name``).
 
-    The acting agent and its session (:func:`attribution`) are sent as
-    ``X-Beakr-Agent`` and ``X-Beakr-Session``, and ``BEAKR_RUN`` as
+    The acting agent, its session and the agent session that started it
+    (:func:`attribution`) are sent as ``X-Beakr-Agent``, ``X-Beakr-Session`` and
+    ``X-Beakr-Parent-Agent``/``X-Beakr-Parent-Session``, and ``BEAKR_RUN`` as
     ``X-Beakr-Run`` so `beakr kb undo-run <run>` can take back one run's writes.
     ``base_url`` overrides the configured API (``BEAKR_BASE_URL``, the config).
     """
-    agent, session = attribution()
+    who = attribution()
     return PrivateBeakr(
         base_url=base_url,
         client_name=client_name or CLI_CLIENT_NAME,
-        agent=agent,
+        agent=who.agent,
         run=os.environ.get("BEAKR_RUN") or None,
         timeout=timeout,
-        default_headers=_headers(session),
+        default_headers=_headers(who),
     )
 
 
@@ -175,12 +206,12 @@ def get_async_sdk(
     run label.
     """
     run = os.environ.get("BEAKR_RUN") or (MCP_RUN_LABEL if client_name == MCP_CLIENT_NAME else None)
-    agent, session = attribution()
+    who = attribution()
     return AsyncPrivateBeakr(
         client_name=client_name,
-        agent=agent,
+        agent=who.agent,
         run=run,
         timeout=timeout,
         connect_timeout=min(timeout, connect_timeout()),
-        default_headers=_headers(session),
+        default_headers=_headers(who),
     )

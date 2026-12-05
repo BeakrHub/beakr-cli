@@ -58,7 +58,7 @@ def isolated_home(tmp_path, monkeypatch):
     from beakr_cli import agent_session, process_ancestry
 
     monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(()))
-    agent_session.running_agent.cache_clear()
+    agent_session.agent_lineage.cache_clear()
     # Tests may run from inside a Claude Code hook; that marker would make
     # every hook command under test stand down.
     monkeypatch.delenv("BEAKR_HOOK_ACTIVE", raising=False)

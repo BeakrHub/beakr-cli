@@ -7,8 +7,9 @@ under the Claude Code conversation that started them and labelled Claude Code;
 and Antigravity passes it on to the MCP servers it starts, so ``beakr mcp``
 under Antigravity sent Claude Code's id under Antigravity's name. The agent is
 now the innermost one, found from the process ancestry, and its session is
-only ever its own (measured 2026-12-05: Claude Code 2.1.337, codex-cli
-0.166.0, agy 1.5.25).
+only ever its own; an inherited outer agent's id is sent as the parent
+(``X-Beakr-Parent-Agent``/``X-Beakr-Parent-Session``), never as the session
+(measured 2026-12-05: Claude Code 2.1.337, codex-cli 0.166.0, agy 1.5.25).
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ def api_env(monkeypatch):
 
 def _ancestry(monkeypatch, *processes: tuple[str, ...]) -> None:
     monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(processes))
-    agent_session.running_agent.cache_clear()
+    agent_session.agent_lineage.cache_clear()
 
 
 def _ancestry_unreadable(monkeypatch) -> None:
@@ -71,7 +72,7 @@ def _ancestry_unreadable(monkeypatch) -> None:
     monkeypatch.setattr(process_ancestry, "ancestors", _REAL_ANCESTORS)
     monkeypatch.setattr(process_ancestry, "_darwin_ancestors", lambda pid: refused())
     monkeypatch.setattr(process_ancestry, "_linux_ancestors", lambda pid: refused())
-    agent_session.running_agent.cache_clear()
+    agent_session.agent_lineage.cache_clear()
 
 
 def _cli_headers() -> dict[str, str]:
@@ -108,6 +109,9 @@ def test_codex_started_from_claude_code_is_codex(monkeypatch) -> None:
 
     assert headers["x-beakr-agent"] == "codex"
     assert headers["x-beakr-session"] == CODEX_ID
+    # The inherited id is kept, as the parent, never as the session.
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 def test_antigravity_started_from_claude_code_is_antigravity(monkeypatch) -> None:
@@ -119,10 +123,13 @@ def test_antigravity_started_from_claude_code_is_antigravity(monkeypatch) -> Non
 
     assert headers["x-beakr-agent"] == "antigravity"
     assert headers["x-beakr-session"] == ANTIGRAVITY_ID
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 def test_claude_code_started_from_codex_is_claude_code(monkeypatch) -> None:
-    # The nearest agent decides, whichever order the variables are read in.
+    # Swarms may be orchestrated by Codex: the nearest agent decides, whichever
+    # order the variables are read in, and Codex is its parent.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
     monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
     _ancestry(monkeypatch, SHELL, CLAUDE, CODEX, SHELL)
@@ -131,6 +138,38 @@ def test_claude_code_started_from_codex_is_claude_code(monkeypatch) -> None:
 
     assert headers["x-beakr-agent"] == "claude-code"
     assert headers["x-beakr-session"] == CLAUDE_ID
+    assert headers["x-beakr-parent-agent"] == "codex"
+    assert headers["x-beakr-parent-session"] == CODEX_ID
+
+
+def test_the_parent_is_the_nearest_outer_agent(monkeypatch) -> None:
+    # Codex started from Antigravity started from Claude Code.
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", ANTIGRAVITY_ID)
+    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    _ancestry(monkeypatch, CODEX, SHELL, AGY, SHELL, CLAUDE)
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-agent"] == "codex"
+    assert headers["x-beakr-session"] == CODEX_ID
+    assert headers["x-beakr-parent-agent"] == "antigravity"
+    assert headers["x-beakr-parent-session"] == ANTIGRAVITY_ID
+
+
+def test_an_outer_agent_of_the_same_kind_or_without_an_id_is_not_the_parent(monkeypatch) -> None:
+    # A nested Codex overwrote the outer Codex's variable, so that id is not
+    # known; an editor app holding a terminal has none. Claude Code's is.
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
+    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    cursor_app = ("cursor", "/applications/cursor.app/contents/macos/cursor")
+    _ancestry(monkeypatch, CODEX, SHELL, CODEX, cursor_app, CLAUDE)
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-session"] == CODEX_ID
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 def test_claude_code_alone_is_claude_code(monkeypatch) -> None:
@@ -141,6 +180,8 @@ def test_claude_code_alone_is_claude_code(monkeypatch) -> None:
 
     assert headers["x-beakr-agent"] == "claude-code"
     assert headers["x-beakr-session"] == CLAUDE_ID
+    assert "x-beakr-parent-agent" not in headers
+    assert "x-beakr-parent-session" not in headers
 
 
 def test_claude_code_alone_needs_no_ancestry(monkeypatch) -> None:
@@ -163,7 +204,8 @@ def test_claude_code_alone_needs_no_ancestry(monkeypatch) -> None:
 def test_without_ancestry_another_agent_wins_over_claude_code(
     monkeypatch, variable, value, agent
 ) -> None:
-    # Claude Code usually starts the others, so its variable is the inherited one.
+    # Only when ancestry cannot be read: Claude Code usually starts the
+    # others, so its variable is guessed to be the inherited one.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
     monkeypatch.setenv(variable, value)
     _ancestry_unreadable(monkeypatch)
@@ -172,6 +214,24 @@ def test_without_ancestry_another_agent_wins_over_claude_code(
 
     assert headers["x-beakr-agent"] == agent
     assert headers["x-beakr-session"] == value
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
+
+
+def test_without_ancestry_the_guess_misnames_claude_code_started_from_codex(monkeypatch) -> None:
+    # The documented limit of the fallback: with no ancestry, Claude Code run
+    # from a Codex shell reads as Codex, with Claude Code as its parent. Both
+    # ids are still sent, each under its own agent's name.
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
+    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    _ancestry_unreadable(monkeypatch)
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-agent"] == "codex"
+    assert headers["x-beakr-session"] == CODEX_ID
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 def test_an_ancestry_with_no_agent_falls_back_the_same_way(monkeypatch) -> None:
@@ -196,6 +256,7 @@ def test_an_agent_without_its_own_variable_never_takes_an_outer_agents_id(monkey
 
     assert "x-beakr-agent" not in headers
     assert "x-beakr-session" not in headers
+    assert "x-beakr-parent-session" not in headers
 
 
 def test_a_person_at_a_terminal_declares_nothing(monkeypatch) -> None:
@@ -220,6 +281,9 @@ def test_beakr_session_overrides_the_detected_session(monkeypatch) -> None:
 
     assert headers["x-beakr-session"] == "nightly-7"
     assert headers["x-beakr-agent"] == "codex"
+    # The parent is still sent when one is detectable.
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 def test_beakr_agent_naming_an_agent_takes_only_that_agents_session(monkeypatch) -> None:
@@ -259,6 +323,18 @@ async def test_codex_mcp_client_never_sends_an_inherited_claude_session(monkeypa
 
     assert headers["x-beakr-agent"] == "codex/0.166.0"
     assert "x-beakr-session" not in headers
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == CLAUDE_ID
+
+
+async def test_codex_mcp_client_in_its_fixed_environment_has_no_parent(monkeypatch) -> None:
+    # As measured: Codex starts MCP servers with no agent variables at all.
+    _ancestry(monkeypatch, CODEX, SHELL, CLAUDE)
+
+    headers = await _mcp_headers(CODEX_CLIENT, meta={"threadId": CODEX_ID})
+
+    assert headers["x-beakr-session"] == CODEX_ID
+    assert "x-beakr-parent-session" not in headers
 
 
 async def test_codex_mcp_client_sends_the_thread_id_from_its_call(monkeypatch) -> None:
@@ -285,16 +361,24 @@ async def test_antigravity_mcp_client_sends_its_conversation_not_claudes(monkeyp
     assert with_meta["x-beakr-session"] == ANTIGRAVITY_ID
     assert without_meta["x-beakr-agent"] == "antigravity/v1.0.0"
     assert "x-beakr-session" not in without_meta
+    # The inherited Claude Code id is the parent, with or without the client's own.
+    for headers in (with_meta, without_meta):
+        assert headers["x-beakr-parent-agent"] == "claude-code"
+        assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
 async def test_claude_code_mcp_client_sends_its_session_variable(monkeypatch) -> None:
+    # Claude Code started from a Codex shell: its MCP servers inherit Codex's id.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
     monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    _ancestry(monkeypatch, CLAUDE, SHELL, CODEX)
 
     headers = await _mcp_headers(types.Implementation(name="claude-code", version="2.1.337"))
 
     assert headers["x-beakr-agent"] == "claude-code/2.1.337"
     assert headers["x-beakr-session"] == CLAUDE_ID
+    assert headers["x-beakr-parent-agent"] == "codex"
+    assert headers["x-beakr-parent-session"] == CODEX_ID
 
 
 async def test_an_unknown_mcp_client_sends_no_session(monkeypatch) -> None:
@@ -304,6 +388,7 @@ async def test_an_unknown_mcp_client_sends_no_session(monkeypatch) -> None:
 
     assert headers["x-beakr-agent"] == "some-editor/3"
     assert "x-beakr-session" not in headers
+    assert "x-beakr-parent-session" not in headers
 
 
 async def test_beakr_session_overrides_the_mcp_clients_session(monkeypatch) -> None:
