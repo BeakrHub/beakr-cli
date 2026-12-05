@@ -6529,7 +6529,7 @@
       "type": "object"
      },
      {
-      "description": "Context from the client, such as the page the person is on.",
+      "description": "Context from the client, such as the page the person is on. `dashboard_selection` names the dashboard widgets the message is about: `{canvas_id, dashboard?, widgets: [{widget_id, title?, type?}]}`; the agent treats them as what \"this\" means, and the message keeps them (`dashboard_selection` on the message). Widgets past the first 10, repeated ones and ones without a usable `widget_id` are ignored, and a `canvas_id` that is not a UUID makes the whole selection ignored; neither is an error.",
       "name": "client_context",
       "required": false,
       "type": "object"
