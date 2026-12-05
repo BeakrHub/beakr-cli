@@ -21,21 +21,33 @@ Each release lists the public API changes it supports, taken from the API change
   variable to Claude Code's; that guess is wrong for Claude Code started from
   Codex.
 - **The agent session that started this one is sent as its parent.** The
-  nearest outer agent whose id was inherited goes in the new
+  nearest outer agent whose id is known goes in the new
   `X-Beakr-Parent-Agent` and `X-Beakr-Parent-Session` headers (Claude Code's,
-  for Codex run from its shell), never as the session. With no outer agent of
-  another kind, a Codex subagent's parent is the root thread it was spawned
-  in: `CODEX_SESSION_ID` (or `sessionId` in a tool call's `_meta`) when it
-  differs from its own `CODEX_THREAD_ID` (`threadId`). It is sent also when
-  `BEAKR_SESSION` is set. An engine that does not know these headers ignores
+  for Codex run from its shell), never as the session. It is sent also when
+  `BEAKR_SESSION` is set.
+- **`claude -p` run by Claude Code names the outer session as its parent.** The
+  inner Claude Code overwrites `CLAUDE_CODE_SESSION_ID`, so the outer session is
+  read from the file every running Claude Code keeps for its process,
+  `~/.claude/sessions/<pid>.json` (`$CLAUDE_CONFIG_DIR/sessions` when set): only
+  its `sessionId` field, for the outer `claude` process among the command's
+  parent processes. The `.key` files beside it are never read. A missing or
+  unreadable file sends no parent. Codex keeps no such record, so Codex run by
+  Codex gets no Codex parent.
+- **A Codex subagent works inside its conversation's session.** For Codex the
+  session is the root thread, `CODEX_SESSION_ID` (`sessionId` in a tool call's
+  `_meta`), as Claude Code's and Antigravity's subagents share theirs. A
+  subagent's own thread, `CODEX_THREAD_ID` (`threadId`) where it differs, is
+  sent as `X-Beakr-Run` unless `BEAKR_RUN` is set; in `beakr mcp` it replaces the
+  server's run label for that call. An engine that does not know these headers ignores
   them. On a self-hosted engine, where `X-Beakr-Session` joins a stored
   session, a Codex or Antigravity run started from Claude Code now gets its
-  own stored session instead of joining Claude Code's.
+  own stored session instead of joining Claude Code's, and a Codex subagent
+  joins its root thread's.
 - **Antigravity is recognised**: `ANTIGRAVITY_CONVERSATION_ID` is its session,
   and its label is `antigravity` (its MCP client, `antigravity-client`, is
   declared as `antigravity/<version>`).
 - `beakr mcp` sends its client's own session and no other: Claude Code's
-  `CLAUDE_CODE_SESSION_ID`, and the id Codex (`threadId`) and Antigravity
+  `CLAUDE_CODE_SESSION_ID`, and the id Codex (`sessionId`) and Antigravity
   (`antigravity.google/conversation_id`) send in each tool call's `_meta`.
   The `CLAUDE_CODE_SESSION_ID` Antigravity passes on to its MCP servers is sent
   only as the parent, and an MCP client that is not a known agent gets no

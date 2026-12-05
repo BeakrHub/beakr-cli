@@ -14,6 +14,7 @@ only ever its own; an inherited outer agent's id is sent as the parent
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -27,6 +28,7 @@ from typer.testing import CliRunner
 
 from beakr_cli import agent_session, process_ancestry
 from beakr_cli.main import internal_app
+from beakr_cli.sdk import MCP_RUN_LABEL
 from tests import mcp_client
 
 API = "https://api.test"
@@ -57,8 +59,15 @@ def api_env(monkeypatch):
     monkeypatch.setenv("BEAKR_API_KEY", "bk_live_test")
 
 
-def _ancestry(monkeypatch, *processes: tuple[str, ...]) -> None:
-    monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(processes))
+def _ancestry(monkeypatch, *processes: tuple[str, ...] | process_ancestry.Ancestor) -> None:
+    """Ancestors nearest first; a bare names tuple gets a made-up pid."""
+    ancestors = [
+        process
+        if isinstance(process, process_ancestry.Ancestor)
+        else process_ancestry.Ancestor(pid=1000 + index, names=process)
+        for index, process in enumerate(processes)
+    ]
+    monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(ancestors))
     agent_session.agent_lineage.cache_clear()
 
 
@@ -271,26 +280,35 @@ def test_a_person_at_a_terminal_declares_nothing(monkeypatch) -> None:
 # --- Codex subagents ----------------------------------------------------------
 # Measured with codex-cli 0.166.0 (multi_agent v2): a subagent spawned by
 # `codex exec` gets its own CODEX_THREAD_ID and keeps the root thread's
-# CODEX_SESSION_ID; its rollout file records the root as parent_thread_id.
+# CODEX_SESSION_ID; its rollout file records the root as parent_thread_id. The
+# session is the conversation, so a subagent's session is the root thread and
+# its own thread is the run. (beakr-cli 0.9.0 before release named the root as
+# the subagent's parent, which a probe showed was lost under Claude Code.)
 
 CODEX_SUBAGENT_ID = "01a24790-dcf3-7b53-8f48-8d106d737d15"
 CODEX_ROOT_ID = "01a24790-cce5-7cc0-8b3e-38850e2220af"
 
 
-def test_a_codex_subagents_parent_is_its_root_thread(monkeypatch) -> None:
+def _codex_subagent(monkeypatch) -> None:
     monkeypatch.setenv("CODEX_THREAD_ID", CODEX_SUBAGENT_ID)
     monkeypatch.setenv("CODEX_SESSION_ID", CODEX_ROOT_ID)
+
+
+def test_a_codex_subagent_is_in_its_root_threads_session(monkeypatch) -> None:
+    _codex_subagent(monkeypatch)
     _ancestry(monkeypatch, CODEX, SHELL)
 
     headers = _cli_headers()
 
     assert headers["x-beakr-agent"] == "codex"
-    assert headers["x-beakr-session"] == CODEX_SUBAGENT_ID
-    assert headers["x-beakr-parent-agent"] == "codex"
-    assert headers["x-beakr-parent-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-run"] == CODEX_SUBAGENT_ID
+    # The root is the session itself, never the parent.
+    assert "x-beakr-parent-agent" not in headers
+    assert "x-beakr-parent-session" not in headers
 
 
-def test_a_codex_root_thread_has_no_codex_parent(monkeypatch) -> None:
+def test_a_codex_root_thread_sends_no_run(monkeypatch) -> None:
     monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ROOT_ID)
     monkeypatch.setenv("CODEX_SESSION_ID", CODEX_ROOT_ID)
     _ancestry(monkeypatch, CODEX, SHELL)
@@ -298,34 +316,166 @@ def test_a_codex_root_thread_has_no_codex_parent(monkeypatch) -> None:
     headers = _cli_headers()
 
     assert headers["x-beakr-session"] == CODEX_ROOT_ID
-    assert "x-beakr-parent-agent" not in headers
+    assert "x-beakr-run" not in headers
     assert "x-beakr-parent-session" not in headers
 
 
-def test_an_outer_agent_of_another_kind_wins_over_the_codex_root(monkeypatch) -> None:
+def test_a_codex_subagent_under_claude_code_has_claude_code_as_parent(monkeypatch) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
-    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_SUBAGENT_ID)
-    monkeypatch.setenv("CODEX_SESSION_ID", CODEX_ROOT_ID)
+    _codex_subagent(monkeypatch)
     _ancestry(monkeypatch, CODEX, SHELL, CLAUDE)
 
     headers = _cli_headers()
 
-    assert headers["x-beakr-session"] == CODEX_SUBAGENT_ID
+    assert headers["x-beakr-agent"] == "codex"
+    assert headers["x-beakr-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-run"] == CODEX_SUBAGENT_ID
     assert headers["x-beakr-parent-agent"] == "claude-code"
     assert headers["x-beakr-parent-session"] == CLAUDE_ID
 
 
-def test_beakr_session_keeps_the_codex_root_as_parent(monkeypatch) -> None:
-    monkeypatch.setenv("BEAKR_SESSION", "nightly-7")
-    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_SUBAGENT_ID)
-    monkeypatch.setenv("CODEX_SESSION_ID", CODEX_ROOT_ID)
+def test_beakr_run_wins_over_a_codex_subagents_thread(monkeypatch) -> None:
+    monkeypatch.setenv("BEAKR_RUN", "nightly-run-3")
+    _codex_subagent(monkeypatch)
     _ancestry(monkeypatch, CODEX, SHELL)
 
     headers = _cli_headers()
 
-    assert headers["x-beakr-session"] == "nightly-7"
+    assert headers["x-beakr-run"] == "nightly-run-3"
+    assert headers["x-beakr-session"] == CODEX_ROOT_ID
+
+
+def test_a_codex_without_codex_session_id_uses_its_thread(monkeypatch) -> None:
+    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    _ancestry(monkeypatch, CODEX, SHELL)
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-session"] == CODEX_ID
+    assert "x-beakr-run" not in headers
+
+
+# --- Claude Code under Claude Code ---------------------------------------------
+# `claude -p` run by Claude Code overwrites CLAUDE_CODE_SESSION_ID. The outer
+# session is read from ~/.claude/sessions/<pid>.json, which every running Claude
+# Code keeps, for the outer `claude` process found among the ancestors.
+
+OUTER_CLAUDE_ID = "6a0f5e1c-1111-4c2b-9d3e-2f4a5b6c7d8e"
+INNER_CLAUDE_PID = 41001
+OUTER_CLAUDE_PID = 41002
+
+
+def _claude_in_claude(monkeypatch) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
+    _ancestry(
+        monkeypatch,
+        process_ancestry.Ancestor(pid=INNER_CLAUDE_PID, names=CLAUDE),
+        SHELL,
+        process_ancestry.Ancestor(pid=OUTER_CLAUDE_PID, names=CLAUDE),
+    )
+
+
+def _session_files() -> Path:
+    # conftest points CLAUDE_CONFIG_DIR at the test's own home.
+    directory = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "sessions"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def test_claude_p_under_claude_code_names_the_outer_session_from_its_pid_file(
+    monkeypatch,
+) -> None:
+    _claude_in_claude(monkeypatch)
+    (_session_files() / f"{INNER_CLAUDE_PID}.json").write_text(
+        json.dumps({"pid": INNER_CLAUDE_PID, "sessionId": CLAUDE_ID})
+    )
+    (_session_files() / f"{OUTER_CLAUDE_PID}.json").write_text(
+        json.dumps({"pid": OUTER_CLAUDE_PID, "sessionId": OUTER_CLAUDE_ID, "cwd": "/x"})
+    )
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-agent"] == "claude-code"
+    assert headers["x-beakr-session"] == CLAUDE_ID
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == OUTER_CLAUDE_ID
+
+
+@pytest.mark.parametrize(
+    "outer_file",
+    [
+        None,  # no file
+        "not json",
+        json.dumps(["a list"]),
+        json.dumps({"pid": OUTER_CLAUDE_PID}),  # no sessionId
+        json.dumps({"sessionId": CLAUDE_ID}),  # the inner session again
+    ],
+)
+def test_a_missing_or_unusable_pid_file_gives_no_parent(monkeypatch, outer_file) -> None:
+    _claude_in_claude(monkeypatch)
+    if outer_file is not None:
+        (_session_files() / f"{OUTER_CLAUDE_PID}.json").write_text(outer_file)
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-session"] == CLAUDE_ID
+    assert "x-beakr-parent-agent" not in headers
+    assert "x-beakr-parent-session" not in headers
+
+
+def test_an_unreadable_pid_file_gives_no_parent(monkeypatch) -> None:
+    _claude_in_claude(monkeypatch)
+    (_session_files() / f"{OUTER_CLAUDE_PID}.json").mkdir()  # a directory: read fails
+
+    headers = _cli_headers()
+
+    assert headers["x-beakr-session"] == CLAUDE_ID
+    assert "x-beakr-parent-session" not in headers
+
+
+def test_the_key_file_beside_a_pid_file_is_never_read(monkeypatch) -> None:
+    _claude_in_claude(monkeypatch)
+    key = _session_files() / f"{OUTER_CLAUDE_PID}.0123abcd.key"
+    key.write_text(json.dumps({"sessionId": "from-the-key-file"}))
+
+    headers = _cli_headers()
+
+    assert "x-beakr-parent-session" not in headers
+
+
+def test_the_nearest_outer_agent_wins_over_an_outer_claude_code(monkeypatch) -> None:
+    # Claude Code run from Codex run from Claude Code: Codex is the parent.
+    monkeypatch.setenv("CODEX_THREAD_ID", CODEX_ID)
+    _claude_in_claude(monkeypatch)
+    _ancestry(
+        monkeypatch,
+        process_ancestry.Ancestor(pid=INNER_CLAUDE_PID, names=CLAUDE),
+        CODEX,
+        process_ancestry.Ancestor(pid=OUTER_CLAUDE_PID, names=CLAUDE),
+    )
+    (_session_files() / f"{OUTER_CLAUDE_PID}.json").write_text(
+        json.dumps({"sessionId": OUTER_CLAUDE_ID})
+    )
+
+    headers = _cli_headers()
+
     assert headers["x-beakr-parent-agent"] == "codex"
-    assert headers["x-beakr-parent-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-parent-session"] == CODEX_ID
+
+
+async def test_claude_code_mcp_server_under_claude_code_names_the_outer_session(
+    monkeypatch,
+) -> None:
+    _claude_in_claude(monkeypatch)
+    (_session_files() / f"{OUTER_CLAUDE_PID}.json").write_text(
+        json.dumps({"sessionId": OUTER_CLAUDE_ID})
+    )
+
+    headers = await _mcp_headers(types.Implementation(name="claude-code", version="2.1.337"))
+
+    assert headers["x-beakr-session"] == CLAUDE_ID
+    assert headers["x-beakr-parent-agent"] == "claude-code"
+    assert headers["x-beakr-parent-session"] == OUTER_CLAUDE_ID
 
 
 # --- BEAKR_SESSION and BEAKR_AGENT -------------------------------------------
@@ -409,35 +559,46 @@ async def test_codex_mcp_client_sends_the_thread_id_from_its_call(monkeypatch) -
     assert headers["x-beakr-session"] == CODEX_ID
 
 
-async def test_a_codex_subagents_mcp_call_names_its_root_thread_as_parent(monkeypatch) -> None:
+async def test_a_codex_subagents_mcp_call_is_in_the_root_session(monkeypatch) -> None:
     meta = {"threadId": CODEX_SUBAGENT_ID, "sessionId": CODEX_ROOT_ID}
 
     headers = await _mcp_headers(CODEX_CLIENT, meta=meta)
 
-    assert headers["x-beakr-session"] == CODEX_SUBAGENT_ID
-    assert headers["x-beakr-parent-agent"] == "codex"
-    assert headers["x-beakr-parent-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-run"] == CODEX_SUBAGENT_ID
+    assert "x-beakr-parent-session" not in headers
 
 
-async def test_a_codex_root_mcp_call_has_no_parent(monkeypatch) -> None:
+async def test_a_codex_root_mcp_call_keeps_the_servers_run(monkeypatch) -> None:
     meta = {"threadId": CODEX_ROOT_ID, "sessionId": CODEX_ROOT_ID}
 
     headers = await _mcp_headers(CODEX_CLIENT, meta=meta)
 
     assert headers["x-beakr-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-run"] == MCP_RUN_LABEL
     assert "x-beakr-parent-session" not in headers
 
 
-async def test_an_inherited_outer_agent_wins_over_the_codex_root_in_mcp(monkeypatch) -> None:
+async def test_a_codex_subagents_mcp_call_under_claude_code(monkeypatch) -> None:
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID)
     _ancestry(monkeypatch, CODEX, SHELL, CLAUDE)
     meta = {"threadId": CODEX_SUBAGENT_ID, "sessionId": CODEX_ROOT_ID}
 
     headers = await _mcp_headers(CODEX_CLIENT, meta=meta)
 
-    assert headers["x-beakr-session"] == CODEX_SUBAGENT_ID
+    assert headers["x-beakr-session"] == CODEX_ROOT_ID
+    assert headers["x-beakr-run"] == CODEX_SUBAGENT_ID
     assert headers["x-beakr-parent-agent"] == "claude-code"
     assert headers["x-beakr-parent-session"] == CLAUDE_ID
+
+
+async def test_beakr_run_wins_over_a_codex_subagents_mcp_thread(monkeypatch) -> None:
+    monkeypatch.setenv("BEAKR_RUN", "nightly-run-3")
+    meta = {"threadId": CODEX_SUBAGENT_ID, "sessionId": CODEX_ROOT_ID}
+
+    headers = await _mcp_headers(CODEX_CLIENT, meta=meta)
+
+    assert headers["x-beakr-run"] == "nightly-run-3"
 
 
 async def test_antigravity_mcp_client_sends_its_conversation_not_claudes(monkeypatch) -> None:
