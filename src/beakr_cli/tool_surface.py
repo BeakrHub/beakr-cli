@@ -568,7 +568,7 @@ class TieredMCPServer(MCPServer):
         tools/call; a direct call (tests, the engine's contract gate) runs
         without one, as outside a request.
         """
-        from beakr_cli.sdk import MCP_CLIENT_AGENT
+        from beakr_cli.sdk import MCP_CLIENT_AGENT, MCP_REQUEST_META
 
         if context is None:
             context = Context(mcp_server=self, subscriptions=self._subscriptions)
@@ -576,8 +576,11 @@ class TieredMCPServer(MCPServer):
         self._read_installation_soon()
         call_context = _CALL_CONTEXT.set(context)
         # Writes are attributed to the agent that made them: the MCP client's
-        # clientInfo, unless BEAKR_AGENT names one (sdk._agent).
+        # clientInfo, unless BEAKR_AGENT names one, and to that client's own
+        # session, which Codex and Antigravity send in the call's _meta
+        # (sdk.attribution).
         token = MCP_CLIENT_AGENT.set(self._client_agent())
+        meta_token = MCP_REQUEST_META.set(self._request_meta())
         try:
             return await self._call_tool(name, arguments)
         except ToolError as exc:
@@ -591,8 +594,17 @@ class TieredMCPServer(MCPServer):
                 raise
             raise ToolError(shown) from exc
         finally:
+            MCP_REQUEST_META.reset(meta_token)
             MCP_CLIENT_AGENT.reset(token)
             _CALL_CONTEXT.reset(call_context)
+
+    def _request_meta(self) -> Mapping[str, Any] | None:
+        """The ``_meta`` of the tool call in progress; None outside a request."""
+        try:
+            meta = self.get_context().request_context.meta
+        except ValueError:
+            return None
+        return meta if isinstance(meta, Mapping) else None
 
     def _client_agent(self) -> str | None:
         """``name/version`` of the client, when a request is running.

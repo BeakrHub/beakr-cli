@@ -117,7 +117,13 @@ def test_a_declared_session_is_forwarded(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    "variable", ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_CONVERSATION_ID"]
+    "variable",
+    [
+        "CLAUDE_CODE_SESSION_ID",
+        "CODEX_THREAD_ID",
+        "ANTIGRAVITY_CONVERSATION_ID",
+        "CURSOR_CONVERSATION_ID",
+    ],
 )
 def test_the_host_agents_own_session_is_forwarded(monkeypatch, variable) -> None:
     monkeypatch.setenv("BEAKR_API_KEY", "key")

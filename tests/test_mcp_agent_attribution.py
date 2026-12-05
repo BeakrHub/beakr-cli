@@ -102,6 +102,7 @@ async def test_another_mcp_client_is_declared_by_its_own_name(mode) -> None:
     [
         ("CLAUDE_CODE_SESSION_ID", "claude-code"),
         ("CODEX_THREAD_ID", "codex"),
+        ("ANTIGRAVITY_CONVERSATION_ID", "antigravity"),
         ("CURSOR_CONVERSATION_ID", "cursor"),
     ],
 )

@@ -17,9 +17,11 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from collections.abc import Mapping
 from contextvars import ContextVar
+from typing import Any
 
-from beakr_cli import __version__
+from beakr_cli import __version__, agent_session
 from beakr_cli._private_api import AsyncPrivateBeakr, PrivateBeakr
 
 CLI_CLIENT_NAME = f"beakr-cli/{__version__}"
@@ -42,6 +44,14 @@ _CLI_HEADERS = {"User-Agent": f"beakr-cli/{__version__}"}
 #: person is the actor and no agent is declared.
 MCP_CLIENT_AGENT: ContextVar[str | None] = ContextVar("beakr_mcp_client_agent", default=None)
 
+#: The ``_meta`` of the MCP tool call being answered, set beside
+#: ``MCP_CLIENT_AGENT``. Codex and Antigravity send their session id there
+#: (:mod:`beakr_cli.agent_session`), since their MCP servers get none in the
+#: environment.
+MCP_REQUEST_META: ContextVar[Mapping[str, Any] | None] = ContextVar(
+    "beakr_mcp_request_meta", default=None
+)
+
 #: Longest agent label sent; the API keeps the first 200 characters.
 _MAX_AGENT_CHARS = 200
 _UNSAFE_AGENT_CHARS = re.compile(r"[^A-Za-z0-9._:@+/ -]+")
@@ -50,9 +60,10 @@ _UNSAFE_AGENT_CHARS = re.compile(r"[^A-Za-z0-9._:@+/ -]+")
 #: MCP clientInfo names that are not the agent's own slug, and the slug the
 #: engine names the agent by (``citation_filer._AGENT_NAMES``: ``codex`` reads as
 #: "Codex"). Codex's MCP client declares ``codex-mcp-client``, which the engine
-#: printed as it is. The slug, not the display name, is sent: ``--via codex``
-#: and every other ``via`` filter match the stored label by prefix.
-_AGENT_SLUGS = {"codex-mcp-client": "codex"}
+#: printed as it is; Antigravity's declares ``antigravity-client`` (agy 1.5.25).
+#: The slug, not the display name, is sent: ``--via codex`` and every other
+#: ``via`` filter match the stored label by prefix.
+_AGENT_SLUGS = {"codex-mcp-client": "codex", "antigravity-client": "antigravity"}
 
 
 def client_agent(name: str | None, version: str | None) -> str | None:
@@ -65,67 +76,50 @@ def client_agent(name: str | None, version: str | None) -> str | None:
     return label[:_MAX_AGENT_CHARS]
 
 
-#: The agent whose session variable is set, for the CLI run by an agent: its
-#: slug as the engine names it ("Claude Code", "Codex", "Cursor"). The same
-#: variables ``SESSION_ENV`` reads; nothing else is taken as evidence of an
-#: agent, so a person's own terminal declares none.
-_SESSION_AGENTS = (
-    ("CLAUDE_CODE_SESSION_ID", "claude-code"),
-    ("CODEX_THREAD_ID", "codex"),
-    ("CURSOR_CONVERSATION_ID", "cursor"),
-)
+def _header_safe(value: str | None) -> str | None:
+    """``value`` with characters a header cannot carry replaced, at most 200 characters."""
+    cleaned = _UNSAFE_AGENT_CHARS.sub("-", value or "").strip(" -")
+    return cleaned[:_MAX_AGENT_CHARS] or None
 
 
-def _environment_agent() -> str | None:
-    """The agent that ran this command, from the session variable it sets; else None."""
-    for variable, agent in _SESSION_AGENTS:
-        if os.environ.get(variable, "").strip():
-            return agent
-    return None
+def attribution() -> tuple[str | None, str | None]:
+    """``(X-Beakr-Agent, X-Beakr-Session)``: who is acting, and in which agent session.
 
+    Never invented, and never one agent's session under another agent's name:
 
-def _agent() -> str | None:
-    """Who is acting, for ``X-Beakr-Agent``: never invented.
-
-    ``BEAKR_AGENT`` when set; else the MCP client being answered (its
-    ``initialize`` clientInfo); else the agent whose session variable is set
-    (the CLI run by Claude Code, Codex or Cursor: the engine printed
-    ``beakr-cli 0.6.0`` where the agent belongs, sandbox run 2026-11-14); else
-    none, for a person at their own terminal.
+    - The agent is ``BEAKR_AGENT`` when set; else the MCP client being answered
+      (its clientInfo, ``claude-code/2.1.283``); else the agent running the
+      command, found from its session variable and, when several agents' are
+      set, the process ancestry (:func:`beakr_cli.agent_session.detect`: Codex
+      started from Claude Code is Codex). A person at their own terminal
+      declares none.
+    - The session is ``BEAKR_SESSION`` when set. Else, when ``BEAKR_AGENT`` names
+      a known agent (``codex``), that agent's own session; when it is a label of
+      the caller's own (``nightly-bot``), the session of the agent that ran it.
+      Else the detected agent's own session, or none: in ``beakr mcp`` an id
+      inherited from another agent (Antigravity passes on Claude Code's) is
+      never sent.
     """
-    return os.environ.get("BEAKR_AGENT") or MCP_CLIENT_AGENT.get() or _environment_agent()
+    detected = agent_session.detect(
+        mcp_client=MCP_CLIENT_AGENT.get(), request_meta=MCP_REQUEST_META.get()
+    )
+    declared_agent = os.environ.get("BEAKR_AGENT", "").strip() or None
+    session = os.environ.get("BEAKR_SESSION", "").strip() or None
+    if session is None:
+        named = agent_session.agent_named(declared_agent)
+        if named is not None:
+            session = agent_session.session_of(named, MCP_REQUEST_META.get())
+        else:
+            session = detected.session
+    return declared_agent or detected.agent, _header_safe(session)
 
 
-#: Where the agent session behind a request is named, first set wins: an explicit
-#: ``BEAKR_SESSION``, then the host's own. Claude Code sets CLAUDE_CODE_SESSION_ID
-#: for its MCP servers and the commands it runs. Codex (CODEX_THREAD_ID,
-#: codex-rs/core/src/exec_env.rs) and Cursor (CURSOR_CONVERSATION_ID, its agent's
-#: shell runner) set theirs only for the shell commands their agent runs: their
-#: MCP servers start with a fixed environment, so there it takes BEAKR_SESSION.
-SESSION_ENV = (
-    "BEAKR_SESSION",
-    "CLAUDE_CODE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "CURSOR_CONVERSATION_ID",
-)
-
-
-def _session() -> str | None:
-    """The agent session for ``X-Beakr-Session``, as a header-safe label."""
-    for name in SESSION_ENV:
-        value = _UNSAFE_AGENT_CHARS.sub("-", os.environ.get(name, "")).strip(" -")
-        if value:
-            return value[:_MAX_AGENT_CHARS]
-    return None
-
-
-def _headers() -> dict[str, str]:
+def _headers(session: str | None) -> dict[str, str]:
     """The CLI's own headers: its version, and the agent session when one is known.
 
     Sent as a default header, not the SDK's ``session=`` option, so it works with
     SDK builds that predate it; the API shows it on the writes' provenance.
     """
-    session = _session()
     return {**_CLI_HEADERS, "X-Beakr-Session": session} if session else dict(_CLI_HEADERS)
 
 
@@ -134,20 +128,19 @@ def get_sdk(
 ) -> PrivateBeakr:
     """A client sending ``X-Beakr-Client: beakr-cli/<version>`` (or ``client_name``).
 
-    ``BEAKR_AGENT`` is forwarded as ``X-Beakr-Agent`` so a script or hook can
-    attribute its writes to the agent session that ran it (in the MCP server
-    the client's own clientInfo is the default), and ``BEAKR_RUN`` as
-    ``X-Beakr-Run`` so `beakr kb undo-run <run>` can take back one run's writes,
-    and the agent session (``SESSION_ENV``) as ``X-Beakr-Session``.
+    The acting agent and its session (:func:`attribution`) are sent as
+    ``X-Beakr-Agent`` and ``X-Beakr-Session``, and ``BEAKR_RUN`` as
+    ``X-Beakr-Run`` so `beakr kb undo-run <run>` can take back one run's writes.
     ``base_url`` overrides the configured API (``BEAKR_BASE_URL``, the config).
     """
+    agent, session = attribution()
     return PrivateBeakr(
         base_url=base_url,
         client_name=client_name or CLI_CLIENT_NAME,
-        agent=_agent(),
+        agent=agent,
         run=os.environ.get("BEAKR_RUN") or None,
         timeout=timeout,
-        default_headers=_headers(),
+        default_headers=_headers(session),
     )
 
 
@@ -182,11 +175,12 @@ def get_async_sdk(
     run label.
     """
     run = os.environ.get("BEAKR_RUN") or (MCP_RUN_LABEL if client_name == MCP_CLIENT_NAME else None)
+    agent, session = attribution()
     return AsyncPrivateBeakr(
         client_name=client_name,
-        agent=_agent(),
+        agent=agent,
         run=run,
         timeout=timeout,
         connect_timeout=min(timeout, connect_timeout()),
-        default_headers=_headers(),
+        default_headers=_headers(session),
     )

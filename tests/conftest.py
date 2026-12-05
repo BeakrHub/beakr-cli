@@ -30,11 +30,13 @@ _CREDENTIAL_ENV = (
     "BEAKR_DEV_IDENTITY_NAME",
     "BEAKR_DEV_DISPLAY_NAME",
     "BEAKR_SERVICE_ACCOUNT_FILE",
-    # The session the X-Beakr-Session header names (beakr_cli.sdk.SESSION_ENV);
+    # The session the X-Beakr-Session header names (beakr_cli.agent_session);
     # the agent running the tests sets its own.
     "BEAKR_SESSION",
     "CLAUDE_CODE_SESSION_ID",
     "CODEX_THREAD_ID",
+    "CODEX_SESSION_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
     "CURSOR_CONVERSATION_ID",
 )
 
@@ -51,6 +53,12 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
     for name in _CREDENTIAL_ENV:
         monkeypatch.delenv(name, raising=False)
+    # The agent running the tests is an ancestor of the test process; requests
+    # must not be attributed by it. Tests that need ancestry set their own.
+    from beakr_cli import agent_session, process_ancestry
+
+    monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(()))
+    agent_session.running_agent.cache_clear()
     # Tests may run from inside a Claude Code hook; that marker would make
     # every hook command under test stand down.
     monkeypatch.delenv("BEAKR_HOOK_ACTIVE", raising=False)
