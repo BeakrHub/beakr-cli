@@ -26,6 +26,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 #: Ancestors read at most; agents sit a few levels up, and a loop or a very deep
 #: tree must not make a command slow.
@@ -50,6 +51,16 @@ def base_name(path: str) -> str:
     return name
 
 
+@dataclass(frozen=True)
+class Ancestor:
+    """One ancestor process: its id, and what it can be recognised by."""
+
+    pid: int
+    #: Its kernel name, executable path and ``argv[0]`` (and the script an
+    #: interpreter runs), lowercased.
+    names: tuple[str, ...]
+
+
 def _candidates(*, kernel_name: str, executable: str, argv: list[str]) -> tuple[str, ...]:
     """What one process can be recognised by: its names and paths, lowercased."""
     values = [kernel_name, executable]
@@ -60,8 +71,8 @@ def _candidates(*, kernel_name: str, executable: str, argv: list[str]) -> tuple[
     return tuple(dict.fromkeys(value.lower() for value in values if value))
 
 
-def ancestors() -> Iterator[tuple[str, ...]]:
-    """Each ancestor's names and paths (lowercased), parent first; never raises."""
+def ancestors() -> Iterator[Ancestor]:
+    """Each ancestor, parent first; never raises."""
     try:
         if sys.platform == "darwin":
             walk = _darwin_ancestors
@@ -84,7 +95,7 @@ _KERN_PROCARGS2 = 49
 _PATH_MAX = 4096
 
 
-def _darwin_ancestors(pid: int) -> Iterator[tuple[str, ...]]:
+def _darwin_ancestors(pid: int) -> Iterator[Ancestor]:
     import ctypes
 
     class ProcBsdInfo(ctypes.Structure):
@@ -163,14 +174,15 @@ def _darwin_ancestors(pid: int) -> Iterator[tuple[str, ...]]:
             else ""
         )
         kernel_name = (info.pbi_name or info.pbi_comm).decode("utf-8", "replace")
-        yield _candidates(kernel_name=kernel_name, executable=executable, argv=argv_of(pid))
+        names = _candidates(kernel_name=kernel_name, executable=executable, argv=argv_of(pid))
+        yield Ancestor(pid=pid, names=names)
         pid = int(info.pbi_ppid)
 
 
 # --- Linux ------------------------------------------------------------------
 
 
-def _linux_ancestors(pid: int) -> Iterator[tuple[str, ...]]:
+def _linux_ancestors(pid: int) -> Iterator[Ancestor]:
     for _ in range(MAX_ANCESTORS):
         if pid <= 1:
             return
@@ -196,5 +208,7 @@ def _linux_ancestors(pid: int) -> Iterator[tuple[str, ...]]:
                 ]
         except OSError:
             argv = []
-        yield _candidates(kernel_name=kernel_name, executable=executable, argv=argv)
+        yield Ancestor(
+            pid=pid, names=_candidates(kernel_name=kernel_name, executable=executable, argv=argv)
+        )
         pid = int(fields[1])

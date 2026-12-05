@@ -95,6 +95,9 @@ class Attribution:
     parent_agent: str | None = None
     #: ``X-Beakr-Parent-Session``: that outer agent's id; never the session.
     parent_session: str | None = None
+    #: ``X-Beakr-Run``: ``BEAKR_RUN``, else a Codex subagent's own thread inside
+    #: the session; None leaves the client's default (the MCP server's run label).
+    run: str | None = None
 
 
 def attribution() -> Attribution:
@@ -112,12 +115,15 @@ def attribution() -> Attribution:
       the caller's own (``nightly-bot``), the session of the agent that ran it.
       Else the detected agent's own session, or none: in ``beakr mcp`` an id
       inherited from another agent (Antigravity passes on Claude Code's) is
-      never sent as the session.
-    - The parent is the nearest outer agent of another kind whose id was
-      inherited (Claude Code, for Codex started from its shell), else a Codex
-      subagent's root thread; it is sent even when ``BEAKR_SESSION`` is set. It
-      is dropped when it repeats the session, or when ``BEAKR_AGENT`` renames
-      the acting agent to the parent's kind.
+      never sent as the session. For Codex the session is the conversation,
+      the root thread, also for a subagent.
+    - The run is ``BEAKR_RUN`` when set; else a Codex subagent's own thread,
+      when it differs from the session; else the client's default.
+    - The parent is the nearest outer agent whose id is known (Claude Code, for
+      Codex started from its shell, or the outer Claude Code session of
+      ``claude -p`` run by Claude Code); it is sent even when ``BEAKR_SESSION``
+      is set. It is dropped when it repeats the session, or when ``BEAKR_AGENT``
+      renames the acting agent to the parent's kind.
     """
     meta = MCP_REQUEST_META.get()
     detected = agent_session.detect(mcp_client=MCP_CLIENT_AGENT.get(), request_meta=meta)
@@ -126,6 +132,9 @@ def attribution() -> Attribution:
     session = os.environ.get("BEAKR_SESSION", "").strip() or None
     if session is None:
         session = agent_session.session_of(named, meta) if named else detected.session
+    run = os.environ.get("BEAKR_RUN", "").strip() or (
+        agent_session.run_of(named, meta) if named else detected.run
+    )
     agent = declared_agent or detected.agent
     parent_agent, parent_session = detected.parent_agent, detected.parent_session
     detected_agent = agent_session.agent_named(detected.agent)
@@ -141,6 +150,7 @@ def attribution() -> Attribution:
         session=_header_safe(session),
         parent_agent=parent_agent,
         parent_session=_header_safe(parent_session),
+        run=_header_safe(run),
     )
 
 
@@ -176,7 +186,7 @@ def get_sdk(
         base_url=base_url,
         client_name=client_name or CLI_CLIENT_NAME,
         agent=who.agent,
-        run=os.environ.get("BEAKR_RUN") or None,
+        run=who.run,
         timeout=timeout,
         default_headers=_headers(who),
     )
@@ -209,11 +219,11 @@ def get_async_sdk(
     (``beakr_sdk.resources.knowledge.RESEARCH_TIMEOUT``). Connecting is capped
     far shorter (:func:`connect_timeout`): an installation that cannot be
     reached answers a tool call with "can't reach" in seconds, not minutes.
-    Writes carry ``BEAKR_RUN`` when a script declares one, else this process's
-    run label.
+    Writes carry ``BEAKR_RUN`` when a script declares one, else a Codex
+    subagent's own thread (:func:`attribution`), else this process's run label.
     """
-    run = os.environ.get("BEAKR_RUN") or (MCP_RUN_LABEL if client_name == MCP_CLIENT_NAME else None)
     who = attribution()
+    run = who.run or (MCP_RUN_LABEL if client_name == MCP_CLIENT_NAME else None)
     return AsyncPrivateBeakr(
         client_name=client_name,
         agent=who.agent,
