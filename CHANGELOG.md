@@ -23,7 +23,10 @@ Each release lists the public API changes it supports, taken from the API change
 - **The agent session that started this one is sent as its parent.** The
   nearest outer agent whose id was inherited goes in the new
   `X-Beakr-Parent-Agent` and `X-Beakr-Parent-Session` headers (Claude Code's,
-  for Codex run from its shell), never as the session. It is sent also when
+  for Codex run from its shell), never as the session. With no outer agent of
+  another kind, a Codex subagent's parent is the root thread it was spawned
+  in: `CODEX_SESSION_ID` (or `sessionId` in a tool call's `_meta`) when it
+  differs from its own `CODEX_THREAD_ID` (`threadId`). It is sent also when
   `BEAKR_SESSION` is set. An engine that does not know these headers ignores
   them. On a self-hosted engine, where `X-Beakr-Session` joins a stored
   session, a Codex or Antigravity run started from Claude Code now gets its

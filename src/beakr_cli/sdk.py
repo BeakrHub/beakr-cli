@@ -113,9 +113,11 @@ def attribution() -> Attribution:
       Else the detected agent's own session, or none: in ``beakr mcp`` an id
       inherited from another agent (Antigravity passes on Claude Code's) is
       never sent as the session.
-    - The parent is the nearest outer agent whose id was inherited (Claude Code,
-      for Codex started from its shell), sent even when ``BEAKR_SESSION`` is set.
-      It is dropped when it names the acting agent or repeats the session.
+    - The parent is the nearest outer agent of another kind whose id was
+      inherited (Claude Code, for Codex started from its shell), else a Codex
+      subagent's root thread; it is sent even when ``BEAKR_SESSION`` is set. It
+      is dropped when it repeats the session, or when ``BEAKR_AGENT`` renames
+      the acting agent to the parent's kind.
     """
     meta = MCP_REQUEST_META.get()
     detected = agent_session.detect(mcp_client=MCP_CLIENT_AGENT.get(), request_meta=meta)
@@ -126,8 +128,13 @@ def attribution() -> Attribution:
         session = agent_session.session_of(named, meta) if named else detected.session
     agent = declared_agent or detected.agent
     parent_agent, parent_session = detected.parent_agent, detected.parent_session
-    acting = agent_session.agent_named(agent)
-    if (acting is not None and acting.slug == parent_agent) or parent_session == session:
+    detected_agent = agent_session.agent_named(detected.agent)
+    renamed_to_parent = (
+        named is not None
+        and named.slug == parent_agent
+        and (detected_agent is None or detected_agent.slug != parent_agent)
+    )
+    if renamed_to_parent or parent_session == session:
         parent_agent = parent_session = None
     return Attribution(
         agent=agent,

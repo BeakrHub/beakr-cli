@@ -25,10 +25,13 @@ The answer, :func:`detect`:
    when Codex orchestrates Claude Code.
 
 **The parent.** An outer agent's inherited id is not dropped: the nearest outer
-agent whose id is in the environment is reported as the parent
+agent of another kind whose id is in the environment is reported as the parent
 (``X-Beakr-Parent-Agent`` and ``X-Beakr-Parent-Session``), found from the
-ancestry beyond the acting agent, else from the remaining variables. It is
-never used as the session or the agent.
+ancestry beyond the acting agent, else from the remaining variables. With none,
+a Codex subagent's parent is the root thread it was spawned in
+(``CODEX_SESSION_ID``, or ``sessionId`` in ``_meta``, when it differs from its
+own ``CODEX_THREAD_ID`` / ``threadId``). The parent is never used as the
+session or the agent.
 
 ``BEAKR_AGENT`` and ``BEAKR_SESSION`` still win for their own header (see
 :func:`beakr_cli.sdk.attribution`).
@@ -73,6 +76,11 @@ class Agent:
     process_names: frozenset[str]
     #: Substrings of a lowercased executable or script path that mark it.
     process_path_markers: tuple[str, ...]
+    #: Where a subagent finds the root session it was spawned in, when the agent
+    #: gives one: an environment variable and a ``_meta`` key. Differing from
+    #: the agent's own session, it is the subagent's parent.
+    root_session_variable: str | None = None
+    root_meta_key: str | None = None
 
     def session_from_environment(self) -> str | None:
         for variable in self.session_variables:
@@ -86,6 +94,15 @@ class Agent:
             value = (meta or {}).get(key)
             if isinstance(value, str) and value.strip():
                 return value.strip()
+        return None
+
+    def root_session(self, meta: Mapping[str, Any] | None) -> str | None:
+        """The root session this agent's session was spawned in, when it says."""
+        if meta and self.root_meta_key:
+            value = meta.get(self.root_meta_key)
+            return value.strip() if isinstance(value, str) and value.strip() else None
+        if self.root_session_variable:
+            return os.environ.get(self.root_session_variable, "").strip() or None
         return None
 
     def is_client(self, label: str) -> bool:
@@ -118,6 +135,11 @@ CODEX = Agent(
     client_names=("codex",),
     process_names=frozenset({"codex"}),
     process_path_markers=("/@openai/codex/",),
+    # A subagent spawned by Codex (multi_agent v2, codex-cli 0.166.0) gets its
+    # own CODEX_THREAD_ID and keeps the root thread's CODEX_SESSION_ID; its
+    # MCP calls carry the same pair as threadId and sessionId.
+    root_session_variable="CODEX_SESSION_ID",
+    root_meta_key="sessionId",
 )
 
 ANTIGRAVITY = Agent(
@@ -215,14 +237,29 @@ def _outer(inner: Agent, outside: tuple[Agent, ...], present: list[Agent]) -> Ag
 
 
 def _with_parent(
-    agent_label: str, inner: Agent, session: str | None, parent: Agent | None
+    agent_label: str,
+    inner: Agent,
+    session: str | None,
+    parent: Agent | None,
+    request_meta: Mapping[str, Any] | None = None,
 ) -> Detected:
+    """``agent_label`` and ``session``, with the parent: another kind of agent
+    outside it when there is one, else the root session ``inner`` was spawned in
+    (a Codex subagent's root thread)."""
     parent_session = parent.session_from_environment() if parent else None
-    if parent is None or not parent_session or parent_session == session:
-        return Detected(agent=agent_label, session=session)
-    return Detected(
-        agent=agent_label, session=session, parent_agent=parent.slug, parent_session=parent_session
-    )
+    if parent is not None and parent_session and parent_session != session:
+        return Detected(
+            agent=agent_label,
+            session=session,
+            parent_agent=parent.slug,
+            parent_session=parent_session,
+        )
+    root = inner.root_session(request_meta)
+    if root and session and root != session:
+        return Detected(
+            agent=agent_label, session=session, parent_agent=inner.slug, parent_session=root
+        )
+    return Detected(agent=agent_label, session=session)
 
 
 def _present() -> list[Agent]:
@@ -246,10 +283,11 @@ def detect(
         session = session_of(agent, request_meta)
         others = [other for other in present if other is not agent]
         if not others:
-            return Detected(agent=mcp_client, session=session)
+            return _with_parent(mcp_client, agent, session, None, request_meta)
         lineage = agent_lineage()
         outside = lineage[lineage.index(agent) + 1 :] if agent in lineage else lineage
-        return _with_parent(mcp_client, agent, session, _outer(agent, outside, present))
+        parent = _outer(agent, outside, present)
+        return _with_parent(mcp_client, agent, session, parent, request_meta)
     if not present:
         return NOTHING
     lineage = agent_lineage()
