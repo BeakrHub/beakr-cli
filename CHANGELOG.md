@@ -4,10 +4,19 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.9.0 (2026-11-30)
+## beakr-cli 0.9.0 (2026-12-04)
 
 ### Changes
 
+- `POST /v1/runs`: a new `client_context.dashboard_selection` names the
+  dashboard widgets a message is about: `{canvas_id, dashboard?, widgets:
+  [{widget_id, title?, type?}]}`, on one dashboard. The agent treats them as what
+  "this" means in the message. Widgets past the first 10, repeated ones and ones
+  without a usable `widget_id` are ignored, and a `canvas_id` that is not a UUID
+  makes the whole selection ignored; neither is an error.
+  `GET /v1/threads/{thread_id}`: a user message sent with one carries the new
+  `dashboard_selection` field (the dashboard's `canvas_id` and title, and each
+  widget's `widget_id`, `title` and `type`); it is null on every other message.
 - `POST /v1/knowledge/wiki/command`, command `rows`: new options
   `changed_since` (`YYYY-MM-DD`) and `change` (`added`, `ended` or `any`, the
   default). With `changed_since`, `rows` returns only the rows that changed on
@@ -31,25 +40,6 @@ Each release lists the public API changes it supports, taken from the API change
   `no_row_change`, and the new `no_draft_explanation` field holds the reason in
   one sentence, to show the reviewer (dismiss the flag if the card is right).
   `no_draft_explanation` is null in every other answer.
-- **The commands `beakr sources` suggests run as printed.** Every suggested
-  command for one source (`next:` piped, and the terminal's "Start it", "Stop
-  it", "More" lines and the "Already attached" fix) names its project with
-  `-P`, so it works outside a directory bound to the project. The next page of
-  `beakr sources tracked` keeps `--state`, `--reason-code`, `--search`,
-  `--since` and `--limit`; before, it listed the next items of the whole
-  source. Attaching a source with Knowledge off suggests
-  `beakr sources edit <id> --knowledge`, not a sync that the engine refuses.
-- **`beakr files versions` piped is newest first** and names each version:
-  `version=`, `created_at=`, `size_bytes=`, `mime_type=` and
-  `written_by_agent=true` after its id.
-- **`beakr upload` and `beakr files edit` check `--author` and `--date` before
-  sending**, by the API's own rules as `beakr mcp`'s `upload_files` does: more
-  than 20 authors, an entry that is not a name, `Name <email>` or an email, and
-  a date that is not one or is in the future exit 2 and say why, and nothing is
-  sent.
-- **Installs beside beakr-sdk 0.6.** The CLI now takes
-  `beakr-sdk>=0.2.0,<0.7`. It still needs nothing newer than 0.2.0.
-
 ## beakr-cli 0.8.0 (2026-11-26)
 
 ### Changes
