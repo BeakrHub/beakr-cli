@@ -35,6 +35,9 @@ Each release lists the public API changes it supports, taken from the API change
   with no agent session known is refused. `--since` and `--until` also take a
   recent window: `24h`, `7d` or `2w`. The help of both commands gives
   examples.
+- **Installs beside beakr-sdk 0.7.** The CLI now takes
+  `beakr-sdk>=0.2.0,<0.8`. It needs nothing newer than 0.2.0, so an older SDK
+  already installed keeps working.
 
 ## beakr-cli 0.9.0 (2026-12-04)
 
