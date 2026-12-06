@@ -451,16 +451,14 @@ WHO_COMMANDS = [["kb", "log"], ["kb", "proposals", "ls"]]
 
 @respx.mock
 @pytest.mark.parametrize("command", WHO_COMMANDS)
-def test_run_parent_session_and_view_are_passed_to_the_door(command) -> None:
+def test_run_and_parent_session_are_passed_to_the_door(command) -> None:
     door = respx.post(COMMAND).respond(json=_door("none"))
     argv = [
         *command,
         "--run",
         "01a24790-dcf3-7b53-8f48-8d106d737d15",
         "--parent-session",
-        "1f7a2c3e",
-        "--view",
-        "sessions",
+        "421a41f6-c0cd-4b40-b390-7f1eca784966",
     ]
 
     result = runner.invoke(app, argv)
@@ -469,8 +467,24 @@ def test_run_parent_session_and_view_are_passed_to_the_door(command) -> None:
     sent = _sent(door)
     assert sent["command"] == command[1]
     assert sent["run"] == "01a24790-dcf3-7b53-8f48-8d106d737d15"
-    assert sent["parent_session"] == "1f7a2c3e"
-    assert sent["view"] == "sessions"
+    assert sent["parent_session"] == "421a41f6-c0cd-4b40-b390-7f1eca784966"
+
+
+@respx.mock
+def test_view_sessions_is_passed_to_the_door_on_log() -> None:
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, ["kb", "log", "--view", "sessions", "--since", "2026-12-01"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(door)["view"] == "sessions"
+
+
+def test_proposals_ls_has_no_view_option() -> None:
+    # The door's `view: "sessions"` is on `log` only.
+    result = runner.invoke(app, ["kb", "proposals", "ls", "--view", "sessions"])
+
+    assert result.exit_code == 2
 
 
 @respx.mock
@@ -530,7 +544,7 @@ def test_the_help_names_the_session_forms_and_the_examples() -> None:
         assert "a full id, the label as printed, or `current` for this agent's own session" in text
         assert "a name, email, user id or me" in text
         assert "--session current" in text
-        assert "--parent-session current --view sessions" in text
+        assert "--parent-session current" in text
         assert "--by sarah --kind agent" in text
 
 

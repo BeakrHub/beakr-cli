@@ -1922,7 +1922,6 @@ def proposals_list(
     session: str | None = author.session_opt,
     run: str | None = author.run_opt,
     parent_session: str | None = author.parent_session_opt,
-    view: str | None = author.view_opt,
     kind: str | None = author.kind_opt,
     accepted_by: str | None = author.accepted_by_opt,
     since: str | None = author.since_opt,
@@ -1942,14 +1941,14 @@ def proposals_list(
     --by, --via, --session, --run, --parent-session, --kind, --accepted-by,
     --since and --until keep the proposals a person filed or an agent filed
     them through (--since and --until bound when it was filed; --accepted-by
-    lists accepted ones). --view sessions lists one row per person, agent and
-    session instead of one per proposal. The filtered listing is the Knowledge
-    door's `proposals`: it opens with the filters applied, and a cut one names
-    the --offset that continues it.
+    lists accepted ones). The filtered listing is the Knowledge door's
+    `proposals`: it opens with the filters applied, and a cut one names the
+    --offset that continues it. To see sessions rather than proposals, use
+    `beakr kb log --view sessions`.
 
     What did Sarah's agents propose this week?
 
-    beakr kb proposals ls --by sarah --kind agent --since 2026-12-01 --view sessions
+    beakr kb proposals ls --by sarah --kind agent --since 2026-12-01
 
     What did this conversation propose?
 
@@ -1957,7 +1956,7 @@ def proposals_list(
 
     What did a swarm's workers propose? (run by the agent that started them)
 
-    beakr kb proposals ls --parent-session current --view sessions
+    beakr kb proposals ls --parent-session current
     """
     filters = _history_filters(
         by=by,
@@ -1965,7 +1964,6 @@ def proposals_list(
         session=session,
         run=run,
         parent_session=parent_session,
-        view=view,
         kind=kind,
         accepted_by=accepted_by,
         since=since,

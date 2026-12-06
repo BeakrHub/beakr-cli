@@ -11,9 +11,9 @@ Each release lists the public API changes it supports, taken from the API change
 - **`beakr kb log` and `beakr kb proposals ls` filter by run and by the
   session that started an agent.** `--run` keeps one run's changes (a script's
   `BEAKR_RUN`, or a Codex subagent's thread), `--parent-session` the changes of
-  the agent sessions one session started (a swarm's workers), and `--view
-  sessions` lists one row per person, agent and session instead of one per
-  change. `--session` takes a full id, the label as printed, or `current`, this
+  the agent sessions one session started (a swarm's workers, by its full
+  id), and `beakr kb log --view sessions` lists one row per person, agent and
+  session instead of one per revision. `--session` takes a full id, the label as printed, or `current`, this
   agent's own session (the one the CLI sends as `X-Beakr-Session`);
   `--parent-session current` lists the workers this agent started. `current`
   with no agent session known is refused. The help of both commands gives

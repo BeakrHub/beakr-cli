@@ -1,8 +1,8 @@
 """The author filters of ``beakr kb log``, ``kb proposals ls`` and ``kb ls``.
 
 The Knowledge door's ``log`` and ``proposals`` take ``by``, ``via``,
-``session``, ``run``, ``parent_session``, ``view``, ``kind``, ``accepted_by``,
-``since``, ``until`` and ``offset``; its ``ls`` takes
+``session``, ``run``, ``parent_session``, ``kind``, ``accepted_by``,
+``since``, ``until`` and ``offset`` (``log`` also ``view``); its ``ls`` takes
 ``created_by``, ``created_via``, ``created_since``, ``changed_by``,
 ``changed_via`` and ``changed_since``. The REST routes those three commands
 read without a filter take none of them, so a command given any filter reads
@@ -41,13 +41,13 @@ parent_session_opt = typer.Option(
     "--parent-session",
     help=(
         "Only changes from agent sessions started by this one (a swarm's workers): "
-        "a full id, the label as printed, or `current` for this agent's own session."
+        "its full id, or `current` for this agent's own session."
     ),
 )
 view_opt = typer.Option(
     None,
     "--view",
-    help="sessions: one row per person, agent and session instead of one per change.",
+    help="sessions: one row per person, agent and session instead of one per revision.",
 )
 kind_opt = typer.Option(
     None, "--kind", help="Only changes by this kind of writer: person, agent, beakr or system."
