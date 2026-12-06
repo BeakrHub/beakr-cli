@@ -4083,6 +4083,12 @@
       "type": "string"
      },
      {
+      "description": "log, proposals: a parent session id, exactly (a swarm's workers).",
+      "name": "parent_session",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "Title prefix (for completions).",
       "name": "prefix",
       "required": false,
@@ -4119,6 +4125,12 @@
       "type": "integer"
      },
      {
+      "description": "log, proposals: a run, exactly.",
+      "name": "run",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "Project name or id to read in. Omitted, a read covers every project you can see (a project-restricted credential: its own projects).",
       "name": "scope",
       "required": false,
@@ -4127,6 +4139,12 @@
      {
       "description": "cat and provenance. cat: read ONE section instead of the whole page -- far cheaper, and the id is what edit_section and merge composition take. provenance: that one section's citations, in the same shape.",
       "name": "section_id",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "log, proposals: a session id or label as printed, or current.",
+      "name": "session",
       "required": false,
       "type": "string"
      },
@@ -4231,13 +4249,14 @@
       "type": "string"
      },
      {
-      "description": "rows: values (default), census (entity and value only, 300 rows), fields (field names, counts, examples), groups (one page_type's likely synonym names) or conflicts (facts: one card's different values for one field at one time, both sides cited).",
+      "description": "rows: values (default), census (entity and value only, 300 rows), fields (field names, counts, examples), groups (one page_type's likely synonym names) or conflicts (facts: one card's different values for one field at one time, both sides cited). log: sessions (who worked in which session).",
       "enum": [
        "values",
        "census",
        "fields",
        "groups",
-       "conflicts"
+       "conflicts",
+       "sessions"
       ],
       "name": "view",
       "required": false,
