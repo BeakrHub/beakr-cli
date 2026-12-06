@@ -4,7 +4,22 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.9.1 (2026-12-06)
+## beakr-cli 0.10.0 (2026-12-06)
+
+### Changes
+
+- `POST /v1/knowledge/wiki/command`, commands `log` and `proposals`: new options
+  `run` (the run a write recorded, matched exactly) and `parent_session` (writes
+  whose session runs under this full session id, matched exactly), and `session`
+  is now declared: a full session id, the short label as printed (a prefix, or
+  the last 8 hex characters of a UUIDv7 id), or `current`. `since` and `until`
+  also take a span back from now (`24h`, `7d`, `2w`). `via` matches every
+  spelling of a known agent (`claude_code`, `claude-code`, `Claude Code`).
+  Command `log` takes `view: "sessions"`: one line per person, agent and
+  session, with its first and last write, its applied and pending changes, the
+  projects it wrote to and its parent session, newest first. Attribution lines
+  print the whole session id and name how the write came ("via Beakr CLI",
+  "via Connector", "via SDK", "via API key").
 
 ### CLI and SDK
 
@@ -13,8 +28,9 @@ Each release lists the public API changes it supports, taken from the API change
   `BEAKR_RUN`, or a Codex subagent's thread), `--parent-session` the changes of
   the agent sessions one session started (a swarm's workers, by its full
   id), and `beakr kb log --view sessions` lists one row per person, agent and
-  session instead of one per revision. `--session` takes a full id, the label as printed, or `current`, this
-  agent's own session (the one the CLI sends as `X-Beakr-Session`);
+  session instead of one per revision. `--session` takes a full id, the label
+  as printed, or `current`, this agent's own session (the one the CLI sends as
+  `X-Beakr-Session`);
   `--parent-session current` lists the workers this agent started. `current`
   with no agent session known is refused. `--since` and `--until` also take a
   recent window: `24h`, `7d` or `2w`. The help of both commands gives
