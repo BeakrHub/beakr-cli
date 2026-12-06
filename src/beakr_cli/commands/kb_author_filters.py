@@ -115,7 +115,9 @@ def history_arguments(
         {
             "by": by,
             "via": via,
-            "session": _resolve_current(session, "--session"),
+            # The door resolves `current` for `session` exactly, from the
+            # X-Beakr-Session this CLI sends; `parent_session` takes full keys only.
+            "session": _resolve_current(session, "--session", send_literal=True),
             "run": run,
             "parent_session": _resolve_current(parent_session, "--parent-session"),
             "view": view,
@@ -137,8 +139,13 @@ class NoCurrentSession(ValueError):
     """``current`` was given, and no agent session is known for this command."""
 
 
-def _resolve_current(value: str | None, flag: str) -> str | None:
-    """``value``, with ``current`` replaced by the session this CLI sends."""
+def _resolve_current(value: str | None, flag: str, *, send_literal: bool = False) -> str | None:
+    """``value``, with ``current`` replaced by the session this CLI sends.
+
+    With ``send_literal`` the word ``current`` itself is sent, for the door to
+    resolve exactly from ``X-Beakr-Session`` (a full key would match as a
+    prefix). Either way ``current`` with no agent session known is refused here.
+    """
     if value is None or value.strip().lower() != CURRENT_SESSION:
         return value
     from beakr_cli.sdk import attribution
@@ -149,7 +156,7 @@ def _resolve_current(value: str | None, flag: str) -> str | None:
             f"{flag} current: no agent session is known here. Run it from an agent "
             "(Claude Code, Codex, Antigravity, Cursor) or set BEAKR_SESSION."
         )
-    return session
+    return CURRENT_SESSION if send_literal else session
 
 
 def page_arguments(

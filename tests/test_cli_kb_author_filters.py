@@ -489,17 +489,32 @@ def test_proposals_ls_has_no_view_option() -> None:
 
 @respx.mock
 @pytest.mark.parametrize("command", WHO_COMMANDS)
-@pytest.mark.parametrize(
-    "flag,argument", [("--session", "session"), ("--parent-session", "parent_session")]
-)
-def test_current_is_this_agents_own_session(monkeypatch, command, flag, argument) -> None:
+def test_session_current_is_sent_for_the_door_to_resolve_exactly(monkeypatch, command) -> None:
+    # The door resolves `current` from X-Beakr-Session exactly; a full key
+    # would match as a prefix.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "421a41f6-c0cd-4b40-b390-7f1eca784966")
     door = respx.post(COMMAND).respond(json=_door("none"))
 
-    result = runner.invoke(app, [*command, flag, "current"])
+    result = runner.invoke(app, [*command, "--session", "current"])
 
     assert result.exit_code == 0, result.output
-    assert _sent(door)[argument] == "421a41f6-c0cd-4b40-b390-7f1eca784966"
+    assert _sent(door)["session"] == "current"
+    assert door.calls.last.request.headers["x-beakr-session"] == (
+        "421a41f6-c0cd-4b40-b390-7f1eca784966"
+    )
+
+
+@respx.mock
+@pytest.mark.parametrize("command", WHO_COMMANDS)
+def test_parent_session_current_is_this_agents_full_session(monkeypatch, command) -> None:
+    # parent_session takes full keys only, so `current` is resolved here.
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "421a41f6-c0cd-4b40-b390-7f1eca784966")
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, [*command, "--parent-session", "current"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(door)["parent_session"] == "421a41f6-c0cd-4b40-b390-7f1eca784966"
 
 
 @respx.mock
@@ -507,10 +522,10 @@ def test_current_follows_beakr_session(monkeypatch) -> None:
     monkeypatch.setenv("BEAKR_SESSION", "nightly-7")
     door = respx.post(COMMAND).respond(json=_door("none"))
 
-    result = runner.invoke(app, ["kb", "log", "--session", "current"])
+    result = runner.invoke(app, ["kb", "log", "--parent-session", "current"])
 
     assert result.exit_code == 0, result.output
-    assert _sent(door)["session"] == "nightly-7"
+    assert _sent(door)["parent_session"] == "nightly-7"
 
 
 @respx.mock
