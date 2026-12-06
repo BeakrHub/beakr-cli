@@ -437,3 +437,113 @@ def test_log_of_one_page_with_a_limit_reads_the_door_not_the_revisions_route():
     assert result.exit_code == 0, result.output
     assert not revisions.called
     assert _sent(door) == {"command": "log", "scope": PROJECT, "page": PAGE_ID, "limit": 3}
+
+
+# ---------------------------------------------------------------------------
+# --run, --parent-session, --view and --session current (who did what)
+# ---------------------------------------------------------------------------
+# The Knowledge door's `log` and `proposals` take `run`, `parent_session` and
+# `view: "sessions"`; the CLI passes them through. `current` is this agent's own
+# session, the one the CLI sends as X-Beakr-Session.
+
+WHO_COMMANDS = [["kb", "log"], ["kb", "proposals", "ls"]]
+
+
+@respx.mock
+@pytest.mark.parametrize("command", WHO_COMMANDS)
+def test_run_parent_session_and_view_are_passed_to_the_door(command) -> None:
+    door = respx.post(COMMAND).respond(json=_door("none"))
+    argv = [
+        *command,
+        "--run",
+        "01a24790-dcf3-7b53-8f48-8d106d737d15",
+        "--parent-session",
+        "1f7a2c3e",
+        "--view",
+        "sessions",
+    ]
+
+    result = runner.invoke(app, argv)
+
+    assert result.exit_code == 0, result.output
+    sent = _sent(door)
+    assert sent["command"] == command[1]
+    assert sent["run"] == "01a24790-dcf3-7b53-8f48-8d106d737d15"
+    assert sent["parent_session"] == "1f7a2c3e"
+    assert sent["view"] == "sessions"
+
+
+@respx.mock
+@pytest.mark.parametrize("command", WHO_COMMANDS)
+@pytest.mark.parametrize(
+    "flag,argument", [("--session", "session"), ("--parent-session", "parent_session")]
+)
+def test_current_is_this_agents_own_session(monkeypatch, command, flag, argument) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "421a41f6-c0cd-4b40-b390-7f1eca784966")
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, [*command, flag, "current"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(door)[argument] == "421a41f6-c0cd-4b40-b390-7f1eca784966"
+
+
+@respx.mock
+def test_current_follows_beakr_session(monkeypatch) -> None:
+    monkeypatch.setenv("BEAKR_SESSION", "nightly-7")
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, ["kb", "log", "--session", "current"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(door)["session"] == "nightly-7"
+
+
+@respx.mock
+@pytest.mark.parametrize("command", WHO_COMMANDS)
+def test_current_without_an_agent_session_is_refused(command) -> None:
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, [*command, "--session", "current"])
+
+    assert result.exit_code == 2, result.output
+    assert "no agent session is known" in result.output
+    assert not door.called
+
+
+@respx.mock
+def test_a_printed_session_label_is_passed_as_given() -> None:
+    # The engine prints a UUIDv7 session by its random tail and accepts it back.
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, ["kb", "log", "--session", "8d106d737d15"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(door)["session"] == "8d106d737d15"
+
+
+def test_the_help_names_the_session_forms_and_the_examples() -> None:
+    for command in WHO_COMMANDS:
+        output = runner.invoke(app, [*command, "--help"]).output
+        # Rich wraps option help inside a box; drop the box to read it as prose.
+        text = " ".join(output.translate({ord(c): " " for c in "│╭╮╰╯─"}).split())
+        assert "a full id, the label as printed, or `current` for this agent's own session" in text
+        assert "a name, email, user id or me" in text
+        assert "--session current" in text
+        assert "--parent-session current --view sessions" in text
+        assert "--by sarah --kind agent" in text
+
+
+@respx.mock
+@pytest.mark.parametrize("command", WHO_COMMANDS)
+def test_the_new_arguments_are_sent_only_when_their_flag_is_used(command) -> None:
+    # An engine older than these arguments refuses them, so a command that
+    # does not use them must not send them.
+    door = respx.post(COMMAND).respond(json=_door("none"))
+
+    result = runner.invoke(app, [*command, "--by", "me", "--session", "1f7a2c3e"])
+
+    assert result.exit_code == 0, result.output
+    sent = _sent(door)
+    assert sent["session"] == "1f7a2c3e"
+    assert not {"run", "parent_session", "view"} & set(sent)

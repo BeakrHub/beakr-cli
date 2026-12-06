@@ -4,6 +4,21 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## beakr-cli 0.9.1 (2026-12-06)
+
+### CLI and SDK
+
+- **`beakr kb log` and `beakr kb proposals ls` filter by run and by the
+  session that started an agent.** `--run` keeps one run's changes (a script's
+  `BEAKR_RUN`, or a Codex subagent's thread), `--parent-session` the changes of
+  the agent sessions one session started (a swarm's workers), and `--view
+  sessions` lists one row per person, agent and session instead of one per
+  change. `--session` takes a full id, the label as printed, or `current`, this
+  agent's own session (the one the CLI sends as `X-Beakr-Session`);
+  `--parent-session current` lists the workers this agent started. `current`
+  with no agent session known is refused. The help of both commands gives
+  examples.
+
 ## beakr-cli 0.9.0 (2026-12-04)
 
 ### Client changes
@@ -54,7 +69,6 @@ Each release lists the public API changes it supports, taken from the API change
   session.
 - `BEAKR_SESSION` and `BEAKR_AGENT` still win. `BEAKR_AGENT` naming a known
   agent (`codex`) takes only that agent's session.
-
 ### Changes
 
 - `POST /v1/runs`: a new `client_context.dashboard_selection` names the

@@ -868,6 +868,10 @@ beakr kb log
 beakr kb log --by "Ali Chen" --via codex --since 2026-11-09
 beakr kb proposals ls --via claude-code --accepted-by auto-approve
 beakr kb ls --changed-by me --changed-since 2026-11-09
+# Who did what, by agent session: --session current is this agent's own session
+beakr kb log --by sarah --kind agent --since 2026-12-01 --view sessions
+beakr kb log --session current
+beakr kb log --parent-session current --view sessions   # a swarm's workers
 
 # Ask a question
 beakr research "what's our deploy process?"

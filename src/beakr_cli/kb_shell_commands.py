@@ -126,6 +126,9 @@ _AUTHOR = {
     "by": "--by",
     "via": "--via",
     "session": "--session",
+    "run": "--run",
+    "parent_session": "--parent-session",
+    "view": "--view",
     "kind": "--kind",
     "accepted_by": "--accepted-by",
 }
