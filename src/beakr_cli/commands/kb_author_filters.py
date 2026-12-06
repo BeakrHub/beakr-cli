@@ -1,7 +1,8 @@
 """The author filters of ``beakr kb log``, ``kb proposals ls`` and ``kb ls``.
 
-The Knowledge door's ``log`` and ``proposals`` take ``by``, ``via``, ``kind``,
-``accepted_by``, ``since``, ``until`` and ``offset``; its ``ls`` takes
+The Knowledge door's ``log`` and ``proposals`` take ``by``, ``via``,
+``session``, ``run``, ``parent_session``, ``kind``, ``accepted_by``,
+``since``, ``until`` and ``offset`` (``log`` also ``view``); its ``ls`` takes
 ``created_by``, ``created_via``, ``created_since``, ``changed_by``,
 ``changed_via`` and ``changed_since``. The REST routes those three commands
 read without a filter take none of them, so a command given any filter reads
@@ -14,8 +15,12 @@ from __future__ import annotations
 
 import typer
 
+#: The ``--session`` / ``--parent-session`` value meaning this agent's own
+#: session: the one the CLI sends as ``X-Beakr-Session`` (sdk.attribution).
+CURRENT_SESSION = "current"
+
 by_opt = typer.Option(
-    None, "--by", help="Only changes by this person: a name, email address, user id or me."
+    None, "--by", help="Only changes by this person: a name, email, user id or me."
 )
 via_opt = typer.Option(
     None, "--via", help="Only changes made through this client or agent (prefix), e.g. codex."
@@ -23,7 +28,26 @@ via_opt = typer.Option(
 session_opt = typer.Option(
     None,
     "--session",
-    help="Only changes from this agent session (a prefix of the session id the change records).",
+    help=(
+        "Only changes from this agent session: a full id, the label as printed, "
+        "or `current` for this agent's own session."
+    ),
+)
+run_opt = typer.Option(
+    None, "--run", help="Only changes from this run (X-Beakr-Run: BEAKR_RUN, a Codex subagent)."
+)
+parent_session_opt = typer.Option(
+    None,
+    "--parent-session",
+    help=(
+        "Only changes from agent sessions started by this one (a swarm's workers): "
+        "its full id, or `current` for this agent's own session."
+    ),
+)
+view_opt = typer.Option(
+    None,
+    "--view",
+    help="sessions: one row per person, agent and session instead of one per revision.",
 )
 kind_opt = typer.Option(
     None, "--kind", help="Only changes by this kind of writer: person, agent, beakr or system."
@@ -32,10 +56,14 @@ accepted_by_opt = typer.Option(
     None, "--accepted-by", help="Only changes accepted by this person, or by auto-approve."
 )
 since_opt = typer.Option(
-    None, "--since", help="Only changes on or after this date (YYYY-MM-DD, UTC) or ISO time."
+    None,
+    "--since",
+    help="Only changes on or after this date (YYYY-MM-DD, UTC), ISO time, or 24h, 7d, 2w ago.",
 )
 until_opt = typer.Option(
-    None, "--until", help="Only changes on or before this date (YYYY-MM-DD, UTC) or ISO time."
+    None,
+    "--until",
+    help="Only changes on or before this date (YYYY-MM-DD, UTC), ISO time, or 24h, 7d, 2w ago.",
 )
 
 created_by_opt = typer.Option(
@@ -74,13 +102,25 @@ def history_arguments(
     offset: int | None,
     session: str | None = None,
     limit: int | None = None,
+    run: str | None = None,
+    parent_session: str | None = None,
+    view: str | None = None,
 ) -> dict[str, object]:
-    """The door arguments of a filtered ``log`` or ``proposals``; empty when none is given."""
+    """The door arguments of a filtered ``log`` or ``proposals``; empty when none is given.
+
+    ``current`` as ``session`` or ``parent_session`` is this agent's own session,
+    resolved here; with none detected it is refused (:class:`NoCurrentSession`).
+    """
     arguments = _given(
         {
             "by": by,
             "via": via,
-            "session": session,
+            # The door resolves `current` for `session` exactly, from the
+            # X-Beakr-Session this CLI sends; `parent_session` takes full keys only.
+            "session": _resolve_current(session, "--session", send_literal=True),
+            "run": run,
+            "parent_session": _resolve_current(parent_session, "--parent-session"),
+            "view": view,
             "kind": kind,
             "accepted_by": accepted_by,
             "since": since,
@@ -93,6 +133,30 @@ def history_arguments(
     if limit is not None:
         arguments["limit"] = limit
     return arguments
+
+
+class NoCurrentSession(ValueError):
+    """``current`` was given, and no agent session is known for this command."""
+
+
+def _resolve_current(value: str | None, flag: str, *, send_literal: bool = False) -> str | None:
+    """``value``, with ``current`` replaced by the session this CLI sends.
+
+    With ``send_literal`` the word ``current`` itself is sent, for the door to
+    resolve exactly from ``X-Beakr-Session`` (a full key would match as a
+    prefix). Either way ``current`` with no agent session known is refused here.
+    """
+    if value is None or value.strip().lower() != CURRENT_SESSION:
+        return value
+    from beakr_cli.sdk import attribution
+
+    session = attribution().session
+    if not session:
+        raise NoCurrentSession(
+            f"{flag} current: no agent session is known here. Run it from an agent "
+            "(Claude Code, Codex, Antigravity, Cursor) or set BEAKR_SESSION."
+        )
+    return CURRENT_SESSION if send_literal else session
 
 
 def page_arguments(

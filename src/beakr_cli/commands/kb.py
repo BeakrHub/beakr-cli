@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 import click
 import typer
@@ -821,6 +822,9 @@ def log(
     by: str | None = author.by_opt,
     via: str | None = author.via_opt,
     session: str | None = author.session_opt,
+    run: str | None = author.run_opt,
+    parent_session: str | None = author.parent_session_opt,
+    view: str | None = author.view_opt,
     kind: str | None = author.kind_opt,
     accepted_by: str | None = author.accepted_by_opt,
     since: str | None = author.since_opt,
@@ -837,17 +841,33 @@ def log(
 ) -> None:
     """Show revision history for a page, or recent revisions across the knowledge base.
 
-    --by, --via, --session, --kind, --accepted-by, --since and --until keep the
-    revisions a person or an agent wrote, for one page or across the scope
-    (--session: one agent session, by a prefix of its id). The filtered
-    history is the Knowledge door's `log`: it opens with the filters applied,
-    and a cut one names the --offset that continues it. --limit caps how many
-    revisions one reply shows, as it does for the door's `log`.
+    --by, --via, --session, --run, --parent-session, --kind, --accepted-by,
+    --since and --until keep the revisions a person or an agent wrote, for one
+    page or across the scope. --view sessions lists one row per person, agent
+    and session instead of one per revision. The filtered history is the
+    Knowledge door's `log`: it opens with the filters applied, and a cut one
+    names the --offset that continues it. --limit caps how many revisions one
+    reply shows, as it does for the door's `log`.
+
+    What did Sarah's agents change this week?
+
+    beakr kb log --by sarah --kind agent --since 7d --view sessions
+
+    What did this conversation write?
+
+    beakr kb log --session current
+
+    What did a swarm's workers write? (run by the agent that started them)
+
+    beakr kb log --parent-session current --view sessions
     """
-    filters = author.history_arguments(
+    filters = _history_filters(
         by=by,
         via=via,
         session=session,
+        run=run,
+        parent_session=parent_session,
+        view=view,
         kind=kind,
         accepted_by=accepted_by,
         since=since,
@@ -889,6 +909,15 @@ def log(
         # The Knowledge door's `log` with no page: recent revisions in scope,
         # printed as its text (piped too), not the reply's envelope.
         _door_read("log", project=project, mine=mine, json_out=json_out, **filters)
+
+
+def _history_filters(**options: Any) -> dict[str, object]:
+    """:func:`author.history_arguments`, refusing ``current`` when no session is known."""
+    try:
+        return author.history_arguments(**options)
+    except author.NoCurrentSession as exc:
+        err_console.print(str(exc))
+        raise typer.Exit(EXIT_USAGE) from exc
 
 
 def _revision_lines(revisions: list[dict]) -> list[str]:
@@ -1891,6 +1920,8 @@ def proposals_list(
     by: str | None = author.by_opt,
     via: str | None = author.via_opt,
     session: str | None = author.session_opt,
+    run: str | None = author.run_opt,
+    parent_session: str | None = author.parent_session_opt,
     kind: str | None = author.kind_opt,
     accepted_by: str | None = author.accepted_by_opt,
     since: str | None = author.since_opt,
@@ -1907,17 +1938,32 @@ def proposals_list(
 ) -> None:
     """List wiki proposals, one page at a time (--cursor continues).
 
-    --by, --via, --session, --kind, --accepted-by, --since and --until keep the
-    proposals a person filed or an agent filed them through (--session: one
-    agent session, by a prefix of its id) (--since and --until bound
-    when it was filed; --accepted-by lists accepted ones). The filtered listing
-    is the Knowledge door's `proposals`: it opens with the filters applied, and
-    a cut one names the --offset that continues it.
+    --by, --via, --session, --run, --parent-session, --kind, --accepted-by,
+    --since and --until keep the proposals a person filed or an agent filed
+    them through (--since and --until bound when it was filed; --accepted-by
+    lists accepted ones). The filtered listing is the Knowledge door's
+    `proposals`: it opens with the filters applied, and a cut one names the
+    --offset that continues it. To see sessions rather than proposals, use
+    `beakr kb log --view sessions`.
+
+    What did Sarah's agents propose this week?
+
+    beakr kb proposals ls --by sarah --kind agent --since 7d
+
+    What did this conversation propose?
+
+    beakr kb proposals ls --session current
+
+    What did a swarm's workers propose? (run by the agent that started them)
+
+    beakr kb proposals ls --parent-session current
     """
-    filters = author.history_arguments(
+    filters = _history_filters(
         by=by,
         via=via,
         session=session,
+        run=run,
+        parent_session=parent_session,
         kind=kind,
         accepted_by=accepted_by,
         since=since,
