@@ -56,10 +56,14 @@ accepted_by_opt = typer.Option(
     None, "--accepted-by", help="Only changes accepted by this person, or by auto-approve."
 )
 since_opt = typer.Option(
-    None, "--since", help="Only changes on or after this date (YYYY-MM-DD, UTC) or ISO time."
+    None,
+    "--since",
+    help="Only changes on or after this date (YYYY-MM-DD, UTC), ISO time, or 24h, 7d, 2w ago.",
 )
 until_opt = typer.Option(
-    None, "--until", help="Only changes on or before this date (YYYY-MM-DD, UTC) or ISO time."
+    None,
+    "--until",
+    help="Only changes on or before this date (YYYY-MM-DD, UTC), ISO time, or 24h, 7d, 2w ago.",
 )
 
 created_by_opt = typer.Option(

@@ -16,7 +16,8 @@ Each release lists the public API changes it supports, taken from the API change
   session instead of one per revision. `--session` takes a full id, the label as printed, or `current`, this
   agent's own session (the one the CLI sends as `X-Beakr-Session`);
   `--parent-session current` lists the workers this agent started. `current`
-  with no agent session known is refused. The help of both commands gives
+  with no agent session known is refused. `--since` and `--until` also take a
+  recent window: `24h`, `7d` or `2w`. The help of both commands gives
   examples.
 
 ## beakr-cli 0.9.0 (2026-12-04)

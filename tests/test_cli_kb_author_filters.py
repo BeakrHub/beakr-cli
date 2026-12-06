@@ -474,7 +474,7 @@ def test_run_and_parent_session_are_passed_to_the_door(command) -> None:
 def test_view_sessions_is_passed_to_the_door_on_log() -> None:
     door = respx.post(COMMAND).respond(json=_door("none"))
 
-    result = runner.invoke(app, ["kb", "log", "--view", "sessions", "--since", "2026-12-01"])
+    result = runner.invoke(app, ["kb", "log", "--view", "sessions", "--since", "7d"])
 
     assert result.exit_code == 0, result.output
     assert _sent(door)["view"] == "sessions"

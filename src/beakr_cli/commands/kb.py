@@ -851,7 +851,7 @@ def log(
 
     What did Sarah's agents change this week?
 
-    beakr kb log --by sarah --kind agent --since 2026-12-01 --view sessions
+    beakr kb log --by sarah --kind agent --since 7d --view sessions
 
     What did this conversation write?
 
@@ -1948,7 +1948,7 @@ def proposals_list(
 
     What did Sarah's agents propose this week?
 
-    beakr kb proposals ls --by sarah --kind agent --since 2026-12-01
+    beakr kb proposals ls --by sarah --kind agent --since 7d
 
     What did this conversation propose?
 
