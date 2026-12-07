@@ -73,10 +73,16 @@ _INSTRUCTIONS_TEMPLATE = (
     "decisive value in the file; when the file and a card disagree, the file wins. In a "
     "code cell (Codex), print "
     "only the result's text and make one Knowledge call per cell. Where 'research' is "
-    "available it writes one cited answer for you: use it when you want an answer "
-    "composed from several sources, not for a lookup. It is quick by default (one search, "
-    "within 15 seconds); quick=false takes minutes and is for questions about connected "
-    "services.{integrations}{start}\n\n"
+    "available it does the searching for you and is often the most effective way to use "
+    "Beakr when a question needs several sources; it is not for a lookup. Its modes: quick "
+    "(the default: one cited answer within 15 seconds); mode='list' when the answer is a "
+    "list of items that fit some criteria (the cards that could fit, as rows, about a "
+    "minute); mode='evidence' when you also need what each source says, with a checked "
+    "quote (up to a few minutes); mode='challenge' to test one claim (the Facts rows for "
+    "and against it, about ten seconds); quick=false for questions about connected "
+    "services (minutes). With list or evidence, pass `have` (what you already hold) to get "
+    "only what you missed, and read each row's `flags` and `disputed`."
+    "{integrations}{start}\n\n"
     "Projects: name a project to work in it alone. knowledge_base takes it as 'scope'; "
     "research, documents and read_file take it as 'project' (a project's name or id). Left "
     "out, a read or research covers every project you can read. When a question names a "
@@ -927,7 +933,7 @@ async def research(
     quick: bool = True,
     sources: SourceMode = DEFAULT_SOURCE_MODE,
     mode: Annotated[
-        str,
+        Literal["list", "evidence", "challenge"] | None,
         Field(
             description="For a question whose answer is a list of items, in place of quick: "
             "'list' returns the Knowledge cards that could fit as rows in about 75 seconds, "
@@ -938,7 +944,7 @@ async def research(
             "by title and state the value as the card writes it) and it returns the Facts "
             "rows that state the claim and the ones that state otherwise, newest first."
         ),
-    ] = "",
+    ] = None,
     have: Annotated[
         list[str] | None,
         Field(
