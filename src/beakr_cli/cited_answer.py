@@ -105,7 +105,14 @@ def print_cited_sources(order: list[str], sources: dict[str, dict[str, Any]]) ->
 
 
 def _research_details(data: dict[str, Any]) -> list[str]:
-    lines = [
+    from beakr_cli.research_modes import quote_notes, row_notes
+
+    notes = row_notes(data)
+    lines = ["Disputed values and review flags on the rows:", *notes] if notes else []
+    quotes = quote_notes(data)
+    if quotes:
+        lines += ["Quoted passages behind the rows:", *quotes]
+    lines += [
         f"{label}: {data[key]}"
         for key, label in (("checked", "Checked"), ("not_checked", "Not checked"))
         if data.get(key)

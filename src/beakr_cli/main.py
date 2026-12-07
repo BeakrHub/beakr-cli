@@ -54,6 +54,7 @@ from beakr_cli.commands.kb import app as kb_app
 from beakr_cli.commands.workspace import app as workspace_app
 from beakr_cli.errors import BeakrGroup
 from beakr_cli.project_ref import project_ref_callback
+from beakr_cli.research_modes import HAVE_HELP, MODE_HELP
 
 internal_app = typer.Typer(
     name="beakr",
@@ -368,21 +369,24 @@ def research(
             "which also reads connected services."
         ),
     ),
+    mode: str | None = typer.Option(None, "--mode", help=MODE_HELP),
+    have: list[str] | None = typer.Option(None, "--have", help=HAVE_HELP),
 ) -> None:
     """Ask a question and get a researched answer with citations."""
     from beakr_cli.cited_answer import print_research_result, research_lines
     from beakr_cli.output import err_console, machine_output
     from beakr_cli.research_metadata import public_research
+    from beakr_cli.research_modes import researched
     from beakr_cli.scope import scope_params
-    from beakr_cli.sdk import get_sdk
 
     project_id = scope_params(project=project).get("project_id")
 
     err_console.print("[dim]Researching...[/dim]")
     # A refusal goes to the root group, like every other command's: its message
     # (never a wrong host's HTML page), exit code and --json error.
-    with get_sdk() as sdk:
-        data = public_research(sdk.knowledge.research(query, project_id=project_id, quick=quick))
+    data = public_research(
+        researched(query, project_id=project_id, quick=quick, mode=mode, have=have)
+    )
 
     if machine_output(
         data, json_out=json_out, lines=lambda answer: research_lines(answer, project_id)
