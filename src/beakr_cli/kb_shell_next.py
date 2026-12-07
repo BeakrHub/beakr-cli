@@ -251,7 +251,13 @@ _PROPOSALS = {
     ),
     "dismiss_proposal": _Spec("kb proposals dismiss", "proposal_id"),
 }
-_RESEARCH = _Spec("research", "query", switches={("quick", False): "--deep", ("quick", True): ""})
+_RESEARCH = _Spec(
+    "research",
+    "query",
+    options={"mode": "--mode", "have": "--have"},
+    switches={("quick", False): "--deep", ("quick", True): ""},
+    repeated=frozenset({"have"}),
+)
 _LIST_PROJECTS = _Spec("projects ls", ignored=frozenset({"cursor", "limit"}))
 _INTEGRATION_TOOLS = _Spec(
     "integrations tools",

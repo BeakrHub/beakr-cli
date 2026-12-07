@@ -875,6 +875,19 @@ beakr kb log --parent-session current --view sessions   # a swarm's workers
 
 # Ask a question
 beakr research "what's our deploy process?"
+# A question whose answer is a list of items: rows instead of prose. `list` returns
+# the cards that could fit (about 75 seconds); `evidence` also reads each source and
+# returns a checked quote per row (up to 150 seconds). Each says what it covered, and
+# lists the disputed values and open review flags on its rows. Where the modes are
+# not switched on for the organization, the API answers `mode_unavailable`.
+beakr research "which compounds were tested in the 2026 screens?" --mode list
+beakr research "which trials reported a response rate?" --mode evidence
+# Ask again for what you have not seen: name the cards or files you already hold
+beakr research "which compounds were tested?" --mode list --have "NW-217" --have screen.pdf
+# Check a claim: the Facts rows that state it and the ones that state otherwise, newest
+# first, with the open contradiction flags on its card. It lists both sides and does not
+# decide. Name the card by title and state the value as the card writes it.
+beakr research "NW-217 potency is 4 nM" --mode challenge
 
 # Propose wiki writes for review
 beakr kb propose create --project <project-id> --title "API Design" --sections @sections.json

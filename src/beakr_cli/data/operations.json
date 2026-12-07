@@ -3524,10 +3524,11 @@
       "type": "string"
      },
      {
-      "description": "One call that does the search work for a question whose answer is a list of items: it runs many narrow searches over Knowledge, follows links from the entities the question names, and screens every candidate card against the question. `list` returns the cards that could fit as rows, within about 75 seconds, with no source read. `evidence` also reads each kept card's source document and returns one row per source that fits, with what it says and a sentence quoted from it (up to 150 seconds). The rows are in `evidence` and as a table in the answer; `checked` and `not_checked` say what was covered, and the list may be incomplete. Not together with `quick`. Available when enabled for the organization; otherwise the request is refused with `mode_unavailable`.",
+      "description": "One call that does the search work for a question whose answer is a list of items: it runs many narrow searches over Knowledge, follows links from the entities the question names, and screens every candidate card against the question. `list` returns the cards that could fit as rows, within about 75 seconds, with no source read. `evidence` also reads each kept card's source document and returns one row per source that fits, with what it says and a sentence quoted from it (up to 150 seconds). The rows are in `evidence` and as a table in the answer; `checked` and `not_checked` say what was covered, and the list may be incomplete. `challenge` checks a claim: send the claim as `query` (name its card by title and state the value as the card writes it) and it returns the Facts rows that state the claim and the ones that state otherwise, newest first, with any open contradiction flag on the claim's card, within about 30 seconds; it lists both sides and does not decide between them. Not together with `quick`. Each mode is available when enabled for the organization; otherwise the request is refused with `mode_unavailable`.",
       "enum": [
        "list",
-       "evidence"
+       "evidence",
+       "challenge"
       ],
       "name": "mode",
       "required": false,

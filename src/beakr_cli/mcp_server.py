@@ -926,6 +926,27 @@ async def research(
     project_id: str = "",
     quick: bool = True,
     sources: SourceMode = DEFAULT_SOURCE_MODE,
+    mode: Annotated[
+        str,
+        Field(
+            description="For a question whose answer is a list of items, in place of quick: "
+            "'list' returns the Knowledge cards that could fit as rows in about 75 seconds, "
+            "with no source read; 'evidence' also reads each card's source and returns one "
+            "row per source that fits, with what it says and a quote checked against the "
+            "source (up to 150 seconds). Either list may be incomplete and says what it "
+            "covered. 'challenge' checks a claim: pass the claim as the query (name its card "
+            "by title and state the value as the card writes it) and it returns the Facts "
+            "rows that state the claim and the ones that state otherwise, newest first."
+        ),
+    ] = "",
+    have: Annotated[
+        list[str] | None,
+        Field(
+            description="With mode 'list' or 'evidence': the card titles, card ids or source "
+            "file names you already hold. Rows for those are left out, so the call returns "
+            "what you have not seen."
+        ),
+    ] = None,
 ) -> dict:
     """Ask a question and get a cited answer from the organization's knowledge
     base and documents.
@@ -973,12 +994,15 @@ async def research(
         record_failed_research,
         with_cited_labels,
     )
+    from beakr_cli.research_modes import tool_research
 
     scoped = await _project_by_name_or_id(project, project_id)
     started = time.monotonic()
     try:
         data = await _call_api(
-            lambda sdk: sdk.knowledge.research(query, project_id=scoped, quick=quick)
+            lambda sdk: tool_research(
+                sdk, query, project_id=scoped, quick=quick, mode=mode or None, have=have
+            )
         )
     except (Exception, asyncio.CancelledError) as exc:
         record_failed_research(exc, time.monotonic() - started)
