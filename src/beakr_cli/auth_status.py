@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime, timezone
 from typing import Any
 
-from beakr_cli import config
+from beakr_cli import org_override
 
 
 def _iso(epoch: float | None) -> str | None:
@@ -21,9 +20,10 @@ def auth_status_report() -> dict[str, Any]:
     from beakr_sdk.errors import AuthenticationError
 
     store = TokenStore()
+    base_url = resolve_base_url()
     report: dict[str, Any] = {
-        "base_url": resolve_base_url(),
-        "org_override": os.environ.get("BEAKR_ORG_ID") or config.get("org_id"),
+        "base_url": base_url,
+        **org_override.report(base_url),
         "token_backend": store.backend,
         "authenticated": False,
         "source": None,

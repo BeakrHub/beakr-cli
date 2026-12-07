@@ -31,6 +31,7 @@ from beakr_cli.capabilities import (
     not_provided_message,
     request_of,
 )
+from beakr_cli.org_override import UNKNOWN_ORGANIZATION, hint_for_response
 from beakr_cli.wrong_api import wrong_api_page
 
 if TYPE_CHECKING:
@@ -84,13 +85,17 @@ def error_fields(response: httpx.Response) -> dict[str, str | None]:
     if isinstance(error, dict) and error.get("message"):
         details = error.get("details")
         field_errors = details.get("errors") if isinstance(details, dict) else None
+        fix = str(error["fix"]) if error.get("fix") else None
+        if error.get("code") == UNKNOWN_ORGANIZATION:
+            # The CLI's own org setting sent it; the API's fix names only the header.
+            fix = hint_for_response(response) or fix
         return {
             **correlation,
             "error_code": str(error["code"]) if error.get("code") else None,
             # A validation error's envelope message is its first field's text
             # alone; the field names say which argument to change.
             "message": _field_errors(field_errors) or str(error["message"]),
-            "fix": str(error["fix"]) if error.get("fix") else None,
+            "fix": fix,
         }
     if isinstance(detail, list) and _field_errors(detail):
         message = _field_errors(detail)

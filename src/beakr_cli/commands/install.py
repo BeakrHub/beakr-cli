@@ -629,9 +629,12 @@ def _save_env_key(env_key: str) -> None:
     from beakr_sdk.credentials import TokenStore, resolve_base_url
 
     from beakr_cli import config as beakr_config
+    from beakr_cli import org_override
 
     base_url = resolve_base_url()
-    beakr_config.set_key("api_url", base_url)
+    bound = org_override.save_api_url(base_url)
+    if bound is not None:
+        console.print(org_override.bound_notice(bound), markup=False, highlight=False)
     beakr_config.save_api_key(env_key, base_url)
     where = "the keychain" if TokenStore().backend == "keyring" else "the Beakr credentials file"
     console.print(

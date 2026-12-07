@@ -16,6 +16,7 @@ from beakr_sdk import AsyncBeakr, Beakr
 
 from beakr_cli._private_api._generated.operations import AsyncBeakrApi, BeakrApi
 from beakr_cli._private_api.resources import attach_private_resources
+from beakr_cli.org_override import org_for
 
 if TYPE_CHECKING:
     from beakr_sdk._typing import Async, Sync
@@ -58,6 +59,7 @@ class PrivateBeakr(Beakr):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
+        _bind_org_to_api(self, kwargs.get("org_id"))
         attach_private_resources(self)
         self.private_api = BeakrApi(self)
 
@@ -91,6 +93,7 @@ class AsyncPrivateBeakr(AsyncBeakr):
         if connect_timeout is not None and kwargs.get("http_client") is None:
             self._own_http = kwargs["http_client"] = capped_connect_client(connect_timeout)
         super().__init__(**kwargs)
+        _bind_org_to_api(self, kwargs.get("org_id"))
         attach_private_resources(self)
         self.private_api = AsyncBeakrApi(self)
 
@@ -101,6 +104,17 @@ class AsyncPrivateBeakr(AsyncBeakr):
         await super().close()
         if self._own_http is not None:
             await self._own_http.aclose()
+
+
+def _bind_org_to_api(client: Beakr | AsyncBeakr, explicit: str | None) -> None:
+    """Send the saved org override only to the API it was set for.
+
+    The SDK reads ``org_id`` from ``config.json`` for any API; an org id from
+    one installation names nothing on another (``unknown_organization``). An
+    explicit ``org_id`` is kept as given.
+    """
+    if not explicit:
+        client.org_id = org_for(client.base_url)
 
 
 def capped_connect_client(connect_timeout: float) -> httpx.AsyncClient:

@@ -183,6 +183,19 @@ def wrong_api_message(exc: BaseException) -> tuple[str, str] | None:
     return wrong_api_page(exc.response) if isinstance(exc, BeakrError) else None
 
 
+def unknown_org_hint(exc: BaseException) -> str | None:
+    """The fix for ``unknown_organization`` naming the CLI's own org setting, else None.
+
+    The API's fix speaks of the ``X-Org-Id`` header; the person set it with
+    ``beakr auth set-org`` or ``BEAKR_ORG_ID``, most often for another API.
+    """
+    from beakr_cli import org_override
+
+    if not isinstance(exc, BeakrError) or exc.code != org_override.UNKNOWN_ORGANIZATION:
+        return None
+    return org_override.hint_for_response(exc.response)
+
+
 def describe_error(exc: BaseException, command: tuple[str, ...] = ()) -> str:
     """One readable line, with the fix when there is an obvious one.
 
@@ -201,6 +214,9 @@ def describe_error(exc: BaseException, command: tuple[str, ...] = ()) -> str:
         return f"{text}\n{person_hint(command)}" if needs_a_person(exc) else text
     if isinstance(exc, PersonReviewRequiredError):
         return f"{exc}\n{person_hint(command)}"
+    org_hint = unknown_org_hint(exc)
+    if org_hint:
+        return f"{exc}\n{org_hint}"
     if isinstance(exc, BeakrError) and exc.code in _CODE_HINTS:
         return f"{exc}\n{_CODE_HINTS[exc.code]}"
     if isinstance(exc, PermissionDeniedError) and exc.required_scope:
@@ -349,6 +365,8 @@ def error_object(
             error["fix"] = page[1]
         elif needs_a_person(exc) and command[:1] and command[0] in _PERSON_HINTS_BY_COMMAND:
             error["fix"] = person_hint(command)
+        elif unknown_org_hint(exc):
+            error["fix"] = unknown_org_hint(exc)
         elif exc.fix or exc.code in _CODE_HINTS:
             error["fix"] = exc.fix or _CODE_HINTS[str(exc.code)]
         if exc.request_id:
