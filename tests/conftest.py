@@ -58,6 +58,10 @@ def isolated_home(tmp_path, monkeypatch):
     from beakr_cli import agent_session, process_ancestry
 
     monkeypatch.setattr(process_ancestry, "ancestors", lambda: iter(()))
+    # The foreign-org warning prints once per process; each test is its own command.
+    from beakr_cli import org_override
+
+    monkeypatch.setattr(org_override, "_warned", set())
     agent_session.agent_lineage.cache_clear()
     # Tests may run from inside a Claude Code hook; that marker would make
     # every hook command under test stand down.

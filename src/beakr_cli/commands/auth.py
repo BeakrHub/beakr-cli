@@ -12,7 +12,7 @@ import typer
 from rich.markup import escape
 from typer.core import TyperCommand
 
-from beakr_cli import config
+from beakr_cli import config, org_override
 from beakr_cli.auth_status import auth_status_report
 from beakr_cli.commands.auth_token import token as _token_command
 from beakr_cli.output import (
@@ -133,10 +133,17 @@ def _read_key_from_stdin_or_prompt() -> str:
     return key
 
 
+def _save_api_url(base_url: str) -> None:
+    """Save the API the CLI uses; a legacy org override stays with the API it was used with."""
+    bound = org_override.save_api_url(base_url)
+    if bound is not None:
+        err_console.print(org_override.bound_notice(bound), markup=False, highlight=False)
+
+
 def _login_with_api_key(api_key: str, base_url: str) -> dict[str, Any]:
     from beakr_sdk.credentials import TokenStore
 
-    config.set_key("api_url", base_url)
+    _save_api_url(base_url)
     # The key goes to the token store (keychain, else a 0600 file), never to
     # config.json, and takes the place of this API's sign-in, which would
     # otherwise outrank it.
@@ -317,7 +324,7 @@ def login(
     explicit_url = _resolve_login_url(env, api_url)
     base_url = explicit_url or resolve_base_url()
     if explicit_url:
-        config.set_key("api_url", explicit_url)
+        _save_api_url(explicit_url)
 
     with human_output_to_stderr(json_out):
         if api_key:
@@ -379,8 +386,9 @@ def status(
             console.print(f"Stored in: {data['token_backend']}", markup=False)
         if data.get("key_prefix"):
             console.print(f"Key:       {data['key_prefix']}...", markup=False)
-        if data.get("org_override"):
-            console.print(f"Org:       {data['org_override']}", markup=False)
+        org_line = org_override.describe(data["base_url"])
+        if org_line:
+            console.print(f"Org:       {org_line}", markup=False)
 
     emit(report, json_out=json_out, render=render)
     if not report["authenticated"]:
@@ -461,8 +469,12 @@ def logout(
         # and the next command would still authenticate (audit C080).
         err_console.print(f"Not logged out: {exc}", markup=False)
         raise typer.Exit(1) from exc
-    for key in (*_CREDENTIAL_CONFIG_KEYS, "org_id", "project_id"):
+    for key in (*_CREDENTIAL_CONFIG_KEYS, "project_id"):
         config.delete_key(key)
+    # An org override saved for another API belongs to that API's sign-in.
+    saved_org = org_override.saved()
+    if saved_org is not None and (origin is None or saved_org.applies_to(origin)):
+        org_override.clear()
     if json_out:
         print_json(
             {
@@ -497,16 +509,19 @@ def _whoami(json_out: bool) -> None:
         # used to exit 1, so a script could not tell "sign in again" from an
         # outage.
         raise typer.Exit(exit_code_for(exc)) from exc
-    active_org = os.environ.get("BEAKR_ORG_ID") or config.get("org_id")
+    from beakr_sdk.credentials import resolve_base_url
+
+    base_url = resolve_base_url()
     scope_project = os.environ.get("BEAKR_PROJECT_ID") or config.get("project_id")
     if json_out:
-        print_json({**data, "org_override": active_org, "project_scope": scope_project})
+        print_json({**data, **org_override.report(base_url), "project_scope": scope_project})
         return
     identity, org_name = _identity_line(data)
     console.print(f"User:  {identity}", markup=False)
     console.print(f"Org:   {org_name}", markup=False)
-    if active_org:
-        console.print(f"Org override: {active_org}", markup=False)
+    org_line = org_override.describe(base_url)
+    if org_line:
+        console.print(f"Org override: {org_line}", markup=False)
     if scope_project:
         console.print(f"Scope: project {scope_project}", markup=False)
     else:
@@ -538,7 +553,7 @@ def dev(
 
     config.set_key("dev_identity_id", identity)
     config.set_key("dev_email", email)
-    config.set_key("api_url", api_url)
+    _save_api_url(api_url)
     # The saved identity is bound to this API: the SDK offers it only to a
     # client pointed at the same origin, never to production.
     config.set_key("dev_origin", normalize_origin(api_url))
@@ -593,19 +608,27 @@ def set_org(
     org_id: str = typer.Argument(..., help="Organization UUID or slug for X-Org-Id."),
     json_out: bool = _json_opt,
 ) -> None:
-    """Set the active organization for CLI and MCP requests."""
-    config.set_key("org_id", org_id)
+    """Set the organization CLI and MCP requests act in, for the API in use.
+
+    Organization ids differ per Beakr API, so the override is saved for the API
+    this command talks to and is not sent to any other.
+    """
+    from beakr_sdk.credentials import resolve_base_url
+
+    saved_org = org_override.save(org_id, resolve_base_url())
     emit(
-        {"org_id": org_id},
+        {"org_id": saved_org.org_id, "api_url": saved_org.api_url},
         json_out=json_out,
-        render=lambda _: console.print(f"Org set to {org_id}", markup=False),
+        render=lambda _: console.print(
+            f"Org set to {saved_org.org_id} for {saved_org.api_url}", markup=False
+        ),
     )
 
 
 @app.command("clear-org")
 def clear_org(json_out: bool = _json_opt) -> None:
     """Clear the active organization override."""
-    config.delete_key("org_id")
+    org_override.clear()
     emit(
         {"org_id": None, "cleared": True},
         json_out=json_out,

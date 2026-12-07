@@ -105,7 +105,10 @@ def test_runs_cancel_json_prints_the_outcome(authenticated):
 
 
 def test_auth_set_org_and_clear_org_json():
-    assert _json(runner.invoke(app, ["auth", "set-org", "acme", "--json"])) == {"org_id": "acme"}
+    assert _json(runner.invoke(app, ["auth", "set-org", "acme", "--json"])) == {
+        "org_id": "acme",
+        "api_url": "https://api.thebeakr.com",
+    }
     assert _json(runner.invoke(app, ["auth", "clear-org", "--json"])) == {
         "org_id": None,
         "cleared": True,

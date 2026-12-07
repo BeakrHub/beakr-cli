@@ -39,6 +39,8 @@ $ beakr whoami --json
     "updated_at": "2026-09-30T08:12:40Z"
   },
   "org_override": null,
+  "org_override_source": null,
+  "saved_org_override": null,
   "project_scope": null
 }
 --- stderr

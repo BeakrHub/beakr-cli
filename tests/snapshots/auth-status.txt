@@ -4,6 +4,8 @@ $ beakr auth status --json
 {
   "base_url": "https://api.test",
   "org_override": null,
+  "org_override_source": null,
+  "saved_org_override": null,
   "token_backend": "file",
   "authenticated": true,
   "source": "env",
