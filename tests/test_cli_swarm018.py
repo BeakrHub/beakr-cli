@@ -513,6 +513,46 @@ def test_rows_attribute_falls_back_to_the_default_match_when_no_field_has_that_n
 
 
 @respx.mock
+def test_rows_changed_since_with_nothing_changed_keeps_the_reply_and_does_not_widen() -> None:
+    # Root cause (bug 26): an empty `rows --changed-since` read means nothing
+    # changed since the day (engine #3484 says so), but the CLI read it as "no
+    # field has that name", printed so, and retried with the looser match.
+    nothing_changed = (
+        "0 rows: no facts row on the 16 card(s) in scope matching field 'Enrollment' "
+        "was added, ended or replaced on or after 2026-12-01."
+    )
+    route = respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        side_effect=[
+            _door(nothing_changed, status="empty"),
+            _door("| HX-201-201 | Enrollment target rationale | widened |"),
+        ]
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "kb",
+            "rows",
+            "--attribute",
+            "Enrollment",
+            "--changed-since",
+            "2026-12-01",
+            "-P",
+            PROJECT,
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    bodies = _bodies(route)
+    assert [body.get("match") for body in bodies] == ["exact"]
+    assert bodies[0].get("changed_since") == "2026-12-01"
+    assert "was added, ended or replaced on or after 2026-12-01" in result.stdout
+    assert "widened" not in result.output
+    assert "No field is named exactly" not in result.stderr
+    assert "--match similar" in result.stderr
+
+
+@respx.mock
 def test_rows_match_given_is_sent_as_given_once() -> None:
     route = respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=_door())
 

@@ -416,7 +416,18 @@ def rows(
         # and group_by, and the door takes every rows argument by its tool name.
         asked = {**arguments, "match": "exact" if exact_first else match}
         result = sdk.knowledge.command("rows", **asked)
-        if exact_first and _no_rows(result):
+        if exact_first and changed_since and _no_rows(result):
+            # An empty changed_since read answers "nothing changed since the
+            # day", and the reply says so; it does not mean no field has that
+            # name. ROOT CAUSE (bug 26, 2026-12-07): the wider retry below ran
+            # here too, printed "No field is named exactly" and swapped the
+            # reply's "nothing changed" for a looser match's rows.
+            err_console.print(
+                f"Read the field named exactly {attribute!r} (or an alias). "
+                "Pass --match similar or --match meaning to also read related names.",
+                markup=False,
+            )
+        elif exact_first and _no_rows(result):
             err_console.print(
                 f"No field is named exactly {attribute!r}; these rows are the default "
                 "match (names holding its words, or the closest by meaning). "
