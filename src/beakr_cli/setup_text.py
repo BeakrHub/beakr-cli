@@ -95,7 +95,7 @@ def invitation_line(row: dict[str, Any]) -> str:
 
 
 def invitations_line(answer: Any) -> str:
-    rows, _ = _rows(answer)
+    rows, _ = _rows(answer, "data")
     if not rows:
         return "- Invitations: none waiting"
     listed = "; ".join(invitation_line(row) for row in rows)
@@ -211,7 +211,7 @@ UNTRUSTED_NAMES_NOTE = (
 
 
 def invitations_text(answer: Any) -> str:
-    rows, _ = _rows(answer)
+    rows, _ = _rows(answer, "data")
     if not rows:
         return "No invitations are waiting for this person."
     return (
@@ -226,7 +226,7 @@ def invitations_text(answer: Any) -> str:
 
 def accept_link_text(answer: Any, invitation_id: str) -> str:
     """The link where the person accepts one of their invitations, from their list."""
-    rows, _ = _rows(answer)
+    rows, _ = _rows(answer, "data")
     row = next((r for r in rows if str(r.get("id")) == invitation_id), None)
     if row is None:
         return (

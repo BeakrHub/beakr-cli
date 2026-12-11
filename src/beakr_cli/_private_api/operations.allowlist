@@ -113,5 +113,5 @@ GET /v1/billing/status
 GET /v1/billing/credits
 POST /v1/billing/seats/self-upgrade
 POST /v1/billing/portal
-GET /v1/invitations/me
+GET /v1/me/invitations
 POST /v1/invitations/{invitation_id}/decline

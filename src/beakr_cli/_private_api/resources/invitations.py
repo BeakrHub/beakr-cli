@@ -40,10 +40,10 @@ class Invitations(Resource[M]):
     def revoke(self, invitation_id: str) -> Any:
         return self._run(ops.build_invitations_revoke_invitation(invitation_id))
 
-    @returns(ops.build_invitations_list_my_invitations)
-    def mine(self) -> Any:
-        """The invitations sent to the caller's own email, each with its ``accept_url``."""
-        return self._run(ops.build_invitations_list_my_invitations())
+    @returns(ops.build_invitations_list_my_invitations_page)
+    def mine(self, *, limit: int | None = None) -> Any:
+        """One page of the invitations sent to the caller, each with its ``accept_url``."""
+        return self._run(ops.build_invitations_list_my_invitations_page(limit=limit))
 
     @returns(ops.build_invitations_decline_invitation)
     def decline(self, invitation_id: str) -> Any:

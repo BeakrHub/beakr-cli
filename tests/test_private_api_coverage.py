@@ -163,7 +163,7 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
         ),
     ),
     ("POST /v1/billing/portal", lambda c: c.billing.portal()),
-    ("GET /v1/invitations/me", lambda c: c.invitations.mine()),
+    ("GET /v1/me/invitations", lambda c: c.invitations.mine()),
     ("POST /v1/invitations/{}/decline", lambda c: c.invitations.decline("i1")),
 ]
 

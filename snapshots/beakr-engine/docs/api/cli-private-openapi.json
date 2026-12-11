@@ -3390,6 +3390,41 @@
     "title": "InvitationDetailOut",
     "type": "object"
    },
+   "InvitationDetailOutPage": {
+    "properties": {
+     "data": {
+      "description": "The items on this page.",
+      "items": {
+       "$ref": "#/components/schemas/InvitationDetailOut"
+      },
+      "title": "Data",
+      "type": "array"
+     },
+     "has_more": {
+      "default": false,
+      "description": "Whether another page follows.",
+      "title": "Has More",
+      "type": "boolean"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pass as `cursor` to read the next page; null on the last page.",
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "InvitationDetailOutPage",
+    "type": "object"
+   },
    "InvitationOut": {
     "description": "Serialized invitation details returned by the API.\n\nAttributes:\n    id: Invitation identifier.\n    org_id: Organization the invitation is for.\n    resource_id: Optional resource the invitation grants access to.\n    invitee_email: Email address of the invitee.\n    role_id: Role granted upon acceptance.\n    expires_at: When the invitation expires.\n    accepted_at: When the invitation was accepted (null if pending).\n    created_by: User who created the invitation.\n    created_at: When the invitation was created.",
     "properties": {
@@ -11774,69 +11809,6 @@
     "x-beakr-scope": "members:admin"
    }
   },
-  "/v1/invitations/me": {
-   "get": {
-    "description": "List pending invitations for the current user's email with details.\n\nThis allows users to see invitations sent to them before joining an org.\nNo org context required - uses the user's primary email for lookup.\nReturns extended details including resource name and sender info.",
-    "operationId": "list_my_invitations_route_v1_invitations_me_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "$ref": "#/components/schemas/InvitationDetailOut"
-         },
-         "title": "Response List My Invitations Route V1 Invitations Me Get",
-         "type": "array"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "Validation error: `error.details.errors` lists every failing field."
-     },
-     "4XX": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "The request was refused; `error.code` says why."
-     },
-     "5XX": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
-     }
-    },
-    "security": [
-     {
-      "bearer": []
-     }
-    ],
-    "summary": "List pending invitations for the current user's email with details",
-    "tags": [
-     "invitations",
-     "public"
-    ],
-    "x-beakr-scope": "invitations:respond"
-   }
-  },
   "/v1/invitations/{invitation_id}": {
    "delete": {
     "description": "Revoke a pending invitation. Requires org admin role.",
@@ -13259,6 +13231,99 @@
      "public"
     ],
     "x-beakr-scope": "integrations:connect"
+   }
+  },
+  "/v1/me/invitations": {
+   "get": {
+    "description": "Invitations sent to the caller's own email, one page at a time.\n\nEach carries ``accept_url``, the web page where the person accepts it: an\ninvitation's names are written by whoever sent it, so an agent hands the\nperson this link rather than accepting. An agent (a scoped credential)\nreads them only where ``agent_self_serve_setup`` is on.",
+    "operationId": "list_my_invitations_page_route_v1_me_invitations_get",
+    "parameters": [
+     {
+      "description": "Opaque cursor from a previous page's `next_cursor`.",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Opaque cursor from a previous page's `next_cursor`.",
+       "title": "Cursor"
+      }
+     },
+     {
+      "description": "Page size, 1 to 200.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "description": "Page size, 1 to 200.",
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvitationDetailOutPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Invitations sent to the caller's own email, one page at a time",
+    "tags": [
+     "invitations",
+     "public"
+    ],
+    "x-beakr-scope": "invitations:respond"
    }
   },
   "/v1/me/memories": {

@@ -49,7 +49,9 @@ async def test_setup_answers_the_status_then_the_served_guide() -> None:
     respx.get(f"{API}/v1/me/organization").respond(
         json={"id": ORG, "name": "Lab", "slug": "lab", "is_personal": False}
     )
-    respx.get(f"{API}/v1/invitations/me").respond(json=[])
+    respx.get(f"{API}/v1/me/invitations").respond(
+        json={"data": [], "has_more": False, "next_cursor": None}
+    )
     respx.get(f"{API}/v1/projects").respond(
         json={"data": [{"id": ORG, "name": "Assays"}], "has_more": False, "next_cursor": None}
     )
@@ -106,14 +108,18 @@ async def test_upgrade_sends_stripe_back_to_the_go_back_to_your_chat_page() -> N
 
 @respx.mock
 async def test_accept_answers_the_persons_own_link_and_sends_nothing() -> None:
-    listed = respx.get(f"{API}/v1/invitations/me").respond(
-        json=[
-            {
-                "id": INVITATION,
-                "org_name": "Lab",
-                "accept_url": f"{APP}/invitations/{INVITATION}",
-            }
-        ]
+    listed = respx.get(f"{API}/v1/me/invitations").respond(
+        json={
+            "data": [
+                {
+                    "id": INVITATION,
+                    "org_name": "Lab",
+                    "accept_url": f"{APP}/invitations/{INVITATION}",
+                }
+            ],
+            "has_more": False,
+            "next_cursor": None,
+        }
     )
     text = await mcp_tools_account.invitations(command="accept", invitation_id=INVITATION)
     assert listed.called
