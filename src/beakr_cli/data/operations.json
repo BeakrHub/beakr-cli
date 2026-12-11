@@ -3535,15 +3535,21 @@
       "type": "string"
      },
      {
+      "description": "With `research_set_id` and `mode` \"list\": the first kept card to return, as the previous call's `next` names it.",
+      "name": "offset",
+      "required": false,
+      "type": "integer"
+     },
+     {
       "description": "Research one project. A project-restricted credential must pass one of its projects. Omitted, research covers every project you can see and your connected integrations.",
       "name": "project_id",
       "required": false,
       "type": "string"
      },
      {
-      "description": "The question to answer.",
+      "description": "The question to answer. Required, unless `research_set_id` continues an earlier call, which asks that call's question.",
       "name": "query",
-      "required": true,
+      "required": false,
       "type": "string"
      },
      {
@@ -3552,6 +3558,12 @@
       "name": "quick",
       "required": false,
       "type": "boolean"
+     },
+     {
+      "description": "With `mode` \"list\" or \"evidence\": the `research_set_id` an earlier list or evidence call returned. The call continues from that set's question, plan and kept cards without searching again (`query` may be left out): \"list\" returns the kept cards from `offset`, \"evidence\" checks the sources of the kept cards not checked yet. Sets are kept 24 hours; 404 `research_set_not_found` when you hold no such set.",
+      "name": "research_set_id",
+      "required": false,
+      "type": "string"
      }
     ],
     "media": "json",

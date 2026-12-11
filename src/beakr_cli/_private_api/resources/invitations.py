@@ -1,4 +1,4 @@
-"""Organization invitations, over unlisted routes."""
+"""Organization invitations, and the ones sent to the caller, over unlisted routes."""
 
 from __future__ import annotations
 
@@ -39,3 +39,13 @@ class Invitations(Resource[M]):
     @returns(ops.build_invitations_revoke_invitation)
     def revoke(self, invitation_id: str) -> Any:
         return self._run(ops.build_invitations_revoke_invitation(invitation_id))
+
+    @returns(ops.build_invitations_list_my_invitations_page)
+    def mine(self, *, limit: int | None = None) -> Any:
+        """One page of the invitations sent to the caller, each with its ``accept_url``."""
+        return self._run(ops.build_invitations_list_my_invitations_page(limit=limit))
+
+    @returns(ops.build_invitations_decline_invitation)
+    def decline(self, invitation_id: str) -> Any:
+        """Decline an invitation sent to the caller."""
+        return self._run(ops.build_invitations_decline_invitation(invitation_id))

@@ -355,6 +355,65 @@
     "title": "AuthPolicyIn",
     "type": "object"
    },
+   "BillingStatusResponse": {
+    "properties": {
+     "allowed_seat_types": {
+      "description": "Seat types the organization may assign.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Allowed Seat Types",
+      "type": "array"
+     },
+     "free_seats_used": {
+      "default": 0,
+      "description": "Free seats in use.",
+      "title": "Free Seats Used",
+      "type": "integer"
+     },
+     "has_stripe_customer": {
+      "default": false,
+      "description": "Whether it has stripe customer.",
+      "title": "Has Stripe Customer",
+      "type": "boolean"
+     },
+     "has_subscription": {
+      "description": "Whether it has subscription.",
+      "title": "Has Subscription",
+      "type": "boolean"
+     },
+     "org_type": {
+      "description": "Kind of organization.",
+      "title": "Org Type",
+      "type": "string"
+     },
+     "pro_seats_used": {
+      "default": 0,
+      "description": "Pro seats in use.",
+      "title": "Pro Seats Used",
+      "type": "integer"
+     },
+     "subscription_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Status of the organization's subscription, such as `active`; null without one.",
+      "title": "Subscription Status"
+     }
+    },
+    "required": [
+     "org_type",
+     "has_subscription",
+     "allowed_seat_types"
+    ],
+    "title": "BillingStatusResponse",
+    "type": "object"
+   },
    "CanvasOut": {
     "description": "Response model for canvas operations.",
     "properties": {
@@ -1222,6 +1281,124 @@
     "title": "CreateInterviewRequestBody",
     "type": "object"
    },
+   "CreditBalanceResponse": {
+    "properties": {
+     "balance": {
+      "description": "Credits left this period.",
+      "title": "Balance",
+      "type": "integer"
+     },
+     "base_limit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Credits the plan grants before bonuses and multipliers.",
+      "title": "Base Limit"
+     },
+     "credit_bonus": {
+      "default": 0,
+      "description": "Extra credits granted on top of the plan.",
+      "title": "Credit Bonus",
+      "type": "integer"
+     },
+     "credit_multiplier": {
+      "default": 1.0,
+      "description": "Factor applied to the plan's credits.",
+      "title": "Credit Multiplier",
+      "type": "number"
+     },
+     "credit_policy": {
+      "default": "plan",
+      "description": "Which policy set the limit; `plan` means the plan's own allowance.",
+      "title": "Credit Policy",
+      "type": "string"
+     },
+     "limit": {
+      "description": "The credit limit.",
+      "title": "Limit",
+      "type": "integer"
+     },
+     "plan_limit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Credits available this period after bonuses and multipliers.",
+      "title": "Plan Limit"
+     },
+     "resets_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Time of the resets (ISO 8601, UTC).",
+      "title": "Resets At"
+     },
+     "scholar_boost_applied": {
+      "default": false,
+      "description": "Whether the scholar boost raised the limit.",
+      "title": "Scholar Boost Applied",
+      "type": "boolean"
+     },
+     "scholar_boost_multiplier": {
+      "default": 1.0,
+      "description": "Factor the scholar boost applies.",
+      "title": "Scholar Boost Multiplier",
+      "type": "number"
+     },
+     "scholar_boost_org_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Id of the scholar boost org.",
+      "title": "Scholar Boost Org Id"
+     },
+     "scholar_tier": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The person's scholar tier, if any.",
+      "title": "Scholar Tier"
+     },
+     "used": {
+      "description": "Credits used this period.",
+      "title": "Used",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "balance",
+     "limit",
+     "used"
+    ],
+    "title": "CreditBalanceResponse",
+    "type": "object"
+   },
    "DashboardSettings": {
     "description": "Settings for dashboard widget display.\n\nAttributes:\n    max_items: Maximum items to show in the widget.\n    context_action: Custom action for items (label and action type).\n    show_subtitle: Whether to show subtitle.\n    show_icon: Whether to show icon.\n    sort_by: How to sort items ('created_at', 'sort_order').",
     "properties": {
@@ -1640,6 +1817,17 @@
       "description": "Whether this provider's content can be compiled into Knowledge.",
       "title": "Supports Wiki Ingest",
       "type": "boolean"
+     },
+     "sync_coverage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SourceCoverageOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Sync coverage."
      },
      "sync_failure_reason": {
       "anyOf": [
@@ -3015,6 +3203,226 @@
      "created_at"
     ],
     "title": "InvitationCreateResponse",
+    "type": "object"
+   },
+   "InvitationDetailOut": {
+    "description": "Extended invitation details with resource and sender info.\n\nUsed for the invitee's \"my invitations\" view where we want to show\nthe resource name and who sent the invitation.",
+    "properties": {
+     "accept_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "URL of the accept.",
+      "title": "Accept Url"
+     },
+     "accepted_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it was accepted (ISO 8601, UTC), or null.",
+      "title": "Accepted At"
+     },
+     "created_at": {
+      "description": "When it was created (ISO 8601, UTC).",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "created_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Id of the person who created it.",
+      "title": "Created By"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it expires (ISO 8601, UTC); null if it does not.",
+      "title": "Expires At"
+     },
+     "id": {
+      "description": "Unique id of this invitation detail.",
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "invitee_email": {
+      "description": "Email address of the person invited.",
+      "title": "Invitee Email",
+      "type": "string"
+     },
+     "org_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Id of the organization it belongs to.",
+      "title": "Org Id"
+     },
+     "org_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Name of the org.",
+      "title": "Org Name"
+     },
+     "resource_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Id of the resource.",
+      "title": "Resource Id"
+     },
+     "resource_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Resource kind.",
+      "title": "Resource Kind"
+     },
+     "resource_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Name of the resource.",
+      "title": "Resource Name"
+     },
+     "role_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Id of the role.",
+      "title": "Role Id"
+     },
+     "role_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Name of the role.",
+      "title": "Role Name"
+     },
+     "sender_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Name of the sender.",
+      "title": "Sender Name"
+     }
+    },
+    "required": [
+     "id",
+     "org_id",
+     "resource_id",
+     "invitee_email",
+     "role_id",
+     "expires_at",
+     "accepted_at",
+     "created_by",
+     "created_at"
+    ],
+    "title": "InvitationDetailOut",
+    "type": "object"
+   },
+   "InvitationDetailOutPage": {
+    "properties": {
+     "data": {
+      "description": "The items on this page.",
+      "items": {
+       "$ref": "#/components/schemas/InvitationDetailOut"
+      },
+      "title": "Data",
+      "type": "array"
+     },
+     "has_more": {
+      "default": false,
+      "description": "Whether another page follows.",
+      "title": "Has More",
+      "type": "boolean"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pass as `cursor` to read the next page; null on the last page.",
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "InvitationDetailOutPage",
     "type": "object"
    },
    "InvitationOut": {
@@ -4578,6 +4986,20 @@
     "title": "PersonalMemoryOutPage",
     "type": "object"
    },
+   "PortalResponse": {
+    "properties": {
+     "portal_url": {
+      "description": "URL of the portal.",
+      "title": "Portal Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "portal_url"
+    ],
+    "title": "PortalResponse",
+    "type": "object"
+   },
    "ProfileChangesOut": {
     "description": "The claims after the changes, in the order of the request.",
     "properties": {
@@ -5139,6 +5561,16 @@
       "description": "Id of the actor.",
       "title": "Actor Id"
      },
+     "actor_kind": {
+      "description": "Who made the revision: `person` for a person's own edit, `workflow` for a workflow run, `agent` for Beakr or another agent. A person's or a workflow's name is in `actor_name` when it is known.",
+      "enum": [
+       "person",
+       "agent",
+       "workflow"
+      ],
+      "title": "Actor Kind",
+      "type": "string"
+     },
      "actor_name": {
       "anyOf": [
        {
@@ -5196,7 +5628,8 @@
     "required": [
      "id",
      "revision_no",
-     "actor_type"
+     "actor_type",
+     "actor_kind"
     ],
     "title": "RevisionOut",
     "type": "object"
@@ -5687,6 +6120,141 @@
      "upcoming_runs"
     ],
     "title": "SchedulePreviewResponse",
+    "type": "object"
+   },
+   "SelfUpgradeRequest": {
+    "properties": {
+     "annual": {
+      "default": false,
+      "description": "Annual.",
+      "title": "Annual",
+      "type": "boolean"
+     },
+     "cancel_url": {
+      "default": "",
+      "description": "URL of the cancel.",
+      "title": "Cancel Url",
+      "type": "string"
+     },
+     "success_url": {
+      "default": "",
+      "description": "URL of the success.",
+      "title": "Success Url",
+      "type": "string"
+     }
+    },
+    "title": "SelfUpgradeRequest",
+    "type": "object"
+   },
+   "SourceCoverageOut": {
+    "properties": {
+     "checked_at": {
+      "description": "When it was checked (ISO 8601, UTC).",
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "discovered_count": {
+      "default": 0,
+      "description": "Number of discovered.",
+      "minimum": 0.0,
+      "title": "Discovered Count",
+      "type": "integer"
+     },
+     "discovery_complete": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Discovery complete.",
+      "title": "Discovery Complete"
+     },
+     "failed_count": {
+      "default": 0,
+      "description": "Number of failed.",
+      "minimum": 0.0,
+      "title": "Failed Count",
+      "type": "integer"
+     },
+     "gap_count": {
+      "default": 0,
+      "description": "Number of gap.",
+      "minimum": 0.0,
+      "title": "Gap Count",
+      "type": "integer"
+     },
+     "ingestion_complete": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Ingestion complete.",
+      "title": "Ingestion Complete"
+     },
+     "processed_count": {
+      "default": 0,
+      "description": "Number of processed.",
+      "minimum": 0.0,
+      "title": "Processed Count",
+      "type": "integer"
+     },
+     "reasons": {
+      "description": "Reasons.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Reasons",
+      "type": "array"
+     },
+     "reference_count": {
+      "default": 0,
+      "description": "Number of reference.",
+      "minimum": 0.0,
+      "title": "Reference Count",
+      "type": "integer"
+     },
+     "resource_count": {
+      "default": 0,
+      "description": "Number of resource.",
+      "minimum": 0.0,
+      "title": "Resource Count",
+      "type": "integer"
+     },
+     "selected_count": {
+      "default": 0,
+      "description": "Number of selected.",
+      "minimum": 0.0,
+      "title": "Selected Count",
+      "type": "integer"
+     },
+     "skipped_count": {
+      "default": 0,
+      "description": "Number of skipped.",
+      "minimum": 0.0,
+      "title": "Skipped Count",
+      "type": "integer"
+     },
+     "unchanged_count": {
+      "default": 0,
+      "description": "Number of unchanged.",
+      "minimum": 0.0,
+      "title": "Unchanged Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "checked_at"
+    ],
+    "title": "SourceCoverageOut",
     "type": "object"
    },
    "SourceOut": {
@@ -9476,6 +10044,86 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/v1/agent/setup-guide": {
+   "get": {
+    "description": "The setup guide an agent follows to set Beakr up for the person, with its version.",
+    "operationId": "get_setup_guide_v1_agent_setup_guide_get",
+    "parameters": [
+     {
+      "description": "The app the agent runs in, one of claude_code, codex, cursor, claude, chatgpt, other; tailors one step.",
+      "in": "query",
+      "name": "client",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The app the agent runs in, one of claude_code, codex, cursor, claude, chatgpt, other; tailors one step.",
+       "title": "Client"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Setup Guide V1 Agent Setup Guide Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "The setup guide an agent follows to set Beakr up for the person, with its version",
+    "tags": [
+     "agent",
+     "public"
+    ]
+   }
+  },
   "/v1/auth/config": {
    "get": {
     "description": "The OAuth sign-in the CLI uses on this server: the identity provider's issuer, the CLI's client id, the scopes to request and the web app's base URL. Answers 503 when the server has no CLI sign-in configured.",
@@ -9538,6 +10186,257 @@
      "auth",
      "public"
     ]
+   }
+  },
+  "/v1/billing/credits": {
+   "get": {
+    "description": "Get current credit balance for the user in this org.\n\nTTL-only display cache (30s); enforcement reads live via\nrequire_entitlement/require_credits. Max 30s stale balance after a\npurchase or usage event.",
+    "operationId": "get_credits_v1_billing_credits_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreditBalanceResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Get current credit balance for the user in this org",
+    "tags": [
+     "billing",
+     "public"
+    ],
+    "x-beakr-scope": "usage:read"
+   }
+  },
+  "/v1/billing/portal": {
+   "post": {
+    "description": "Create a Stripe Customer Portal session for the current payer.\n\nThis is intentionally not admin-only: users can manage their own Stripe\nsubscription. The Stripe service only returns a portal for the current\nuser's customer, with a legacy personal-org owner fallback. An agent (a\nscoped credential) may open it only where ``agent_self_serve_setup`` is on.",
+    "operationId": "create_portal_v1_billing_portal_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PortalResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Create a Stripe Customer Portal session for the current payer",
+    "tags": [
+     "billing",
+     "public"
+    ],
+    "x-beakr-scope": "billing:write"
+   }
+  },
+  "/v1/billing/seats/self-upgrade": {
+   "post": {
+    "description": "User upgrades their own seat to pro.\n\nWhen Stripe is configured, creates a checkout session and returns\nthe URL. When Stripe is not configured (local dev), directly\nupgrades the seat. An agent (a scoped credential) may start it only where\n``agent_self_serve_setup`` is on; the person still pays at Stripe.",
+    "operationId": "self_upgrade_v1_billing_seats_self_upgrade_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SelfUpgradeRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "User upgrades their own seat to pro",
+    "tags": [
+     "billing",
+     "public"
+    ],
+    "x-beakr-scope": "billing:write"
+   }
+  },
+  "/v1/billing/status": {
+   "get": {
+    "description": "Get subscription and billing status for the current org.",
+    "operationId": "get_billing_status_v1_billing_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BillingStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Get subscription and billing status for the current org",
+    "tags": [
+     "billing",
+     "public"
+    ],
+    "x-beakr-scope": "usage:read"
    }
   },
   "/v1/changes": {
@@ -10975,6 +11874,70 @@
     "x-beakr-scope": "members:admin"
    }
   },
+  "/v1/invitations/{invitation_id}/decline": {
+   "post": {
+    "description": "Decline an invitation.\n\nAllows the invitee to decline/dismiss an invitation they received.\nValidates that the current user's email matches the invitation's invitee_email.\nDoes not require org context.",
+    "operationId": "decline_invitation_route_v1_invitations__invitation_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "invitation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Invitation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Decline an invitation",
+    "tags": [
+     "invitations",
+     "public"
+    ],
+    "x-beakr-scope": "invitations:respond"
+   }
+  },
   "/v1/knowledge/conflicts": {
    "get": {
     "description": "Card sections a source contradicts: the open disagreements in Knowledge.",
@@ -12198,6 +13161,171 @@
     "x-beakr-scope": "kb:read"
    }
   },
+  "/v1/me/integrations/{provider}/connect": {
+   "post": {
+    "description": "A browser link that connects one of the caller's own ``provider`` accounts.\n\nThe person opens the link and approves the connection at the service; the\nconnection is theirs (scope ``user``), never the organization's. A scoped\ncredential (an agent) may start it only where ``agent_self_serve_setup`` is on.",
+    "operationId": "connect_my_integration_v1_me_integrations__provider__connect_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "provider",
+      "required": true,
+      "schema": {
+       "title": "Provider",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Connect My Integration V1 Me Integrations  Provider  Connect Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "A browser link that connects one of the caller's own `provider` accounts",
+    "tags": [
+     "integrations",
+     "public"
+    ],
+    "x-beakr-scope": "integrations:connect"
+   }
+  },
+  "/v1/me/invitations": {
+   "get": {
+    "description": "Invitations sent to the caller's own email, one page at a time.\n\nEach carries ``accept_url``, the web page where the person accepts it: an\ninvitation's names are written by whoever sent it, so an agent hands the\nperson this link rather than accepting. An agent (a scoped credential)\nreads them only where ``agent_self_serve_setup`` is on.",
+    "operationId": "list_my_invitations_page_route_v1_me_invitations_get",
+    "parameters": [
+     {
+      "description": "Opaque cursor from a previous page's `next_cursor`.",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Opaque cursor from a previous page's `next_cursor`.",
+       "title": "Cursor"
+      }
+     },
+     {
+      "description": "Page size, 1 to 200.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "description": "Page size, 1 to 200.",
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvitationDetailOutPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Invitations sent to the caller's own email, one page at a time",
+    "tags": [
+     "invitations",
+     "public"
+    ],
+    "x-beakr-scope": "invitations:respond"
+   }
+  },
   "/v1/me/memories": {
    "get": {
     "description": "List the current user's personal memories, newest first.\n\nBy default, tombstoned rows (invalid_at IS NOT NULL) are excluded.\nPass include_invalid=true for the \"show history\" surface.",
@@ -13244,7 +14372,7 @@
   },
   "/v1/outputs/{output_id}": {
    "get": {
-    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3.",
+    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3. Figures resolve the same way\nwith or without ``include_sources``.",
     "operationId": "get_canvas_route_v1_outputs__output_id__get",
     "parameters": [
      {
@@ -13255,6 +14383,18 @@
        "format": "uuid",
        "title": "Output Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+      "in": "query",
+      "name": "include_sources",
+      "required": false,
+      "schema": {
+       "default": true,
+       "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+       "title": "Include Sources",
+       "type": "boolean"
       }
      }
     ],
