@@ -101,3 +101,17 @@ GET /v1/workflows/configs/{config_id}/runs
 GET /v1/workflows/runs
 GET /v1/workflows/runs/{run_id}
 POST /v1/workflows/schedule/preview
+
+# Setting Beakr up from an agent (the stdio setup, connect_integration, billing and
+# invitations MCP tools; hosted in beakr-engine setup_tools.py / account_tools.py):
+# the setup guide, connecting one of the person's own accounts, the plan and its
+# Stripe links, and the invitations sent to the person (read and decline; accepting
+# stays in the person's browser).
+GET /v1/agent/setup-guide
+POST /v1/me/integrations/{provider}/connect
+GET /v1/billing/status
+GET /v1/billing/credits
+POST /v1/billing/seats/self-upgrade
+POST /v1/billing/portal
+GET /v1/invitations/me
+POST /v1/invitations/{invitation_id}/decline

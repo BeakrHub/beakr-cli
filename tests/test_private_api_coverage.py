@@ -151,6 +151,20 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
         "POST /v1/workflows/ai/refine-template",
         lambda c: c.workflows.refine_template({"name": "x"}, "Rename it."),
     ),
+    # Setting Beakr up from an agent (mcp_tools_account.py).
+    ("GET /v1/agent/setup-guide", lambda c: c.setup.guide(client="codex")),
+    ("POST /v1/me/integrations/{}/connect", lambda c: c.integrations.connect_own("slack")),
+    ("GET /v1/billing/status", lambda c: c.billing.status()),
+    ("GET /v1/billing/credits", lambda c: c.billing.credits()),
+    (
+        "POST /v1/billing/seats/self-upgrade",
+        lambda c: c.billing.upgrade(
+            annual=False, success_url="https://app.test/done", cancel_url="https://app.test/done"
+        ),
+    ),
+    ("POST /v1/billing/portal", lambda c: c.billing.portal()),
+    ("GET /v1/invitations/me", lambda c: c.invitations.mine()),
+    ("POST /v1/invitations/{}/decline", lambda c: c.invitations.decline("i1")),
 ]
 
 

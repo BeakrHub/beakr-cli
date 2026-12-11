@@ -1563,3 +1563,9 @@ _platform.register_platform_tools(mcp)
 from beakr_cli import mcp_tools_projects as _projects  # noqa: E402
 
 _projects.register(mcp)
+
+# Setting Beakr up for a person: where they stand and the guide, their own
+# connections, plan and invitations.
+from beakr_cli import mcp_tools_account as _account  # noqa: E402
+
+_account.register(mcp)

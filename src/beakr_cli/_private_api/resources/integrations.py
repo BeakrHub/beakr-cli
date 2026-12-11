@@ -1,4 +1,4 @@
-"""Connection coverage, sync and read scope, over unlisted routes."""
+"""Connection coverage, sync, read scope and connecting your own account, over unlisted routes."""
 
 from __future__ import annotations
 
@@ -44,3 +44,8 @@ class Integrations(_public.Integrations[M]):
         if items is not None:
             body["items"] = items
         return self._run(ops.build_integrations_update_connector_scope(connector_id, body=body))
+
+    @returns(ops.build_integrations_connect_my_integration)
+    def connect_own(self, provider: str) -> Any:
+        """A link that connects one of the caller's own ``provider`` accounts (``connect_url``)."""
+        return self._run(ops.build_integrations_connect_my_integration(provider))
