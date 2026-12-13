@@ -58,7 +58,7 @@ def test_search_results_print_titles_and_breadcrumbs_literally():
         json=_envelope([{"id": PAGE_ID, "title": TITLE, "breadcrumb": BREADCRUMB, "score": 0.9}])
     )
 
-    result = runner.invoke(app, ["kb", "search", "roadmap"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "roadmap"])
 
     assert result.exit_code == 0, result.output
     assert f"{TITLE}  score=0.90" in result.stdout

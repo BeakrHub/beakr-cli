@@ -1641,6 +1641,17 @@
       "title": "Supports Wiki Ingest",
       "type": "boolean"
      },
+     "sync_coverage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SourceCoverageOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Sync coverage."
+     },
      "sync_failure_reason": {
       "anyOf": [
        {
@@ -5139,6 +5150,16 @@
       "description": "Id of the actor.",
       "title": "Actor Id"
      },
+     "actor_kind": {
+      "description": "Who made the revision: `person` for a person's own edit, `workflow` for a workflow run, `agent` for Beakr or another agent. A person's or a workflow's name is in `actor_name` when it is known.",
+      "enum": [
+       "person",
+       "agent",
+       "workflow"
+      ],
+      "title": "Actor Kind",
+      "type": "string"
+     },
      "actor_name": {
       "anyOf": [
        {
@@ -5196,7 +5217,8 @@
     "required": [
      "id",
      "revision_no",
-     "actor_type"
+     "actor_type",
+     "actor_kind"
     ],
     "title": "RevisionOut",
     "type": "object"
@@ -5687,6 +5709,117 @@
      "upcoming_runs"
     ],
     "title": "SchedulePreviewResponse",
+    "type": "object"
+   },
+   "SourceCoverageOut": {
+    "properties": {
+     "checked_at": {
+      "description": "When it was checked (ISO 8601, UTC).",
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "discovered_count": {
+      "default": 0,
+      "description": "Number of discovered.",
+      "minimum": 0.0,
+      "title": "Discovered Count",
+      "type": "integer"
+     },
+     "discovery_complete": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Discovery complete.",
+      "title": "Discovery Complete"
+     },
+     "failed_count": {
+      "default": 0,
+      "description": "Number of failed.",
+      "minimum": 0.0,
+      "title": "Failed Count",
+      "type": "integer"
+     },
+     "gap_count": {
+      "default": 0,
+      "description": "Number of gap.",
+      "minimum": 0.0,
+      "title": "Gap Count",
+      "type": "integer"
+     },
+     "ingestion_complete": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Ingestion complete.",
+      "title": "Ingestion Complete"
+     },
+     "processed_count": {
+      "default": 0,
+      "description": "Number of processed.",
+      "minimum": 0.0,
+      "title": "Processed Count",
+      "type": "integer"
+     },
+     "reasons": {
+      "description": "Reasons.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Reasons",
+      "type": "array"
+     },
+     "reference_count": {
+      "default": 0,
+      "description": "Number of reference.",
+      "minimum": 0.0,
+      "title": "Reference Count",
+      "type": "integer"
+     },
+     "resource_count": {
+      "default": 0,
+      "description": "Number of resource.",
+      "minimum": 0.0,
+      "title": "Resource Count",
+      "type": "integer"
+     },
+     "selected_count": {
+      "default": 0,
+      "description": "Number of selected.",
+      "minimum": 0.0,
+      "title": "Selected Count",
+      "type": "integer"
+     },
+     "skipped_count": {
+      "default": 0,
+      "description": "Number of skipped.",
+      "minimum": 0.0,
+      "title": "Skipped Count",
+      "type": "integer"
+     },
+     "unchanged_count": {
+      "default": 0,
+      "description": "Number of unchanged.",
+      "minimum": 0.0,
+      "title": "Unchanged Count",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "checked_at"
+    ],
+    "title": "SourceCoverageOut",
     "type": "object"
    },
    "SourceOut": {
@@ -13244,7 +13377,7 @@
   },
   "/v1/outputs/{output_id}": {
    "get": {
-    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3.",
+    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3. Figures resolve the same way\nwith or without ``include_sources``.",
     "operationId": "get_canvas_route_v1_outputs__output_id__get",
     "parameters": [
      {
@@ -13255,6 +13388,18 @@
        "format": "uuid",
        "title": "Output Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+      "in": "query",
+      "name": "include_sources",
+      "required": false,
+      "schema": {
+       "default": true,
+       "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+       "title": "Include Sources",
+       "type": "boolean"
       }
      }
     ],

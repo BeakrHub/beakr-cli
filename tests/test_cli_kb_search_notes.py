@@ -43,7 +43,7 @@ def test_a_piped_empty_search_names_kb_sections(monkeypatch):
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: True)
     _answer([])
 
-    result = runner.invoke(app, ["kb", "search", "titre drift"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "titre drift"])
 
     assert result.exit_code == 0, result.output
     assert result.stdout == (
@@ -68,7 +68,7 @@ def test_an_empty_search_in_a_terminal_names_kb_sections(monkeypatch):
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: False)
     _answer([])
 
-    result = runner.invoke(app, ["kb", "search", "titre"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "titre"])
 
     assert result.exit_code == 0, result.output
     assert "No strong matches." in result.stderr
@@ -85,7 +85,7 @@ def test_a_weak_meaning_answer_carries_the_kb_sections_warning(monkeypatch, as_t
         note=WEAK_NOTE,
     )
 
-    result = runner.invoke(app, ["kb", "search", "who owns the assay"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "who owns the assay"])
 
     assert result.exit_code == 0, result.output
     if as_terminal:
@@ -101,7 +101,7 @@ def test_a_good_answer_carries_no_note(monkeypatch):
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: True)
     _answer([{"id": "p1", "title": "Helios", "score": 0.9}])
 
-    result = runner.invoke(app, ["kb", "search", "Helios"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "Helios"])
 
     assert result.exit_code == 0, result.output
     assert "note:" not in result.stdout

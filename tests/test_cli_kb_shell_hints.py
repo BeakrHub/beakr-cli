@@ -226,7 +226,7 @@ def test_a_connected_source_line_names_the_integrations_command() -> None:
 
 
 def _sample(key: str) -> Any:
-    numbers = ("limit", "offset", "rev", "source_offset", "context_lines")
+    numbers = ("limit", "offset", "rev", "source_offset", "context_lines", "per_card")
     return 7 if key in numbers else {"direction": "out"}.get(key, f"{key} value")
 
 
