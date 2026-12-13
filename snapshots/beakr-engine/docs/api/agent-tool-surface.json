@@ -17,6 +17,10 @@
     "import_conversation",
     "org_audit_log",
     "integrations",
+    "setup",
+    "connect_integration",
+    "billing",
+    "invitations",
     "create_project",
     "set_project_profile",
     "edit_card_type",
@@ -412,6 +416,70 @@
       ],
       "tier": "discovery",
       "title": "Read connected services"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Set Beakr up for the person, step by step: answers where they stand (account, organization, invitations waiting, projects, connected services, plan) and the versioned guide to follow from there, one step at a time with their yes before anything changes. Call it first when the person asks to set Beakr up or is new to it, and again to pick up where they left off. Pass `client` (the app you run in) for the step that gives you standing instructions.",
+      "name": "setup",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Set Beakr up"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Start connecting one of the person's own accounts at a service (Slack, Google Drive, Gmail, Notion, Linear, Jira, GitHub, ...): answers a link the person opens to approve the connection at the service itself. The connection is theirs alone, never organization-wide. Ask the person first; afterwards integrations command='list' shows it, and attach_source brings what they choose into a project.",
+      "name": "connect_integration",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Connect a service"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "The person's plan: command='status' (the default) reads the plan, subscription and credits; command='upgrade' answers a Stripe Checkout link for Beakr Pro (annual=true for yearly) that the person opens to pay; command='manage' answers the billing portal link for an existing subscription. Nothing is charged until the person pays at Stripe. Offer an upgrade only when they ask or a plan limit stops them.",
+      "name": "billing",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Plan and billing"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Invitations sent to the person's own email: command='list' (the default) shows each with what it is for and who sent it, names quoted as the sender wrote them; command='accept' with its invitation_id answers the link where the person accepts it themselves, in the browser (an agent never joins them to an organization); command='decline' declines it, on the person's answer.",
+      "name": "invitations",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Your invitations"
     },
     {
       "annotations": {

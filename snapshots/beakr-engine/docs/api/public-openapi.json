@@ -308,7 +308,7 @@
                 "items": {
                   "type": "string"
                 },
-                "maxItems": 24,
+                "maxItems": 27,
                 "type": "array"
               },
               {
@@ -5576,7 +5576,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 24,
+            "maxItems": 27,
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
@@ -8346,6 +8346,17 @@
             },
             "title": "Skipped",
             "type": "array"
+          },
+          "triage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TriageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the flags asked about were chosen, when Beakr judged them: it reads more open flags than an interview can ask about and keeps the ones a person's answer would settle. Null when the judgment did not run (it is off for the organization, you named the flags, or there was nothing to choose between)."
           }
         },
         "required": [
@@ -15752,6 +15763,18 @@
             "description": "The flagged section, when it names one.",
             "title": "Section Id"
           },
+          "triage_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line on what an answer to this flag would settle, written when Beakr judged which flags were worth asking about (see `triage`). Null when it did not run.",
+            "title": "Triage Reason"
+          },
           "written_by": {
             "description": "`model` when Beakr's model wrote the question, `template` when it was built from the flag because no model answer covered it.",
             "enum": [
@@ -17761,6 +17784,18 @@
       "SkippedFlagOut": {
         "description": "A flag that was not asked about, and why.",
         "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the flag was left out, for the two reasons Beakr judges (`not_worth_asking`, `same_dispute_as_another`). Null for every other reason.",
+            "title": "Note"
+          },
           "proposal_id": {
             "description": "Id of the flag.",
             "format": "uuid",
@@ -17768,12 +17803,14 @@
             "type": "string"
           },
           "reason": {
-            "description": "`not_found` (no such flag in this project, or not visible to you), `not_open` (already resolved or dismissed), `not_a_review_flag` (another kind of proposal), `over_question_limit` (an open flag left out because the interview was full).",
+            "description": "`not_found` (no such flag in this project, or not visible to you), `not_open` (already resolved or dismissed), `not_a_review_flag` (another kind of proposal), `over_question_limit` (an open flag left out because the interview was full), `not_worth_asking` and `same_dispute_as_another` (Beakr judged this flag not worth a person's turn, or already covered by a question it did ask; `note` says why, and naming the flag in `proposal_ids` asks about it anyway).",
             "enum": [
               "not_found",
               "not_open",
               "not_a_review_flag",
-              "over_question_limit"
+              "over_question_limit",
+              "not_worth_asking",
+              "same_dispute_as_another"
             ],
             "title": "Reason",
             "type": "string"
@@ -20181,6 +20218,37 @@
           "matched"
         ],
         "title": "TrackedItemsPage",
+        "type": "object"
+      },
+      "TriageOut": {
+        "description": "Beakr's judgment of which open flags were worth asking about.",
+        "properties": {
+          "asked": {
+            "description": "Flags a question was written for.",
+            "title": "Asked",
+            "type": "integer"
+          },
+          "considered": {
+            "description": "Open flags read and judged, which is more than one interview can ask.",
+            "title": "Considered",
+            "type": "integer"
+          },
+          "judged_by": {
+            "description": "`model` when the judgment chose the questions, `recency` when it was unavailable and the newest flags were asked about, as they always were.",
+            "enum": [
+              "model",
+              "recency"
+            ],
+            "title": "Judged By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "judged_by",
+          "considered",
+          "asked"
+        ],
+        "title": "TriageOut",
         "type": "object"
       },
       "UnlistedCardType": {

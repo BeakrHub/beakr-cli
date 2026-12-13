@@ -11,11 +11,21 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd changelog sha256=ffccfef68a06c8db47a4145970daa33353383b610e9efb128fa37d2ff704bee4 -->
+<!-- contract-stamp: public-openapi sha256=57c3e645b980dd28dc7f08e56b59569763064021840c68b3e89d95e0f889cab0 changelog sha256=a7bab7aa1e61920ac8c686537754a4a7d5277b9ef6bde75e1d84aa1743873f07 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- Three new scopes, for setting Beakr up from an agent. Each opens an action
+  that answers a link or acts on the caller's own invitation; the step that
+  changes anything stays the person's (approving at the service, paying at
+  Stripe). A hosted MCP connector holds all three; an API key holds them only
+  when created with them.
+  - `integrations:connect`: start connecting one of your own accounts.
+  - `billing:write`: start a Pro upgrade or open the billing portal.
+  - `invitations:respond`: see the invitations sent to you (each with an
+    `accept_url` where you accept it in the browser), and decline one.
+  The `scopes` list of `POST /v1/me/api-keys` now accepts up to 27 entries.
 - `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
   up to 8 things you need in plain words, or `query` for one. The reply lists
   the facts that answer each, best first and one per line: the card and line
@@ -367,6 +377,19 @@ The first public version.
   `status.changed_since_cited` are unchanged. A write still drops
   `(unverified)`, `(paraphrase)` and `(human asserted)` pasted after a
   citation.
+- An interview drafted from a project's review flags
+  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
+  from the flags an answer would settle rather than the newest ones. Where it
+  is turned on for your organization, Beakr reads more open flags than the
+  interview can ask about and keeps the ones worth a person's time. New
+  response field `triage` (`judged_by`, `considered`, `asked`), null when the
+  judgment did not run; each question carries `triage_reason`, one line on what
+  an answer to it would settle; and `skipped[]` has two new reasons,
+  `not_worth_asking` and `same_dispute_as_another` (another question already
+  covers that disagreement), each with the new `note` saying why. Naming flags
+  in `proposal_ids` asks about them whatever the judgment would say, and
+  `max_questions` still caps the questions. Clients that ignore the new fields
+  are unaffected.
 - An interview drafted from a project's review flags
   (`POST /v1/projects/{project_id}/interviews/from-reviews`) no longer has its
   transcript compiled into Knowledge when it finishes. The transcript is kept

@@ -46,6 +46,8 @@ READ_TOOLS = frozenset(
         "project_sources",
         "preview_source_rules",
         "tracked_items",
+        # Where the person stands and the setup guide: Beakr's own reads only.
+        "setup",
     }
 )
 #: Tools that change something. update_beakr upgrades this installation here (the
@@ -73,6 +75,11 @@ WRITE_TOOLS = frozenset(
         "remove_source",
         "draft_review_interview",
         "update_beakr",
+        # Each answers a link (a connect session, a Stripe session) or declines the
+        # person's own invitation.
+        "connect_integration",
+        "billing",
+        "invitations",
     }
 )
 #: Reads that reach a connected service, or PyPI.

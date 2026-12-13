@@ -4,6 +4,42 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## beakr-cli 0.14.0 (2026-12-13)
+
+### MCP server
+
+- Four tools for setting Beakr up from an agent: `setup` (where the person stands, and the
+  steps to finish), `connect_integration` (a link to connect one of their own accounts),
+  `billing` (plan status, and links to upgrade or manage billing) and `invitations` (the
+  invitations sent to them, a link to accept one in the browser, and decline). On a server
+  where an organization has not turned this on, each answers with the page to use instead.
+
+### Changes
+
+- Three new scopes, for setting Beakr up from an agent. Each opens an action
+  that answers a link or acts on the caller's own invitation; the step that
+  changes anything stays the person's (approving at the service, paying at
+  Stripe). A hosted MCP connector holds all three; an API key holds them only
+  when created with them.
+  - `integrations:connect`: start connecting one of your own accounts.
+  - `billing:write`: start a Pro upgrade or open the billing portal.
+  - `invitations:respond`: see the invitations sent to you (each with an
+    `accept_url` where you accept it in the browser), and decline one.
+  The `scopes` list of `POST /v1/me/api-keys` now accepts up to 27 entries.
+- An interview drafted from a project's review flags
+  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
+  from the flags an answer would settle rather than the newest ones. Where it
+  is turned on for your organization, Beakr reads more open flags than the
+  interview can ask about and keeps the ones worth a person's time. New
+  response field `triage` (`judged_by`, `considered`, `asked`), null when the
+  judgment did not run; each question carries `triage_reason`, one line on what
+  an answer to it would settle; and `skipped[]` has two new reasons,
+  `not_worth_asking` and `same_dispute_as_another` (another question already
+  covers that disagreement), each with the new `note` saying why. Naming flags
+  in `proposal_ids` asks about them whatever the judgment would say, and
+  `max_questions` still caps the questions. Clients that ignore the new fields
+  are unaffected.
+
 ## beakr-cli 0.13.1 (2026-12-13)
 
 ### Commands
