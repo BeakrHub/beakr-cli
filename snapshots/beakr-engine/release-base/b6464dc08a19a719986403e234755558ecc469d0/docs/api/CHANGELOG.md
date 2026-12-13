@@ -11,11 +11,82 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=e90e5befed4b9306bd5b7e9fae4e1fd5cb29ddd4f450c24604b991f062315ce2 changelog sha256=cd77b08dd19dc71002edc93cd90e89d62d261adf1a27accb1486c1070fb26f9d -->
+<!-- contract-stamp: public-openapi sha256=26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd changelog sha256=ffccfef68a06c8db47a4145970daa33353383b610e9efb128fa37d2ff704bee4 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
+  up to 8 things you need in plain words, or `query` for one. The reply lists
+  the facts that answer each, best first and one per line: the card and line
+  it comes from, the field and value, its date and source, whether a source
+  disputes it, and other values the card records for that field. `limit` sets
+  the facts per need (default 18, at most 60) and `per_card` the facts from one
+  card (default 3, at most 12). With `page`, only that card is read. Use `grep`
+  for an exact id or phrase and `sections` for a whole passage.
+- File responses from `GET /v1/artifacts`, `GET /v1/artifacts/{artifact_id}`,
+  and `GET /v1/artifacts/{artifact_id}/knowledge` can report
+  `knowledge_status: "waiting_for_ai"`. The saved source will be retried
+  automatically after its applicable AI restrictions are removed.
+- File responses expose `knowledge_present` independently of the latest
+  processing attempt. Existing Knowledge remains present while an update waits
+  for AI. Project Knowledge summaries include `waiting_for_ai` within `syncing`
+  and remain not ready until waiting work settles. `knowledge_present: null`
+  means presence information is unavailable, not that Knowledge is absent.
+  Retained Knowledge may include partial writes or an earlier source version;
+  a file counted in `waiting_for_ai` can still have this existing Knowledge.
+- `GET /v1/bulk/{batch_id}/status` reports `waiting_for_ai` for policy-blocked
+  indexing and includes waiting Knowledge compilation in its readiness summary.
+  Status follows the newest attempt for the current source version, so automatic
+  recovery clears the previous attempt’s error. Ordinary cancelled attempts are
+  terminal and report error code `cancelled`.
+- AI operations can return `403` with error code `ai_disabled` while an
+  organization, administrator, or personal restriction blocks processing.
+  Existing files remain available. After restrictions are removed, start a new
+  request; a cancelled attempt does not resume automatically.
+
+- `POST /v1/knowledge/research` with `mode: "list"`, `"evidence"` or
+  `"challenge"`:
+  - List and evidence now follow Knowledge links one step, both ways, from
+    every card the screen keeps; links from the entities the question names are
+    also read both ways, and a named entity no card has exactly is looked up by
+    title. The screen and the source check
+    see each card's links, so a criterion about how an item relates to another
+    record (included in a package, reported by a review) is met by the link
+    when the item's own source does not say it. An evidence row that relied on
+    a link carries it in the new `via_links`.
+  - The screen is shown the Facts rows that mention the question, not a card's
+    first rows, and the source check reads the card's document whose name and
+    cited passages best match the question; when it does not fit and the card
+    has another readable document, that one is checked too.
+  - New response fields: `stages` (the count at each step, from searches to
+    sources checked and rows not shown), `rejected` (evidence: the cards whose
+    source was read and judged not to fit, with the reason) and
+    `research_set_id`.
+  - New request fields `research_set_id` and `offset`: a later list or evidence
+    call continues from a set without searching again. With `mode: "evidence"`
+    it checks the sources of the set's cards not checked yet; with
+    `mode: "list"` it returns the set's cards from `offset`. `query` may be left
+    out then. Sets are kept 24 hours for the person who made them; an unknown
+    or expired one is 404 `research_set_not_found` and is not charged. Misuse
+    is refused with `research_set_needs_mode`, `invalid_research_set_id`,
+    `offset_needs_research_set`, `invalid_offset` or `offset_not_read_by_mode`.
+  - `mode: "challenge"`: a Facts row giving the claim's attribute for a
+    different condition, subgroup, population, version or time is listed apart,
+    as `stance: "qualified"` with its `condition`, instead of against the claim.
+
+- `POST /v1/knowledge/research` with `mode: "evidence"`: a card whose sources
+  are connected items (a Slack channel, a calendar event, meeting notes) is now
+  checked too. Beakr does not keep a connected item's text, so the check reads
+  the passages the card cites from one such item (the source's own words, at
+  most 12), where it used to skip the card as having no readable text. Such a
+  row has the item as `source_name`, cites the card's own citation of the
+  passage, and `quote_verified` still means the quote occurs in the text that
+  was read. `answer` says how many rows rest on a connected item, `checked`
+  counts documents and connected items apart, and `not_checked` names those
+  rows and says that only the cited passages were read, not the whole item. A
+  connected item is read only through a project of the run that tracks it. No
+  field was added or removed.
 - `POST /v1/knowledge/research`: the new optional `mode` does the search work
   for a question whose answer is a list of items, in one call. It runs many
   narrow searches over Knowledge, follows links from the entities the question
@@ -51,6 +122,16 @@ The first public version.
   Facts value a source disputes carries `disputed`, a list of `Field: value`
   (at most four), and `answer` names those cards after the table. A row with no
   disputed value has no `disputed` key.
+- `POST /v1/knowledge/research` with `mode: "challenge"`: when the card records
+  that a source contradicts the row that states the claim, the row that source
+  backs is now always listed `against`, with the new `stance_from` on that
+  `evidence` row: `card_record` when the row, read on its own, was not judged
+  to oppose the claim (it then has no `quote`), or `reading_and_card_record`
+  when it was. `stance_from` is absent on a row whose stance comes from reading
+  it alone. `checked` and `answer` say how many rows are listed on the card's
+  record. A claim that names a row's attribute in its own words is now checked
+  against that attribute's rows even when the claim does not quote a value
+  word for word.
 - `POST /v1/knowledge/research`: `mode` has a third value, `challenge`, for
   checking a claim. Send the claim as `query` (name its card by title and state
   the value as the card writes it). The reply lists the Facts rows that state

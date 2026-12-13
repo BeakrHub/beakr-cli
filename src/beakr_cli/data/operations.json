@@ -3878,7 +3878,8 @@
        "suggest_parent",
        "help",
        "query",
-       "orient"
+       "orient",
+       "find"
       ],
       "name": "command",
       "required": true,
@@ -4102,8 +4103,21 @@
       "type": "string"
      },
      {
+      "description": "find: the most facts from one card per need (default 3, at most 12).",
+      "name": "per_card",
+      "required": false,
+      "type": "integer"
+     },
+     {
       "description": "Title prefix (for completions).",
       "name": "prefix",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+      "multiple": true,
+      "name": "queries",
       "required": false,
       "type": "string"
      },

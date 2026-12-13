@@ -1090,6 +1090,18 @@
             "description": "Id of the knowledge event.",
             "title": "Knowledge Event Id"
           },
+          "knowledge_present": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether retained Knowledge exists for this file, including partial writes or an earlier version, independently of the latest processing attempt. Null means this information is unavailable, not that Knowledge is absent.",
+            "title": "Knowledge Present"
+          },
           "knowledge_status": {
             "anyOf": [
               {
@@ -1101,7 +1113,8 @@
                   "stale",
                   "incomplete",
                   "skipped",
-                  "waiting_for_person"
+                  "waiting_for_person",
+                  "waiting_for_ai"
                 ],
                 "type": "string"
               },
@@ -1109,7 +1122,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the file's current version is in the project's Knowledge: `queued` or `running` (being added); `created` (added: Knowledge was built from it, the finished state); `incomplete` (only part of its changes were saved; a retry resumes it); `failed`; `stale` (an older version is in Knowledge, or the file changed since); `skipped` (read, with nothing to add); `waiting_for_person` (held until a person approves it). Null when it was never sent to Knowledge.",
+            "description": "Where the file's current version is in the project's Knowledge: `queued` or `running` (being added); `created` (added: Knowledge was built from it, the finished state); `incomplete` (only part of its changes were saved; a retry resumes it); `failed`; `stale` (an older version is in Knowledge, or the file changed since); `skipped` (read, with nothing to add); `waiting_for_person` (held until a person approves it); `waiting_for_ai` (automatically retried after AI is enabled). Null when it was never sent to Knowledge.",
             "title": "Knowledge Status"
           },
           "knowledge_version_id": {
@@ -1761,6 +1774,18 @@
             "description": "Id of the knowledge event.",
             "title": "Knowledge Event Id"
           },
+          "knowledge_present": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether retained Knowledge exists for this file, including partial writes or an earlier version, independently of the latest processing attempt. Null means this information is unavailable, not that Knowledge is absent.",
+            "title": "Knowledge Present"
+          },
           "knowledge_status": {
             "anyOf": [
               {
@@ -1772,7 +1797,8 @@
                   "stale",
                   "incomplete",
                   "skipped",
-                  "waiting_for_person"
+                  "waiting_for_person",
+                  "waiting_for_ai"
                 ],
                 "type": "string"
               },
@@ -1780,7 +1806,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the file's current version is in the project's Knowledge: `queued` or `running` (being added); `created` (added: Knowledge was built from it, the finished state); `incomplete` (only part of its changes were saved; a retry resumes it); `failed`; `stale` (an older version is in Knowledge, or the file changed since); `skipped` (read, with nothing to add); `waiting_for_person` (held until a person approves it). Null when it was never sent to Knowledge.",
+            "description": "Where the file's current version is in the project's Knowledge: `queued` or `running` (being added); `created` (added: Knowledge was built from it, the finished state); `incomplete` (only part of its changes were saved; a retry resumes it); `failed`; `stale` (an older version is in Knowledge, or the file changed since); `skipped` (read, with nothing to add); `waiting_for_person` (held until a person approves it); `waiting_for_ai` (automatically retried after AI is enabled). Null when it was never sent to Knowledge.",
             "title": "Knowledge Status"
           },
           "knowledge_version_id": {
@@ -2049,7 +2075,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the file is in reaching the project's Knowledge: `queued`, `running`, `created`, `failed`, `stale`, `incomplete` or `skipped`; null when Knowledge was not requested for it.",
+            "description": "Where the file is in reaching the project's Knowledge: `queued`, `running`, `created`, `failed`, `stale`, `incomplete`, `waiting_for_ai` or `skipped`; null when Knowledge was not requested for it.",
             "title": "Knowledge Status"
           },
           "path": {
@@ -2434,7 +2460,7 @@
           },
           "ready": {
             "default": true,
-            "description": "True when none of the batch's files is queued or running for Knowledge.",
+            "description": "True when none of the batch's files is queued, running, or waiting for AI for Knowledge.",
             "title": "Ready",
             "type": "boolean"
           },
@@ -2448,6 +2474,12 @@
             "default": 0,
             "description": "Files that finished without producing Knowledge (nothing to add).",
             "title": "Skipped",
+            "type": "integer"
+          },
+          "waiting_for_ai": {
+            "default": 0,
+            "description": "Files waiting for AI processing to be enabled.",
+            "title": "Waiting For Ai",
             "type": "integer"
           }
         },
@@ -13692,7 +13724,7 @@
           },
           "ready": {
             "default": true,
-            "description": "True when nothing is queued or running for Knowledge.",
+            "description": "True when nothing is queued, running, or waiting for AI for Knowledge.",
             "title": "Ready",
             "type": "boolean"
           },
@@ -13700,6 +13732,12 @@
             "default": 0,
             "description": "Files being added to Knowledge right now.",
             "title": "Running",
+            "type": "integer"
+          },
+          "waiting_for_ai": {
+            "default": 0,
+            "description": "Files waiting for AI processing to be enabled.",
+            "title": "Waiting For Ai",
             "type": "integer"
           }
         },
@@ -14070,7 +14108,7 @@
         "type": "object"
       },
       "ProjectKnowledgeStatusResponse": {
-        "description": "A project's Knowledge status: coverage counts, readiness and the files that failed.\n\nCounts cover the files the caller can read. ``queued``, ``running``,\n``failed`` and ``incomplete`` break the coverage counts down further:\n``queued + running`` is ``syncing``, and ``failed`` and ``incomplete`` are\nparts of ``eligible``.",
+        "description": "A project's Knowledge status: coverage counts, readiness and the files that failed.\n\nCounts cover the files the caller can read. ``queued``, ``running``,\n``failed`` and ``incomplete`` break the coverage counts down further:\n``queued + running + waiting_for_ai`` is ``syncing``, and ``failed`` and ``incomplete`` are\nparts of ``eligible``.",
         "properties": {
           "eligible": {
             "default": 0,
@@ -14137,7 +14175,7 @@
           },
           "ready": {
             "default": true,
-            "description": "True when nothing is queued or running, so answers from this project's Knowledge reflect every file that will be added. Failed and incomplete files do not make it false; check `failed` and `incomplete`.",
+            "description": "True when nothing is queued, running, or waiting for AI, so answers from this project's Knowledge reflect every file that will be added. Failed and incomplete files do not make it false; check `failed` and `incomplete`.",
             "title": "Ready",
             "type": "boolean"
           },
@@ -14163,6 +14201,12 @@
             "default": 0,
             "description": "The total count.",
             "title": "Total",
+            "type": "integer"
+          },
+          "waiting_for_ai": {
+            "default": 0,
+            "description": "Files with recoverable Knowledge processing waiting for AI to be enabled. Included in syncing; these files may already have retained Knowledge.",
+            "title": "Waiting For Ai",
             "type": "integer"
           }
         },
@@ -14967,7 +15011,7 @@
               }
             ],
             "default": null,
-            "description": "The key of this row's citation in `sources`: the card itself for a list row, the source document (the passage holding the quote, when it was found) for an evidence row.",
+            "description": "The key of this row's citation in `sources`: the card itself for a list row, the source document (the passage holding the quote, when it was found) for an evidence row, or the passage the card cites from a connected item when that is what was read.",
             "title": "Citation Key"
           },
           "date": {
@@ -15125,7 +15169,7 @@
               }
             ],
             "default": null,
-            "description": "`mode: \"evidence\"`: the source document that was read. `mode: \"challenge\"`: the source the row cites, when the card records one.",
+            "description": "`mode: \"evidence\"`: the source that was read: a document, or a connected item (a Slack channel, a calendar event, meeting notes) of which only the passages the card cites were read; `not_checked` names the rows read that way. `mode: \"challenge\"`: the source the row cites, when the card records one.",
             "title": "Source Name"
           },
           "sources": {
@@ -15156,6 +15200,19 @@
             "default": null,
             "description": "`mode: \"challenge\"` only: `for` when the row states the claim, `against` when it gives a different value for the same attribute of the same subject.",
             "title": "Stance"
+          },
+          "stance_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`mode: \"challenge\"` only, on an `against` row, and absent when the stance comes from reading the row alone. `card_record`: the card records a source contradicting the row that states the claim, and this is the row that source backs; read on its own, the row was not judged to oppose the claim, so it has no `quote`. `reading_and_card_record`: the row was read as opposing the claim and the card records the same dispute.",
+            "title": "Stance From"
           },
           "title": {
             "description": "The Knowledge card's title.",
@@ -29558,6 +29615,18 @@
             "application/json": {
               "schema": {
                 "additionalProperties": true,
+                "anyOf": [
+                  {
+                    "required": [
+                      "query"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "research_set_id"
+                    ]
+                  }
+                ],
                 "description": "The question to research, and optionally the project to research in.",
                 "examples": [
                   {
@@ -29584,6 +29653,11 @@
                     ],
                     "type": "string"
                   },
+                  "offset": {
+                    "description": "With `research_set_id` and `mode` \"list\": the first kept card to return, as the previous call's `next` names it.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "project_id": {
                     "anyOf": [
                       {
@@ -29597,7 +29671,7 @@
                     "description": "Research one project. A project-restricted credential must pass one of its projects. Omitted, research covers every project you can see and your connected integrations."
                   },
                   "query": {
-                    "description": "The question to answer.",
+                    "description": "The question to answer. Required, unless `research_set_id` continues an earlier call, which asks that call's question.",
                     "minLength": 1,
                     "type": "string"
                   },
@@ -29605,11 +29679,13 @@
                     "default": false,
                     "description": "Answer within 15 seconds from one search of Knowledge and uploaded documents, with a short cited answer. Connected services are not searched. The response's engine is quick, and stopped_early is true when the answer is the cited results without a written summary.",
                     "type": "boolean"
+                  },
+                  "research_set_id": {
+                    "description": "With `mode` \"list\" or \"evidence\": the `research_set_id` an earlier list or evidence call returned. The call continues from that set's question, plan and kept cards without searching again (`query` may be left out): \"list\" returns the kept cards from `offset`, \"evidence\" checks the sources of the kept cards not checked yet. Sets are kept 24 hours; 404 `research_set_not_found` when you hold no such set.",
+                    "format": "uuid",
+                    "type": "string"
                   }
                 },
-                "required": [
-                  "query"
-                ],
                 "title": "ResearchRequest",
                 "type": "object"
               }
@@ -29766,7 +29842,8 @@
                       "suggest_parent",
                       "help",
                       "query",
-                      "orient"
+                      "orient",
+                      "find"
                     ],
                     "type": "string"
                   },
@@ -29921,9 +29998,21 @@
                     "description": "log, proposals: a parent session id, exactly (a swarm's workers).",
                     "type": "string"
                   },
+                  "per_card": {
+                    "description": "find: the most facts from one card per need (default 3, at most 12).",
+                    "type": "integer"
+                  },
                   "prefix": {
                     "description": "Title prefix (for completions).",
                     "type": "string"
+                  },
+                  "queries": {
+                    "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 8,
+                    "type": "array"
                   },
                   "query": {
                     "description": "For grep: the pattern. text mode matches a literal case-insensitive SUBSTRING, so a distinctive term or exact phrase hits and a natural-language question does not; regex mode is POSIX and matches per line, so `^` and `$` anchor to line starts and ends. For sections: the semantic query. For rows: words across cells, not meaning.",

@@ -4,7 +4,15 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.12.0 (2026-12-06)
+## beakr-cli 0.14.0 (2026-12-13)
+
+### MCP server
+
+- Four tools for setting Beakr up from an agent: `setup` (where the person stands, and the
+  steps to finish), `connect_integration` (a link to connect one of their own accounts),
+  `billing` (plan status, and links to upgrade or manage billing) and `invitations` (the
+  invitations sent to them, a link to accept one in the browser, and decline). On a server
+  where an organization has not turned this on, each answers with the page to use instead.
 
 ### Changes
 
@@ -18,6 +26,72 @@ Each release lists the public API changes it supports, taken from the API change
   - `invitations:respond`: see the invitations sent to you (each with an
     `accept_url` where you accept it in the browser), and decline one.
   The `scopes` list of `POST /v1/me/api-keys` now accepts up to 27 entries.
+- An interview drafted from a project's review flags
+  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
+  from the flags an answer would settle rather than the newest ones. Where it
+  is turned on for your organization, Beakr reads more open flags than the
+  interview can ask about and keeps the ones worth a person's time. New
+  response field `triage` (`judged_by`, `considered`, `asked`), null when the
+  judgment did not run; each question carries `triage_reason`, one line on what
+  an answer to it would settle; and `skipped[]` has two new reasons,
+  `not_worth_asking` and `same_dispute_as_another` (another question already
+  covers that disagreement), each with the new `note` saying why. Naming flags
+  in `proposal_ids` asks about them whatever the judgment would say, and
+  `max_questions` still caps the questions. Clients that ignore the new fields
+  are unaffected.
+
+## beakr-cli 0.13.1 (2026-12-13)
+
+### Commands
+
+- `beakr kb cat`, `sources`, `log` and the other commands that take a page accept the short
+  card id replies print (`2ea42e2f`, `[2ea42e2f]`, `wiki:2ea42e2f`), with or without the
+  line. Without the line, they answered "Page not found".
+
+## beakr-cli 0.13.0 (2026-12-13)
+
+### Commands
+
+- `beakr kb search` prints the facts that answer, one per line, for up to 8 needs in one
+  call, each with its card, date, source and any conflicting value. `--pages` lists pages
+  as before, and `--json` is still the page list, so a script that reads the plain text
+  should use one of them. On a server without `find` it prints the page list.
+- `beakr kb grep` accepts `-i` (case was always ignored) and finds any of `a|b|c`; `-F`
+  searches for the text as typed.
+- `beakr kb cat` takes a fact's address, reads pages from stdin with `-`, and with
+  `--for "a need"` prints only the lines of a card that answer it:
+  `beakr kb search --ids "a need" | head -5 | beakr kb cat -`.
+
+### Changes
+
+- `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
+  up to 8 things you need in plain words, or `query` for one. The reply lists
+  the facts that answer each, best first and one per line: the card and line
+  it comes from, the field and value, its date and source, whether a source
+  disputes it, and other values the card records for that field. `limit` sets
+  the facts per need (default 18, at most 60) and `per_card` the facts from one
+  card (default 3, at most 12). With `page`, only that card is read. Use `grep`
+  for an exact id or phrase and `sections` for a whole passage.
+- File responses from `GET /v1/artifacts`, `GET /v1/artifacts/{artifact_id}`,
+  and `GET /v1/artifacts/{artifact_id}/knowledge` can report
+  `knowledge_status: "waiting_for_ai"`. The saved source will be retried
+  automatically after its applicable AI restrictions are removed.
+- File responses expose `knowledge_present` independently of the latest
+  processing attempt. Existing Knowledge remains present while an update waits
+  for AI. Project Knowledge summaries include `waiting_for_ai` within `syncing`
+  and remain not ready until waiting work settles. `knowledge_present: null`
+  means presence information is unavailable, not that Knowledge is absent.
+  Retained Knowledge may include partial writes or an earlier source version;
+  a file counted in `waiting_for_ai` can still have this existing Knowledge.
+- `GET /v1/bulk/{batch_id}/status` reports `waiting_for_ai` for policy-blocked
+  indexing and includes waiting Knowledge compilation in its readiness summary.
+  Status follows the newest attempt for the current source version, so automatic
+  recovery clears the previous attempt’s error. Ordinary cancelled attempts are
+  terminal and report error code `cancelled`.
+- AI operations can return `403` with error code `ai_disabled` while an
+  organization, administrator, or personal restriction blocks processing.
+  Existing files remain available. After restrictions are removed, start a new
+  request; a cancelled attempt does not resume automatically.
 - `POST /v1/knowledge/research` with `mode: "list"`, `"evidence"` or
   `"challenge"`:
   - List and evidence now follow Knowledge links one step, both ways, from
@@ -47,6 +121,10 @@ Each release lists the public API changes it supports, taken from the API change
   - `mode: "challenge"`: a Facts row giving the claim's attribute for a
     different condition, subgroup, population, version or time is listed apart,
     as `stance: "qualified"` with its `condition`, instead of against the claim.
+## beakr-cli 0.12.0 (2026-12-06)
+
+### Changes
+
 - `POST /v1/knowledge/research` with `mode: "evidence"`: a card whose sources
   are connected items (a Slack channel, a calendar event, meeting notes) is now
   checked too. Beakr does not keep a connected item's text, so the check reads

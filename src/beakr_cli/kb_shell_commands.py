@@ -166,6 +166,17 @@ COMMANDS: dict[str, _Spec] = {
         # `--sources none` is the door's `include_sources: false`; the list is on by default.
         switches={("include_sources", False): "--sources none", ("include_sources", True): ""},
     ),
+    # The one command whose name differs: `beakr kb search` is the door's `find`.
+    "find": _Spec(
+        "kb search",
+        "query",
+        options={
+            "page": "--card",
+            "page_type": "--type",
+            "limit": "--limit",
+            "per_card": "--per-card",
+        },
+    ),
     "grep": _Spec(
         "kb grep",
         "query",
@@ -362,13 +373,24 @@ def shell_command(
     if spec is None or not spec.fits(given):
         return _generic(command, given)
     words = [f"beakr {spec.path}"]
+    needs = given.get("queries")
+    if command == "find" and "query" not in given and _all_text(needs):
+        # `kb search` takes each need as its own argument.
+        del given["queries"]
+        given["query"] = needs[0]
+        words.extend(shell_word(need) for need in needs[1:])
+        if any(need.startswith("-") for need in needs):
+            return _generic(command, dict(arguments or {}))
     # A positional that opens with a dash goes last, after `--`: everything
     # after `--` is positional, so no option may follow it.
     last: list[str] = []
     if spec.positional is not None:
         if spec.positional in given:
             word = positional_word(given.pop(spec.positional))
-            (last if word.startswith("-- ") else words).append(word)
+            if word.startswith("-- "):
+                last.append(word)
+            else:
+                words.insert(1, word)
         elif spec.required:
             words.append(str(Slot(spec.positional)))
     for key, value in given.items():
@@ -383,6 +405,10 @@ def shell_command(
         else:
             return _generic(command, dict(arguments or {}))
     return " ".join(word for word in (*words, *flags, *last) if word)
+
+
+def _all_text(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(v, str) for v in value)
 
 
 @cache
