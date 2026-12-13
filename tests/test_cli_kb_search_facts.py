@@ -13,7 +13,7 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards
+from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards, short_id
 from beakr_cli.main import app
 
 API = "https://api.test"
@@ -149,6 +149,39 @@ def test_cat_opens_the_card_an_address_names():
     assert _sent(route)["page"] == "aaaaaaaa"
 
 
+@respx.mock
+@pytest.mark.parametrize("written", ["aaaaaaaa", "[aaaaaaaa]", "wiki:aaaaaaaa"])
+def test_cat_opens_a_card_by_its_short_id(written):
+    # Agents keep the card from a fact's address and drop the line.
+    route = _door("card text")
+
+    result = runner.invoke(app, ["kb", "cat", written])
+
+    assert result.exit_code == 0, result.output
+    assert "card text" in result.stdout
+    assert _sent(route)["page"] == "aaaaaaaa"
+
+
+@respx.mock
+def test_a_command_that_needs_the_full_id_takes_a_short_one():
+    uuid = "aaaaaaaa-1111-4222-8333-444444444444"
+    pages = f"{API}/v1/knowledge/wiki/pages"
+    respx.get(url__regex=rf"{pages}/by-title.*").respond(404, json={"detail": "not found"})
+    respx.get(f"{pages}/{uuid}").respond(json={"id": uuid, "title": "Harbor lease"})
+    door = respx.post(DOOR).respond(
+        json={
+            "content": [{"type": "text", "text": "Harbor lease"}],
+            "outcome": {"status": "success", "error_code": None},
+            "sources": [{"source_ref": f"beakr-source:v1:wiki:{uuid}"}],
+        }
+    )
+
+    result = runner.invoke(app, ["kb", "sources", "aaaaaaaa"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(door.calls[0].request.content)["command"] == "hover"
+
+
 def test_cat_with_nothing_on_stdin_says_so():
     result = runner.invoke(app, ["kb", "cat", "-"], input="")
 
@@ -160,6 +193,9 @@ def test_addresses_and_patterns():
     assert fact_addresses("No card states this.") == []
     assert card_of("aaaaaaaa:4") == "aaaaaaaa" and card_of("[aaaaaaaa:4]") == "aaaaaaaa"
     assert card_of("Harbor lease: 2024") == "Harbor lease: 2024"
+    for written in ("aaaaaaaa", "[aaaaaaaa]", "wiki:aaaaaaaa", "{{wiki:aaaaaaaa}}", "aaaaaaaa:4"):
+        assert short_id(written) == "aaaaaaaa"
+    assert short_id("Harbor lease") is None and short_id("aaaaaaaab") is None
     uuid = "aaaaaaaa-1111-2222-3333-444444444444"
     assert piped_cards([f"{uuid}\tHarbor lease\ttype=contract", "Pier survey", ""]) == [
         uuid,

@@ -14,6 +14,7 @@ from itertools import zip_longest
 MAX_PIPED_CARDS = 10
 
 _ADDRESS = re.compile(r"^\[?([0-9a-f]{8}):(\d+)\]?(?=\s|$)")
+_SHORT_ID = re.compile(r"(?:\{\{|\[)?(?:wiki:)?([0-9a-f]{8})(?::\d+)?(?:\}\}|\])?")
 _UUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=\s|$)")
 
 
@@ -34,8 +35,19 @@ def fact_addresses(text: str) -> list[str]:
 
 def card_of(ref: str) -> str:
     """The page a reference names: an address's card, any other text unchanged."""
-    match = _ADDRESS.match(ref.strip())
-    return match[1] if match and match.end() == len(ref.strip()) else ref
+    return short_id(ref) or ref
+
+
+def short_id(ref: str) -> str | None:
+    """The 8-character card id ``ref`` is written as, or None.
+
+    Every way replies print one: ``2ea42e2f:31``, ``[2ea42e2f:31]``, ``[2ea42e2f]``,
+    ``wiki:2ea42e2f``, ``{{wiki:2ea42e2f}}`` and the bare id. Root cause (benchmark run,
+    2026-12-13): agents drop the line from a fact's address, and ``kb cat 2ea42e2f``
+    answered "Page not found" 44 times in 135 runs.
+    """
+    match = _SHORT_ID.fullmatch(ref.strip())
+    return match[1] if match else None
 
 
 def piped_cards(lines: Iterable[str]) -> list[str]:

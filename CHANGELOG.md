@@ -4,6 +4,14 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## beakr-cli 0.13.1 (2026-12-13)
+
+### Commands
+
+- `beakr kb cat`, `sources`, `log` and the other commands that take a page accept the short
+  card id replies print (`2ea42e2f`, `[2ea42e2f]`, `wiki:2ea42e2f`), with or without the
+  line. Without the line, they answered "Page not found".
+
 ## beakr-cli 0.13.0 (2026-12-13)
 
 ### Commands

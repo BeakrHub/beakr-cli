@@ -21,9 +21,9 @@
         "docs/api/agent-tool-surface.json": "sha256:37dff52ac7f1698f1742c7cbcd6f73072152c4469be58c67941c5a9d77913633",
         "docs/api/cli-private-openapi.json": "sha256:4fa15d3df927e959f6f26120383d388132c375a0ee6b89dae499a70efc90d2b3",
         "docs/api/public-openapi.json": "sha256:26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd",
-        "docs/api/still-served-openapi.json": "sha256:2cd4e2c8adef8059f54d9a29126f49abe483dec9f75f83b183fbabe30010de37",
-        "release-base/3fe5349f23093a6d8a7658bd57cfc8c56d09be1d/docs/api/CHANGELOG.md": "sha256:b53fd2d67d88bf67fc382e70638e08f2d5ef94f03301611dde9dc58fa4f43a0d",
-        "release-base/3fe5349f23093a6d8a7658bd57cfc8c56d09be1d/docs/api/public-openapi.json": "sha256:e52b3fba98eec675e5a01e3f84583d69788545c2dc665b1741045344b06bb233"
+        "docs/api/still-served-openapi.json": "sha256:96f78a517c480ef0e5bf74d4d9ecb2713fe8a25776c5aea33aeb2098603b7f6b",
+        "release-base/b6464dc08a19a719986403e234755558ecc469d0/docs/api/CHANGELOG.md": "sha256:60f8296d089aec330c56567646c5f028f92805865ef5b16587e19ec4bbdcbd5b",
+        "release-base/b6464dc08a19a719986403e234755558ecc469d0/docs/api/public-openapi.json": "sha256:26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd"
       }
     }
   }
