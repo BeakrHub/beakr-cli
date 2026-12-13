@@ -97,10 +97,10 @@ def test_kb_search_shows_the_passage_that_matched(monkeypatch):
         "content_snippet": "The coordinator lease TTL is 300 seconds.",
     }
     respx.get(f"{API}/v1/knowledge/wiki/search").respond(json={"data": [hit], "has_more": False})
-    piped = runner.invoke(app, ["kb", "search", "lease", "-P", PROJECT])
+    piped = runner.invoke(app, ["kb", "search", "--pages", "lease", "-P", PROJECT])
     assert piped.stdout.split("\t")[-1].strip() == "The coordinator lease TTL is 300 seconds."
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: False)
-    shown = runner.invoke(app, ["kb", "search", "lease", "-P", PROJECT])
+    shown = runner.invoke(app, ["kb", "search", "--pages", "lease", "-P", PROJECT])
     assert "The coordinator lease TTL is 300 seconds." in shown.stdout
 
 

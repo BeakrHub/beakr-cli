@@ -50,7 +50,7 @@ CASES = [
         {},
     ),
     (
-        ["kb", "search", "assay"],
+        ["kb", "search", "--pages", "assay"],
         "/v1/knowledge/wiki/search",
         {"id": PAGE, "title": "Binding assay", "snippet": "plates"},
         "Binding assay",
