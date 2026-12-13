@@ -24,7 +24,7 @@ from beakr_cli.cited_answer import print_research_result, research_lines
 from beakr_cli.commands import kb_author_filters as author
 from beakr_cli.compact import cell, next_page_hint, print_compact
 from beakr_cli.errors import EXIT_ERROR, EXIT_USAGE, exit_code_for
-from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards
+from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards, short_id
 from beakr_cli.kb_shell_hints import DoorCall, next_lines, shell_acknowledgement, shell_reply
 from beakr_cli.output import (
     console,
@@ -431,7 +431,7 @@ def cat(
             raise typer.Exit(EXIT_USAGE)
         _cat_many(page, need, project=project, mine=mine)
         return
-    card = card_of(page)
+    card = short_id(page)
     if raw and (
         rev is not None or section_id is not None or lines is not None or outline or full or ledger
     ):
@@ -440,15 +440,14 @@ def cat(
             "--outline, --full and --ledger, or drop --raw for the bounded read."
         )
         raise typer.Exit(EXIT_USAGE)
-    # A fact's address names its card by id, which the door resolves itself.
-    page_data = {"id": card} if card != page else _resolve_page(page, project=project, mine=mine)
+    # The door resolves a short id itself; --raw reads the stored page, by its full id.
+    page_data = (
+        {"id": card} if card and not raw else _resolve_page(page, project=project, mine=mine)
+    )
     if not page_data:
         return
 
     if raw:
-        if card != page:
-            err_console.print("--raw takes a page title or a full id, not a fact's address.")
-            raise typer.Exit(EXIT_USAGE)
         with get_sdk() as sdk:
             source_list = sdk.knowledge.pages.sources(str(page_data["id"]))
         print_json({**page_data, "sources": source_list})
@@ -2348,6 +2347,24 @@ def _title_key(text: str) -> str:
 _MISSED = (NotFoundError, ValidationError, ValueError)
 
 
+def _page_by_short_id(sdk: Any, short: str, *, project: str | None, mine: bool) -> dict | None:
+    """The page whose id starts with ``short``, or None. The door resolves it, under the
+    caller's access, and its reply cites the page by full id."""
+    scope = _project_id(project=project, mine=mine)
+    reply = sdk.knowledge.command("hover", scope=scope, check=False, page=short)
+    cited = re.search(
+        rf"beakr-source:v1:wiki:({short}(?:-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}})",
+        json.dumps(reply.get("sources") or []),
+    )
+    if not cited:
+        return None
+    try:
+        data = sdk.knowledge.pages.get(cited[1])
+    except _MISSED:
+        return None
+    return data if _page_matches_scope(data, project=project, mine=mine) else None
+
+
 def _resolve_page(
     ref: str,
     *,
@@ -2384,6 +2401,11 @@ def _resolve_page(
             except _MISSED:
                 pass
 
+        short = short_id(ref)
+        if short and short != ref.strip():  # written as an id, so no title can be meant
+            if found := _page_by_short_id(sdk, short, project=project, mine=mine):
+                return found
+
         # Try exact title (resolves through alias table -- current + previous)
         server_suggestions = None
         try:
@@ -2394,6 +2416,10 @@ def _resolve_page(
                 server_suggestions = [str(title) for title in reported if title]
         except ValidationError:
             pass
+
+        # A bare short id, after the title: a page can be titled with 8 digits.
+        if short and (found := _page_by_short_id(sdk, short, project=project, mine=mine)):
+            return found
 
         if server_suggestions is not None:
             for title in server_suggestions:
