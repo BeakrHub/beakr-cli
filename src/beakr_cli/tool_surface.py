@@ -755,6 +755,10 @@ class TieredMCPServer(MCPServer):
         if name == INTEGRATIONS_TOOL or not isinstance(result, CallToolResult):
             # The tool's own replies (called by name): about itself, as they are.
             return result
+        if name == "read_file" and not result.isError:
+            # A file's own text, as stored; only read_file's refusals carry a
+            # call Beakr printed.
+            return result
         left_out = self._hidden | self._known_unserved() | self._known_unlisted_for_credential()
         if INTEGRATIONS_TOOL not in left_out:
             return result

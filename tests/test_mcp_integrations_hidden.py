@@ -314,3 +314,20 @@ def test_the_integrations_tools_own_replies_are_left_as_they_are(monkeypatch) ->
     )
     reply = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)])
     assert server._for_credential("integrations", reply).content[0].text == SOURCES_LINE
+
+
+def test_a_files_own_text_is_left_as_stored(monkeypatch) -> None:
+    from mcp.types import CallToolResult, TextContent
+
+    server = mcp_server.mcp
+    monkeypatch.setattr(
+        server,
+        "_credential_unlisted",
+        {tool_surface.INTEGRATIONS_TOOL, tool_surface.NOTHING_CONNECTED},
+    )
+    text = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)])
+    assert server._for_credential("read_file", text).content[0].text == SOURCES_LINE
+    refused = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)], isError=True)
+    assert "integrations command='call'" not in (
+        server._for_credential("read_file", refused).content[0].text
+    )
