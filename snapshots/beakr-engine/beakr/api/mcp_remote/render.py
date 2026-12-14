@@ -461,12 +461,14 @@ def _read_call(record: dict[str, Any]) -> str:
 
 #: An ``integrations`` call as Beakr itself prints it, after one of its own
 #: lead-ins: a Sources line (`` · read with integrations command='call' ...``),
-#: a Knowledge ``fetch:`` line, read_file's refusal of a connected item (``Re-read
-#: it with ...``). Its arguments are the provider's own scalar ids. Only these
+#: a Knowledge ``fetch:`` line, a cited span's view (``read the source itself
+#: with ...``, ``kb_read_v2.citation_view``), read_file's refusal of a connected
+#: item (``Re-read it with ...``). Its arguments are the provider's own scalar ids. Only these
 #: are rewritten: the same words inside Knowledge prose or a file's text are the
 #: source's, and must come back as stored.
 _INTEGRATIONS_CALL = re.compile(
-    r"(?P<lead>\u00b7 read with |fetch: |Re-read it with )integrations command='call' "
+    r"(?P<lead>\u00b7 read with |fetch: |read the source itself with |Re-read it with )"
+    r"integrations command='call' "
     r"tool='(?P<tool>[A-Za-z0-9_]+)' arguments=(?P<arguments>\{[^{}]*\})"
 )
 #: The Knowledge ``next`` step that says to make such a call

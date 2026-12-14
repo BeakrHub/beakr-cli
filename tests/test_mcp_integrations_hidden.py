@@ -16,6 +16,7 @@ agents to it. The empty list's own wording is in ``test_mcp_integrations.py``.
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -317,17 +318,52 @@ def test_the_integrations_tools_own_replies_are_left_as_they_are(monkeypatch) ->
 
 
 def test_a_files_own_text_is_left_as_stored(monkeypatch) -> None:
-    from mcp.types import CallToolResult, TextContent
+    """read_file through the server, as a client calls it: its text as stored, its refusal fitted.
 
+    The first version read ``result.isError``, which mcp 2's CallToolResult does not
+    have (``is_error``; ``isError`` is only the wire alias): every read_file through
+    ``beakr mcp`` raised AttributeError (review of #278/#280).
+    """
     server = mcp_server.mcp
     monkeypatch.setattr(
         server,
         "_credential_unlisted",
         {tool_surface.INTEGRATIONS_TOOL, tool_surface.NOTHING_CONNECTED},
     )
-    text = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)])
-    assert server._for_credential("read_file", text).content[0].text == SOURCES_LINE
-    refused = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)], isError=True)
-    assert "integrations command='call'" not in (
-        server._for_credential("read_file", refused).content[0].text
-    )
+    window = {
+        "file": {
+            "id": "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
+            "version_id": None,
+            "title": "notes.md",
+            "display_path": "notes.md",
+            "upload_path": None,
+        },
+        "unit": None,
+        "text": SOURCES_LINE,
+        "start": 0,
+        "end": len(SOURCES_LINE),
+        "total_chars": len(SOURCES_LINE),
+        "has_more": False,
+        "next_offset": None,
+        "next_reference": None,
+    }
+    with respx.mock:
+        respx.post(f"{API}/v1/artifacts/read").respond(json=window)
+        read = asyncio.run(server.call_tool("read_file", {"path": "notes.md"}))
+    assert not read.is_error, read.content
+    assert SOURCES_LINE in read.content[0].text  # the file's own text, as stored
+
+    refusal = {
+        "error": {
+            "code": "connected_item_not_a_file",
+            "message": "Granola: Investor Update is a connected item, not a file. Re-read it "
+            "with integrations command='call' tool='granola_get_note' "
+            'arguments={"note_id": "n"}.',
+        }
+    }
+    with respx.mock:
+        respx.post(f"{API}/v1/artifacts/read").respond(409, json=refusal)
+        refused = asyncio.run(server.call_tool("read_file", {"path": "notes.md"}))
+    assert refused.is_error
+    assert "integrations command='call'" not in refused.content[0].text
+    assert "Re-read it with your client's own Granola connector" in refused.content[0].text
