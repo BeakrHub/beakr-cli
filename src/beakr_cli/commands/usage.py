@@ -191,8 +191,9 @@ def usage(
             [
                 [
                     *(
-                        # People and projects are never cut (whole=); the rest are short.
-                        _label(row, dim, shared_names=shared)
+                        # Names wrap rather than being cut, on one line each (a
+                        # newline in a name cannot draw a row of its own).
+                        " ".join(_label(row, dim, shared_names=shared).split())
                         if dim in ("user", "project")
                         else short(_label(row, dim), 40)
                         for dim in dims
@@ -207,7 +208,8 @@ def usage(
             ],
             title=f"Usage {str(data.get('from'))[:10]} to {str(data.get('to'))[:10]} "
             f"({data.get('scope')})",
-            whole=tuple(dim.title() for dim in dims if dim in ("user", "project")),
+            # The numbers are what the report is for: they never give way.
+            whole=("Active", "Reads s/p/r", "Writes p/f/a/e", "Calls", "Cost (USD)"),
         )
         total = data.get("total") or {}
         reads, writes = total.get("reads") or {}, total.get("writes") or {}

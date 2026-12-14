@@ -224,6 +224,17 @@ def test_usage_stops_on_a_repeated_cursor():
     assert route.call_count == 2
 
 
+@respx.mock
+def test_usage_keeps_a_name_on_one_line(rendered):
+    row = _usage_row("Ada", "Assays", 1)
+    row["user_name"] = "Ada\nFAKE ROW 9999"
+    respx.get(f"{API}/v1/usage").respond(200, json=_usage_page([row]))
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code == 0, result.output
+    # The name's newline became a space: "Ada" and "FAKE" share a line.
+    assert "Ada FAKE" in result.output
+
+
 def test_usage_takes_csv_or_json_not_both():
     result = runner.invoke(app, ["usage", "--csv", "--json"])
     assert result.exit_code == 2
