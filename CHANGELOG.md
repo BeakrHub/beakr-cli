@@ -17,10 +17,12 @@ Each release lists the public API changes it supports, taken from the API change
   compile of a file they uploaded. Rows grouped by `user` carry `user_name` and
   `user_email`, by `project` `project_name`. `project_id` limits the report to
   one project, and a key limited to projects sees usage in those projects
-  only. `scope=org` (organization admins) reports everyone. `format=csv`
-  answers the rows as a CSV file. Needs the `usage:read` scope. Page views
-  count each page once per person per UTC day; reads are counted from this
-  release on.
+  only. `scope=org` (organization admins) reports everyone. The window is whole
+  UTC days (`from` rounded down, `to` up). Rows now come a page at a time
+  (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
+  every page; `format=csv` answers every row as a CSV file. Needs the
+  `usage:read` scope. Page views count each page once per person, key and UTC
+  day; reads are counted from this release on.
 - An interview drafted from a project's review flags
   (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
   from the flags an answer would settle rather than the newest ones. Where it
@@ -42,8 +44,9 @@ Each release lists the public API changes it supports, taken from the API change
   `key` together (`-g user,project,day`); each row shows the people active,
   reads (searches/page views/research runs), Knowledge writes
   (proposals/facts added/accepts/edits), model calls and cost. `--org` reports
-  everyone (organization admins), `--project` one project, and `--csv`
-  (with `--output FILE`) exports every row. It follows the report's pages.
+  everyone (organization admins), `--project` one project, and `--csv` (with
+  `--output FILE`) exports every row; on a terminal, control characters in
+  names are shown, not run. It follows the report's pages.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

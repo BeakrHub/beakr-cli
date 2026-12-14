@@ -20,6 +20,7 @@ from beakr_sdk.errors import NotFoundError, PermissionDeniedError, ValidationErr
 from beakr_cli.output import console, emit, print_table, short
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
+from beakr_cli.terminal_text import visible
 
 _json_opt = typer.Option(False, "--json", "-j", help="Output raw JSON.")
 _DIMENSIONS = ("user", "project", "model", "day", "key")
@@ -73,9 +74,13 @@ def _report(sdk: Any, params: dict[str, Any]) -> dict[str, Any]:
     return report
 
 
-def _label(row: dict[str, Any], dim: str) -> str:
+def _label(row: dict[str, Any], dim: str, *, shared_names: frozenset[str] = frozenset()) -> str:
     if dim == "user":
-        value = row.get("user_name") or row.get("user_email") or row.get("user")
+        name, email = row.get("user_name"), row.get("user_email")
+        if name and email and name in shared_names:
+            # Two people with one name: the email tells them apart.
+            return f"{name} <{email}>"
+        value = name or email or row.get("user")
         return str(value) if value else "(Beakr)"
     if dim == "project":
         value = row.get("project_name") or row.get("project")
@@ -125,17 +130,31 @@ def usage(
             raw = sdk.request(
                 "GET", "/v1/usage", params={**params, "format": "csv"}, response="bytes"
             )
-            text = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+            data = raw if isinstance(raw, bytes) else str(raw).encode("utf-8")
             if output:
-                with open(output, "w", encoding="utf-8", newline="") as handle:
-                    handle.write(text)
+                with open(output, "wb") as handle:
+                    handle.write(data)
                 console.print(f"Wrote {output}", highlight=False, markup=False)
+            elif sys.stdout.isatty():
+                # Names and emails are the server's text: a terminal gets them
+                # with control characters shown, never run.
+                text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+                sys.stdout.write(visible(text))
             else:
-                sys.stdout.write(text)
+                # A pipe or file gets the CSV byte for byte.
+                sys.stdout.flush()
+                sys.stdout.buffer.write(data)
+                sys.stdout.buffer.flush()
             return
         report = _report(sdk, params)
 
     def render(data: dict[str, Any]) -> None:
+        users_by_name: dict[str, set[Any]] = {}
+        for row in data.get("data") or []:
+            if row.get("user_name"):
+                users_by_name.setdefault(row["user_name"], set()).add(row.get("user"))
+        shared = frozenset(name for name, users in users_by_name.items() if len(users) > 1)
+
         def reads(row: dict[str, Any]) -> str:
             got = row.get("reads") or {}
             return "/".join(str(got.get(k, 0)) for k in ("searches", "page_views", "research_runs"))
@@ -157,7 +176,7 @@ def usage(
             ],
             [
                 [
-                    *(short(_label(row, dim), 30) for dim in dims),
+                    *(short(_label(row, dim, shared_names=shared), 40) for dim in dims),
                     str(row.get("active_users", 0)),
                     reads(row),
                     writes(row),

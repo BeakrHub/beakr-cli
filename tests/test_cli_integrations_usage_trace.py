@@ -185,6 +185,25 @@ def test_usage_csv_writes_the_export(tmp_path):
     assert route.calls.last.request.url.params["format"] == "csv"
 
 
+@respx.mock
+def test_usage_csv_to_a_pipe_is_the_bytes_the_server_sent():
+    body = "user,user_name\r\nu-Ada,Ada\r\n"
+    respx.get(f"{API}/v1/usage").respond(200, text=body, headers={"content-type": "text/csv"})
+    result = runner.invoke(app, ["usage", "-g", "user", "--org", "--csv"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == body.encode()
+
+
+@respx.mock
+def test_usage_tells_two_people_with_one_name_apart(rendered):
+    ada, other = _usage_row("Ada", "Assays", 1), _usage_row("Ada", "Assays", 2)
+    other["user"], other["user_email"] = "u-ada2", "ada2@example.com"
+    respx.get(f"{API}/v1/usage").respond(200, json=_usage_page([ada, other]))
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code == 0, result.output
+    assert "Ada@example.com" in result.output and "ada2@example.com" in result.output
+
+
 def test_usage_rejects_an_unknown_grouping():
     result = runner.invoke(app, ["usage", "--group-by", "week"])
     assert result.exit_code == 2
