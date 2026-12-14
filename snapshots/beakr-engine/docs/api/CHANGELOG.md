@@ -11,11 +11,27 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=b7334fcf5c3496444cfb1c8cba61561c73d1d909d458d33679da410b411ccf82 changelog sha256=4becdb70b4564ce1185a671e839142d172a5f43dc0b3543c59d05dd7f9586f39 -->
+<!-- contract-stamp: public-openapi sha256=0073a176bbf4d8f91f7116607b755dcb10784283c00f48f3873e25a927d03981 changelog sha256=5c64cbd4797fa051126e5bfbb9006eba5ad13da27f547c2a0674e270394f29e4 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- An upload can link the record it was made from in another system.
+  `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
+  `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
+  2,048 characters, with no user name or password) and `origin_title` (the
+  record's short name, at most 300 characters; needs `origin_url`). The
+  version the upload lands on keeps them, and the file keeps the latest one
+  stated: `ArtifactOut`, `CreatedArtifactOut` and `ArtifactVersionOut` return
+  `origin_url` and `origin_title`. A version uploaded without them keeps the
+  file's. `GET /v1/artifacts/{artifact_id}/versions` reports each version's
+  own. Every citation Knowledge compiles from such a file carries
+  `origin_record` (`SourceOriginRecord`: `url`, `title`) on its source record,
+  so a reader can open the original record as well as the uploaded copy;
+  Knowledge compiled before the link was stated (bytes the file already has
+  are not compiled again) carries it from the file's next compile. The link is
+  stored as given and never fetched; a backslash or an invisible or control
+  character is refused.
 - `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
   up to 8 things you need in plain words, or `query` for one. The reply lists
   the facts that answer each, best first and one per line: the card and line
@@ -52,6 +68,25 @@ The first public version.
   every page; `format=csv` answers every row as a CSV file. Needs the
   `usage:read` scope. Page views count each page once per person, key and UTC
   day; reads are counted from this release on.
+- **Changed: an interview link to a member is theirs by default.** When the
+  participant of `POST /v1/projects/{project_id}/interviews/from-reviews` or the
+  recipient of `POST /v1/interview/links` is an active member of your
+  organization other than you (by `user_id`, or an `email` that is a member's
+  login email), the link now opens only for them, once they sign in to Beakr,
+  and they get a Beakr notification with it; the interview and its answers are
+  recorded as theirs. Before, such a link opened for anyone holding it. Set
+  `participant.members_only` or `recipient.members_only` to `false` to keep a
+  link anyone holding it can open; `true` still requires a member. A person
+  who is not an active member (outside your organization, suspended, or a
+  guest) gets a link anyone holding it can open, as before.
+  - A members-only link is taken by the first of its members to start the
+    interview or send a file, not the first to open the page; another member
+    who only opened it can still take it until then, and afterwards answers
+    403 `link_taken`.
+  - Answers on review flags (`interview_answers` on
+    `GET /v1/knowledge/wiki/proposals/{proposal_id}`) carry `answered_by_verified`:
+    `true` when the member signed in, `false` when `answered_by` is only the
+    name and email the sender gave.
 - Members-only interview links. A link anyone holding it can open is unchanged;
   a link can now instead open only for named members of your organization, once
   they sign in to Beakr, and its interview and answers are recorded as theirs:
