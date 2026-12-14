@@ -187,12 +187,14 @@ def _connections(row: dict[str, Any]) -> str:
 
 #: How a person names the service a ``provider`` filter names: the engine's
 #: ``beakr.core.providers.DB_TO_DISPLAY`` keyed without its ``:nango`` suffix,
-#: plus the connect names (``google_drive``) and common spellings, all as
-#: :func:`_slug` writes them. A test holds them equal to the engine's.
+#: plus every spelling the integration routes accept for a provider (its Nango
+#: id, connect name, tool prefix and enum name), all as :func:`_slug` writes
+#: them. A test walks ``beakr.core.providers.Provider`` and holds them equal.
 SERVICE_NAMES: dict[str, str] = {
     "s3": "Amazon S3",
     "gdrive": "Google Drive",
     "google_drive": "Google Drive",
+    "googledrive": "Google Drive",
     "drive": "Google Drive",
     "dropbox": "Dropbox",
     "notion": "Notion",
@@ -202,10 +204,10 @@ SERVICE_NAMES: dict[str, str] = {
     "google_mail": "Gmail",
     "gcalendar": "Google Calendar",
     "google_calendar": "Google Calendar",
-    "gcal": "Google Calendar",
     "slack": "Slack",
     "outlook": "Outlook",
     "sharepoint": "SharePoint",
+    "sharepoint_online": "SharePoint",
     "github": "GitHub",
     "confluence": "Confluence",
     "jira": "Jira",
@@ -217,9 +219,12 @@ SERVICE_NAMES: dict[str, str] = {
     "labarchives": "LabArchives",
     "benchling": "Benchling",
     "benchling_desktop": "Benchling",
+    "benchlingdesktop": "Benchling",
     "microsoft_teams": "Microsoft Teams",
+    "microsoftteams": "Microsoft Teams",
     "teams": "Microsoft Teams",
     "netsuite": "NetSuite",
+    "netsuite_tba": "NetSuite",
     "linear": "Linear",
     "wandb": "Weights & Biases",
     "granola": "Granola",
