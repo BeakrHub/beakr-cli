@@ -7981,6 +7981,83 @@
    "response": "json",
    "scope": "uploads:write",
    "summary": "Get upload part URLs"
+  },
+  {
+   "action": "get-usage",
+   "anonymous": false,
+   "area": "usage",
+   "body": null,
+   "destructive": false,
+   "method": "GET",
+   "op": "GET /v1/usage",
+   "paginated": true,
+   "path": "/v1/usage",
+   "path_params": [],
+   "query": [
+    {
+     "description": "Opaque cursor from a previous page's `next_cursor`.",
+     "name": "cursor",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "json",
+     "description": "`csv` answers every row as a CSV file instead of a page of JSON.",
+     "enum": [
+      "json",
+      "csv"
+     ],
+     "name": "format",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "description": "Start of the window (ISO 8601), rounded down to a UTC day; default 30 days ago.",
+     "name": "from",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "day",
+     "description": "Dimensions to group by, comma-separated and combinable: `user`, `project`, `model`, `day`, `key` (for example `user,project,day`).",
+     "name": "group_by",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": 50,
+     "description": "Page size, 1 to 200.",
+     "name": "limit",
+     "required": false,
+     "type": "integer"
+    },
+    {
+     "description": "Only usage in this project.",
+     "name": "project_id",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "self",
+     "description": "`self`: your own usage. `org`: everyone's, for organization admins.",
+     "enum": [
+      "self",
+      "org"
+     ],
+     "name": "scope",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "description": "End of the window (ISO 8601), rounded up to a UTC day; default now. At most 92 days after `from`.",
+     "name": "to",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "response": "json",
+   "scope": "usage:read",
+   "summary": "Report usage by person and project"
   }
  ],
  "source": "docs/api/public-openapi.json",

@@ -11,10 +11,26 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd changelog sha256=ffccfef68a06c8db47a4145970daa33353383b610e9efb128fa37d2ff704bee4 -->
+<!-- contract-stamp: public-openapi sha256=12768db163d44177611682dd2480ae308f34b14e1fa82bb1baf990a675e6f6db changelog sha256=358d3d916b27bf4bf2613e3b2c9bf42dcf17eb08f0944c41f2c312c297ee5c3f -->
 ## 1.0.0 (unreleased)
 
 The first public version.
+
+- `GET /v1/usage` is documented: usage by person, project, model, day and key.
+  `group_by` takes several dimensions, comma-separated (`user,project,day`).
+  Each row holds `active_users`; `reads` (`searches`, `page_views`,
+  `research_runs`); `writes` (`proposals`, `facts_added`, `accepts`, `edits`);
+  and the model `calls`, `tokens` and `cost_usd` credited to the people in it,
+  including Ask turns in the web app and work a person started, such as a
+  compile of a file they uploaded. Rows grouped by `user` carry `user_name` and
+  `user_email`, by `project` `project_name`. `project_id` limits the report to
+  one project, and a key limited to projects sees usage in those projects
+  only. `scope=org` (organization admins) reports everyone. The window is whole
+  UTC days (`from` rounded down, `to` up). Rows now come a page at a time
+  (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
+  every page; `format=csv` answers every row as a CSV file. Needs the
+  `usage:read` scope. Page views count each page once per person, key and UTC
+  day; reads are counted from this release on.
 
 - `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
   up to 8 things you need in plain words, or `query` for one. The reply lists
@@ -367,6 +383,19 @@ The first public version.
   `status.changed_since_cited` are unchanged. A write still drops
   `(unverified)`, `(paraphrase)` and `(human asserted)` pasted after a
   citation.
+- An interview drafted from a project's review flags
+  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
+  from the flags an answer would settle rather than the newest ones. Where it
+  is turned on for your organization, Beakr reads more open flags than the
+  interview can ask about and keeps the ones worth a person's time. New
+  response field `triage` (`judged_by`, `considered`, `asked`), null when the
+  judgment did not run; each question carries `triage_reason`, one line on what
+  an answer to it would settle; and `skipped[]` has two new reasons,
+  `not_worth_asking` and `same_dispute_as_another` (another question already
+  covers that disagreement), each with the new `note` saying why. Naming flags
+  in `proposal_ids` asks about them whatever the judgment would say, and
+  `max_questions` still caps the questions. Clients that ignore the new fields
+  are unaffected.
 - An interview drafted from a project's review flags
   (`POST /v1/projects/{project_id}/interviews/from-reviews`) no longer has its
   transcript compiled into Knowledge when it finishes. The transcript is kept

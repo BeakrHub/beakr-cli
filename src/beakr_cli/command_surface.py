@@ -73,6 +73,8 @@ CORE_COMMANDS: frozenset[str] = frozenset(
         "org service-accounts disable",
         "org service-accounts key",
         "members ls",
+        # Who used Beakr, where and how much (GET /v1/usage)
+        "usage",
         "members role",
         "members rm",
         # Projects
