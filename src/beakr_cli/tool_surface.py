@@ -233,7 +233,7 @@ NO_INTEGRATIONS_SCOPE = "integrations:no-scope"
 #: integrations check, so its instructions name the tool only when it is listed.
 #: Past that it answers with the tool listed, and a later answer of the check
 #: updates the listing (``tools/list_changed``).
-CREDENTIAL_GRACE_SECONDS = 1.0
+CREDENTIAL_GRACE_SECONDS = 2.0
 #: The check's own timeout.
 CREDENTIAL_TIMEOUT_SECONDS = 5.0
 
@@ -518,7 +518,13 @@ class TieredMCPServer(MCPServer):
         from beakr_cli.sdk import get_async_sdk
 
         try:
-            async with get_async_sdk(timeout=CREDENTIAL_TIMEOUT_SECONDS) as sdk:
+            # Without the agent session: the check must never join or start
+            # one (a self-hosted engine records a session for any request that
+            # names one). A session that narrows what the key reads can only
+            # leave the tool listed where its calls find nothing, as before.
+            async with get_async_sdk(
+                timeout=CREDENTIAL_TIMEOUT_SECONDS, without_session=True
+            ) as sdk:
                 page = await sdk.api.integrations.list_integration_tools(limit=1)
         except BeakrError as exc:
             response = getattr(exc, "response", None)

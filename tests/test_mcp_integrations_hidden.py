@@ -254,3 +254,16 @@ def test_a_box_without_integrations_says_so_without_promising_a_restart() -> Non
     text = mcp_server.instructions({"integrations"})
     assert "This Beakr reads no connected service" in text
     assert "restarts" not in text and LISTED_SENTENCE not in text
+
+
+async def test_the_check_names_no_agent_session(monkeypatch) -> None:
+    """A self-hosted engine records a session for any request naming one: the check names none."""
+    monkeypatch.setenv("BEAKR_SESSION", "s-from-env")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-session")
+    _, first, _, route = await _start(
+        httpx.Response(200, json={"data": [SLACK], "has_more": False, "next_cursor": None})
+    )
+    assert "integrations" in first
+    headers = route.calls[0].request.headers
+    assert "x-beakr-session" not in headers
+    assert "x-beakr-parent-session" not in headers and "x-beakr-parent-agent" not in headers

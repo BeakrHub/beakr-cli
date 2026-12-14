@@ -130,7 +130,7 @@ async def test_initialize_and_the_listing_answer_at_once_while_connects_hang(
 ) -> None:
     async with _served() as session:
         started = time.monotonic()
-        with anyio.fail_after(2):
+        with anyio.fail_after(tool_surface.CREDENTIAL_GRACE_SECONDS + 2):
             initialized = await session.initialize()
         answered = time.monotonic()
         with anyio.fail_after(2):
@@ -205,7 +205,8 @@ async def test_a_remembered_installation_lists_and_instructs_right_while_unreach
 ) -> None:
     tool_surface.remember_unserved(API, {"skills", "integrations"})
     async with _served() as session:
-        with anyio.fail_after(2):
+        # initialize waits out the credential check's grace (it hangs here).
+        with anyio.fail_after(tool_surface.CREDENTIAL_GRACE_SECONDS + 2):
             initialized = await session.initialize()
             listing = await session.list_tools()
     assert "skills" not in _names(listing) and "integrations" not in _names(listing)
