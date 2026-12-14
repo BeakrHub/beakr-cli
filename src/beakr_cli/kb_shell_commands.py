@@ -126,6 +126,8 @@ _AUTHOR = {
     "by": "--by",
     "via": "--via",
     "session": "--session",
+    "run": "--run",
+    "parent_session": "--parent-session",
     "kind": "--kind",
     "accepted_by": "--accepted-by",
 }
@@ -238,7 +240,10 @@ COMMANDS: dict[str, _Spec] = {
         switches={("include_content", True): "--content"},
     ),
     "log": _Spec(
-        "kb log", "page", required=False, options={"limit": "--limit", **_AUTHOR, **_WINDOW}
+        "kb log",
+        "page",
+        required=False,
+        options={"limit": "--limit", "view": "--view", **_AUTHOR, **_WINDOW},
     ),
     "proposals": _Spec(
         "kb proposals ls",
@@ -256,6 +261,8 @@ COMMANDS: dict[str, _Spec] = {
             "start_date": "--start",
             "end_date": "--end",
             "as_of": "--as-of",
+            "changed_since": "--changed-since",
+            "change": "--change",
             "to": "--to",
             "connected_to": "--connected-to",
             "group_by": "--group-by",
