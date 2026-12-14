@@ -197,17 +197,22 @@ def _connections(row: dict[str, Any]) -> str:
 
 #: How a person names the service a ``provider`` filter names: the engine's
 #: ``beakr.core.providers.DB_TO_DISPLAY`` keyed without its ``:nango`` suffix,
-#: plus the connect names (``google_drive``). A test holds the two equal.
+#: plus the connect names (``google_drive``) and common spellings, all as
+#: :func:`_slug` writes them. A test holds them equal to the engine's.
 SERVICE_NAMES: dict[str, str] = {
     "s3": "Amazon S3",
     "gdrive": "Google Drive",
     "google_drive": "Google Drive",
+    "drive": "Google Drive",
     "dropbox": "Dropbox",
     "notion": "Notion",
-    "one-drive": "OneDrive",
+    "one_drive": "OneDrive",
     "onedrive": "OneDrive",
     "gmail": "Gmail",
+    "google_mail": "Gmail",
     "gcalendar": "Google Calendar",
+    "google_calendar": "Google Calendar",
+    "gcal": "Google Calendar",
     "slack": "Slack",
     "outlook": "Outlook",
     "sharepoint": "SharePoint",
@@ -222,8 +227,8 @@ SERVICE_NAMES: dict[str, str] = {
     "labarchives": "LabArchives",
     "benchling": "Benchling",
     "benchling_desktop": "Benchling",
-    "microsoft-teams": "Microsoft Teams",
     "microsoft_teams": "Microsoft Teams",
+    "teams": "Microsoft Teams",
     "netsuite": "NetSuite",
     "linear": "Linear",
     "wandb": "Weights & Biases",
@@ -231,10 +236,16 @@ SERVICE_NAMES: dict[str, str] = {
 }
 
 
+def _slug(provider: str) -> str:
+    """``Google-Drive:nango`` and ``gdrive_connector`` as :data:`SERVICE_NAMES` keys them."""
+    slug = provider.split(":", 1)[0].strip().lower().replace("-", "_").replace(" ", "_")
+    return slug.removesuffix("_connector")
+
+
 def _service(provider: str | None) -> str:
     """The service a ``provider`` filter names, as a person says it (``gdrive`` is Google Drive)."""
-    slug = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
-    return SERVICE_NAMES.get(slug.lower(), slug)
+    given = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
+    return SERVICE_NAMES.get(_slug(given), given) if given else ""
 
 
 def nothing_connected(provider: str | None = None, connector_id: str | None = None) -> str:
@@ -248,11 +259,12 @@ def nothing_connected(provider: str | None = None, connector_id: str | None = No
     """
     service = _service(provider)
     if connector_id:
+        article = "an" if service[:1].lower() in "aeiou" and service else "a"
+        account = f"{article} {service} account" if service else "a connected account"
         return (
-            f"No integration tools for connector_id {_one_line(connector_id, 80)}"
-            f"{f' and {service}' if service else ''}: it names no connected account this "
-            "credential may read. Call integrations command='list' without connector_id for "
-            "the accounts you can use."
+            f"No integration tools for connector_id {_one_line(connector_id, 80)}: it is "
+            f"not {account} this credential may read. Call integrations command='list' "
+            "without connector_id for the accounts you can use."
         )
     if service:
         return (

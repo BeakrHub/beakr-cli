@@ -248,7 +248,7 @@ async def test_an_empty_list_for_one_service_names_that_service() -> None:
 async def test_an_empty_page_for_one_connector_id_is_not_read_as_nothing_connected() -> None:
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "connector_id": "c9"})
-    assert text.startswith("No integration tools for connector_id c9: it names no connected")
+    assert text.startswith("No integration tools for connector_id c9: it is not a connected")
     assert "without connector_id" in text and "nothing is connected" not in text
 
 
@@ -302,3 +302,20 @@ async def test_a_key_without_integrations_read_is_told_where_else_to_read() -> N
     error = json.loads(text)
     assert error["error_code"] == "insufficient_scope"
     assert "integrations:read" in error["fix"] and "your client's own connector" in error["fix"]
+
+
+@respx.mock
+async def test_an_empty_page_for_one_account_of_one_service_names_the_service() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "slack", "connector_id": "c9"})
+    assert text.startswith(
+        "No integration tools for connector_id c9: it is not a Slack account this "
+        "credential may read."
+    )
+
+
+@respx.mock
+async def test_an_empty_list_names_a_service_however_it_was_spelled() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "Google-Drive"})
+    assert text.startswith("No Google Drive tools: Google Drive is not connected in Beakr")
