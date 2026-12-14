@@ -197,20 +197,27 @@ def _connections(row: dict[str, Any]) -> str:
 
 #: How a person names the service a ``provider`` filter names: the engine's
 #: ``beakr.core.providers.DB_TO_DISPLAY`` keyed without its ``:nango`` suffix,
-#: plus the connect names (``google_drive``). A test holds the two equal.
+#: plus every spelling the integration routes accept for a provider (its Nango
+#: id, connect name, tool prefix and enum name), all as :func:`_slug` writes
+#: them. A test walks ``beakr.core.providers.Provider`` and holds them equal.
 SERVICE_NAMES: dict[str, str] = {
     "s3": "Amazon S3",
     "gdrive": "Google Drive",
     "google_drive": "Google Drive",
+    "googledrive": "Google Drive",
+    "drive": "Google Drive",
     "dropbox": "Dropbox",
     "notion": "Notion",
-    "one-drive": "OneDrive",
+    "one_drive": "OneDrive",
     "onedrive": "OneDrive",
     "gmail": "Gmail",
+    "google_mail": "Gmail",
     "gcalendar": "Google Calendar",
+    "google_calendar": "Google Calendar",
     "slack": "Slack",
     "outlook": "Outlook",
     "sharepoint": "SharePoint",
+    "sharepoint_online": "SharePoint",
     "github": "GitHub",
     "confluence": "Confluence",
     "jira": "Jira",
@@ -222,19 +229,28 @@ SERVICE_NAMES: dict[str, str] = {
     "labarchives": "LabArchives",
     "benchling": "Benchling",
     "benchling_desktop": "Benchling",
-    "microsoft-teams": "Microsoft Teams",
+    "benchlingdesktop": "Benchling",
     "microsoft_teams": "Microsoft Teams",
+    "microsoftteams": "Microsoft Teams",
+    "teams": "Microsoft Teams",
     "netsuite": "NetSuite",
+    "netsuite_tba": "NetSuite",
     "linear": "Linear",
     "wandb": "Weights & Biases",
     "granola": "Granola",
 }
 
 
+def _slug(provider: str) -> str:
+    """``Google-Drive:nango`` and ``gdrive_connector`` as :data:`SERVICE_NAMES` keys them."""
+    slug = provider.split(":", 1)[0].strip().lower().replace("-", "_").replace(" ", "_")
+    return slug.removesuffix("_connector")
+
+
 def _service(provider: str | None) -> str:
     """The service a ``provider`` filter names, as a person says it (``gdrive`` is Google Drive)."""
-    slug = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
-    return SERVICE_NAMES.get(slug.lower(), slug)
+    given = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
+    return SERVICE_NAMES.get(_slug(given), given) if given else ""
 
 
 def nothing_connected(provider: str | None = None, connector_id: str | None = None) -> str:
@@ -249,21 +265,21 @@ def nothing_connected(provider: str | None = None, connector_id: str | None = No
     service = _service(provider)
     if connector_id:
         return (
-            f"No integration tools for connector_id {_one_line(connector_id, 80)}"
-            f"{f' and {service}' if service else ''}: it names no connected account this "
-            "credential may read. Call integrations command='list' without connector_id for "
-            "the accounts you can use."
+            f"No integration tools for connector_id {_one_line(connector_id, 80)}: it "
+            f"names no {service or 'connected'} account this credential may read. Call "
+            "integrations command='list' without connector_id for the accounts you can use."
         )
+    # Neutral about who holds the credential: a service account's key has no person.
     if service:
         return (
-            f"No {service} tools: {service} is not connected in Beakr for this person, or "
-            f"this credential may not read it. Read {service} with your client's own "
-            f"{service} connector, if it has one."
+            f"No {service} tools: {service} is not connected in Beakr, or this credential "
+            f"may not read it. Read {service} with your client's own {service} connector, "
+            "if it has one."
         )
     return (
-        "No integration tools: nothing is connected in Beakr for this person that this "
-        "credential may read. To read Slack, Drive, Gmail or another service, use your "
-        "client's own connector for it, if it has one."
+        "No integration tools: nothing is connected in Beakr that this credential may "
+        "read. To read Slack, Drive, Gmail or another service, use your client's own "
+        "connector for it, if it has one."
     )
 
 
