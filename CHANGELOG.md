@@ -21,6 +21,21 @@ Each release lists the public API changes it supports, taken from the API change
   are revoked. A key that reaches more projects than the one that opened the
   session is refused with `403 session_opened_by_another_key`; start a new
   session.
+- `GET /v1/usage` is documented: usage by person, project, model, day and key.
+  `group_by` takes several dimensions, comma-separated (`user,project,day`).
+  Each row holds `active_users`; `reads` (`searches`, `page_views`,
+  `research_runs`); `writes` (`proposals`, `facts_added`, `accepts`, `edits`);
+  and the model `calls`, `tokens` and `cost_usd` credited to the people in it,
+  including Ask turns in the web app and work a person started, such as a
+  compile of a file they uploaded. Rows grouped by `user` carry `user_name` and
+  `user_email`, by `project` `project_name`. `project_id` limits the report to
+  one project, and a key limited to projects sees usage in those projects
+  only. `scope=org` (organization admins) reports everyone. The window is whole
+  UTC days (`from` rounded down, `to` up). Rows now come a page at a time
+  (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
+  every page; `format=csv` answers every row as a CSV file. Needs the
+  `usage:read` scope. Page views count each page once per person, key and UTC
+  day; reads are counted from this release on.
 - `POST /v1/knowledge/research` with `mode: "list"`, `"evidence"` or
   `"challenge"`:
   - List and evidence now follow Knowledge links one step, both ways, from
@@ -198,6 +213,15 @@ Each release lists the public API changes it supports, taken from the API change
   sent.
 - **Installs beside beakr-sdk 0.6.** The CLI now takes
   `beakr-sdk>=0.2.0,<0.7`. It still needs nothing newer than 0.2.0.
+- **`beakr usage` is on the installed CLI** and reports who used Beakr, where
+  and how much: `--group-by` (`-g`) takes `user`, `project`, `model`, `day` and
+  `key` together (`-g user,project,day`); each row shows the people active,
+  reads (searches/page views/research runs), Knowledge writes
+  (proposals/facts added/accepts/edits), model calls and cost. `--org` reports
+  everyone (organization admins), `--project` one project, and `--csv` (with
+  `--output FILE`) exports every row; on a terminal, control characters in
+  names are shown, not run. It follows the report's pages, and refuses a page
+  that says more follow without a cursor.
 
 ## beakr-cli 0.8.0 (2026-11-26)
 
