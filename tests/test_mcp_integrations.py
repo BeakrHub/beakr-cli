@@ -229,8 +229,7 @@ async def test_an_empty_list_says_to_use_the_clients_own_connector() -> None:
     result, text = await _call({"command": "list"})
     assert not result.is_error
     assert text.startswith(
-        "No integration tools: nothing is connected in Beakr for this person that this "
-        "credential may read."
+        "No integration tools: nothing is connected in Beakr that this credential may read."
     )
     assert "use your client's own connector for it, if it has one" in text
     assert "Connect one in Beakr" not in text and "connect it" not in text.lower()
@@ -240,7 +239,7 @@ async def test_an_empty_list_says_to_use_the_clients_own_connector() -> None:
 async def test_an_empty_list_for_one_service_names_that_service() -> None:
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "provider": "slack:nango"})
-    assert text.startswith("No Slack tools: Slack is not connected in Beakr for this person")
+    assert text.startswith("No Slack tools: Slack is not connected in Beakr, or this")
     assert "Read Slack with your client's own Slack connector, if it has one." in text
 
 
@@ -248,7 +247,7 @@ async def test_an_empty_list_for_one_service_names_that_service() -> None:
 async def test_an_empty_page_for_one_connector_id_is_not_read_as_nothing_connected() -> None:
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "connector_id": "c9"})
-    assert text.startswith("No integration tools for connector_id c9: it is not a connected")
+    assert text.startswith("No integration tools for connector_id c9: it names no connected")
     assert "without connector_id" in text and "nothing is connected" not in text
 
 
@@ -309,7 +308,7 @@ async def test_an_empty_page_for_one_account_of_one_service_names_the_service() 
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "provider": "slack", "connector_id": "c9"})
     assert text.startswith(
-        "No integration tools for connector_id c9: it is not a Slack account this "
+        "No integration tools for connector_id c9: it names no Slack account this "
         "credential may read."
     )
 

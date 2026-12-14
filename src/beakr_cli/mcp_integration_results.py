@@ -249,23 +249,22 @@ def nothing_connected(provider: str | None = None, connector_id: str | None = No
     """
     service = _service(provider)
     if connector_id:
-        article = "an" if service[:1].lower() in "aeiou" and service else "a"
-        account = f"{article} {service} account" if service else "a connected account"
         return (
-            f"No integration tools for connector_id {_one_line(connector_id, 80)}: it is "
-            f"not {account} this credential may read. Call integrations command='list' "
-            "without connector_id for the accounts you can use."
+            f"No integration tools for connector_id {_one_line(connector_id, 80)}: it "
+            f"names no {service or 'connected'} account this credential may read. Call "
+            "integrations command='list' without connector_id for the accounts you can use."
         )
+    # Neutral about who holds the credential: a service account's key has no person.
     if service:
         return (
-            f"No {service} tools: {service} is not connected in Beakr for this person, or "
-            f"this credential may not read it. Read {service} with your client's own "
-            f"{service} connector, if it has one."
+            f"No {service} tools: {service} is not connected in Beakr, or this credential "
+            f"may not read it. Read {service} with your client's own {service} connector, "
+            "if it has one."
         )
     return (
-        "No integration tools: nothing is connected in Beakr for this person that this "
-        "credential may read. To read Slack, Drive, Gmail or another service, use your "
-        "client's own connector for it, if it has one."
+        "No integration tools: nothing is connected in Beakr that this credential may "
+        "read. To read Slack, Drive, Gmail or another service, use your client's own "
+        "connector for it, if it has one."
     )
 
 
