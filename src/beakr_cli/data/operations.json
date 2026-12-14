@@ -1982,7 +1982,7 @@
       "type": "string"
      },
      {
-      "description": "Who the link is for. A label only, unless the link is members-only; Beakr never contacts them.",
+      "description": "Who the link is for; a member's link opens only for them. Beakr never emails them.",
       "name": "recipient",
       "required": false,
       "type": "object"
