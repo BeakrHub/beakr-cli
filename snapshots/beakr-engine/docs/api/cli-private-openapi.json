@@ -5139,6 +5139,16 @@
       "description": "Id of the actor.",
       "title": "Actor Id"
      },
+     "actor_kind": {
+      "description": "Who made the revision: `person` for a person's own edit, `workflow` for a workflow run, `agent` for Beakr or another agent. A person's or a workflow's name is in `actor_name` when it is known.",
+      "enum": [
+       "person",
+       "agent",
+       "workflow"
+      ],
+      "title": "Actor Kind",
+      "type": "string"
+     },
      "actor_name": {
       "anyOf": [
        {
@@ -5196,7 +5206,8 @@
     "required": [
      "id",
      "revision_no",
-     "actor_type"
+     "actor_type",
+     "actor_kind"
     ],
     "title": "RevisionOut",
     "type": "object"
@@ -13244,7 +13255,7 @@
   },
   "/v1/outputs/{output_id}": {
    "get": {
-    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3.",
+    "description": "Get a canvas document by ID.\n\nImage URLs in the content are transformed to presigned S3 URLs (30 min expiry)\nso the frontend can load images directly from S3. Figures resolve the same way\nwith or without ``include_sources``.",
     "operationId": "get_canvas_route_v1_outputs__output_id__get",
     "parameters": [
      {
@@ -13255,6 +13266,18 @@
        "format": "uuid",
        "title": "Output Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+      "in": "query",
+      "name": "include_sources",
+      "required": false,
+      "schema": {
+       "default": true,
+       "description": "Include the canvas's citation sources. Pass false when only the canvas's content and settings are needed: a canvas can carry thousands of sources (megabytes), and callers that read a flag or the applied template do not use them.",
+       "title": "Include Sources",
+       "type": "boolean"
       }
      }
     ],
