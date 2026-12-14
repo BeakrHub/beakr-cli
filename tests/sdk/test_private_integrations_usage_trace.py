@@ -49,22 +49,6 @@ def test_integrations_resource_calls_each_route(client) -> None:
 
 
 @respx.mock
-def test_usage_sends_its_range_and_scope(client) -> None:
-    route = respx.get(f"{BASE}/v1/usage").respond(200, json={"data": [], "total": {}})
-    client.usage.get(group_by="model", start="2026-09-01", end="2026-09-30", scope="org")
-    params = route.calls.last.request.url.params
-    assert params["group_by"] == "model" and params["scope"] == "org"
-    assert params["from"] == "2026-09-01" and params["to"] == "2026-09-30"
-
-
-@respx.mock
-def test_usage_leaves_out_an_unset_range(client) -> None:
-    route = respx.get(f"{BASE}/v1/usage").respond(200, json={"data": []})
-    client.usage.get()
-    assert "from" not in route.calls.last.request.url.params
-
-
-@respx.mock
 def test_trace_addresses_kind_and_id(client) -> None:
     route = respx.get(f"{BASE}/v1/trace/page/p1").respond(200, json={"kind": "page"})
     assert client.trace.get("page", "p1")["kind"] == "page"
@@ -94,8 +78,6 @@ async def test_async_trace_row(async_client) -> None:
 @respx.mock
 async def test_async_integrations_usage_and_trace(async_client) -> None:
     respx.get(f"{BASE}/v1/integrations").respond(200, json={"data": [{"id": "c1"}]})
-    respx.get(f"{BASE}/v1/usage").respond(200, json={"data": [], "total": {"calls": 0}})
     respx.get(f"{BASE}/v1/trace/run/r1").respond(200, json={"kind": "run"})
     assert (await async_client.integrations.list())["data"][0]["id"] == "c1"
-    assert (await async_client.usage.get())["total"]["calls"] == 0
     assert (await async_client.trace.get("run", "r1"))["kind"] == "run"

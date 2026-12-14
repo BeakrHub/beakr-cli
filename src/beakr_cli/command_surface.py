@@ -89,6 +89,8 @@ CORE_COMMANDS: frozenset[str] = frozenset(
         "members ls",
         "members role",
         "members rm",
+        # Who used Beakr, where and how much (GET /v1/usage)
+        "usage",
         # Projects
         "init",
         "workspace projects",

@@ -64,7 +64,6 @@ def test_unlisted_command_modules_stay_in_the_full_tree_only():
         "memory ls",
         "workflows run",
         "outputs ls",
-        "usage",
         "members invite",
         "integrations sync",
         "kb blame",
@@ -80,7 +79,7 @@ def test_help_lists_only_core_groups():
     assert result.exit_code == 0, result.output
     listed = set(re.findall(r"^\W+([a-z][a-z-]*) {2,}", result.output, flags=re.MULTILINE))
     assert {"kb", "projects", "integrations", "end-user-tokens", "skills"} <= listed
-    for group in ("profile", "workflows", "outputs", "usage"):
+    for group in ("profile", "workflows", "outputs"):
         assert group not in listed, group
 
 
