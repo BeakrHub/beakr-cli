@@ -490,7 +490,37 @@ def _public_source(source: dict, *, citation_key: str | None = None) -> dict:
         if authors:
             public_written["authors"] = authors
         item["written_by"] = public_written
+    # The record a cited file was made from (``SourceRecord.origin_record``, R3), a
+    # link only, as the hosted ``formatting.public_source`` keeps it.
+    origin = _origin_record(source.get("origin_record"))
+    if origin is not None:
+        item["origin_record"] = origin
     return with_read_call(item, source)
+
+
+def _origin_record(value: object) -> dict | None:
+    """``{url, title?}`` when ``url`` is an http(s) link with a host and no user info."""
+    from urllib.parse import urlsplit
+
+    if not isinstance(value, dict) or not isinstance(value.get("url"), str):
+        return None
+    url = value["url"].strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if (
+        parts.scheme.lower() not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or any(char.isspace() or ord(char) < 32 for char in url)
+    ):
+        return None
+    record = {"url": url}
+    title = value.get("title")
+    if isinstance(title, str) and title.strip():
+        record["title"] = " ".join(title.split())
+    return record
 
 
 def _show_excerpts_by_origin(item: dict, source: dict) -> None:

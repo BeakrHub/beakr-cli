@@ -7720,6 +7720,18 @@
       "type": "string"
      },
      {
+      "description": "The original record's short name there, such as `Batch 42` (at most 300 characters), shown as the link's text. Needs `origin_url`.",
+      "name": "origin_title",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "A link to the record this file was made from, in the system it lives in (an http or https URL, at most 2,048 characters, with no user name or password). The version this upload lands on keeps it, and every citation of the file names and links that record as well as the uploaded copy. Beakr stores it as given and never fetches it. A version uploaded without one keeps the file's.",
+      "name": "origin_url",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "The parts.",
       "name": "parts",
       "required": false,

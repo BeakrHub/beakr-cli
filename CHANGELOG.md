@@ -8,6 +8,20 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
+- An upload can link the record it was made from in another system.
+  `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
+  `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
+  2,048 characters, with no user name or password) and `origin_title` (the
+  record's short name, at most 300 characters; needs `origin_url`). The
+  version the upload lands on keeps them, and the file keeps the latest one
+  stated: `ArtifactOut`, `CreatedArtifactOut` and `ArtifactVersionOut` return
+  `origin_url` and `origin_title`. A version uploaded without them keeps the
+  file's. `GET /v1/artifacts/{artifact_id}/versions` reports each version's
+  own. Every citation of such a file carries `origin_record`
+  (`SourceOriginRecord`:
+  `url`, `title`) on its source record, so a reader can open the original
+  record as well as the uploaded copy. The link is stored as given and never
+  fetched.
 - `GET /v1/usage` is documented: usage by person, project, model, day and key.
   `group_by` takes several dimensions, comma-separated (`user,project,day`).
   Each row holds `active_users`; `reads` (`searches`, `page_views`,
@@ -60,6 +74,11 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Commands
 
+- `beakr upload FILE --origin-url URL [--origin-title TEXT]` links the record
+  one file was made from in another system (an http or https link, checked
+  before anything is sent); citations of the file link that record too. `beakr
+  files show` and `beakr files versions` print it, and the stdio MCP server's
+  source records keep a citation's `origin_record`.
 - `beakr usage` is on the installed CLI and reports who used Beakr, where and
   how much: `--group-by` (`-g`) takes `user`, `project`, `model`, `day` and
   `key` together (`-g user,project,day`); each row shows the people active,

@@ -102,6 +102,8 @@ class Files(_public.Files[M]):
         version_of: str | None = None,
         authored_by: str | list[str] | None = None,
         authored_at: str | None = None,
+        origin_url: str | None = None,
+        origin_title: str | None = None,
     ) -> Any:
         """The SDK's ``files.upload``, completed with the placement options given."""
         file_path = Path(path)
@@ -113,6 +115,8 @@ class Files(_public.Files[M]):
             version_of=version_of,
             authored_by=authored_by,
             authored_at=authored_at,
+            origin_url=origin_url,
+            origin_title=origin_title,
         )
         return self._drive(
             placed(
@@ -144,6 +148,8 @@ class Files(_public.Files[M]):
         version_of: str | None = None,
         authored_by: str | list[str] | None = None,
         authored_at: str | None = None,
+        origin_url: str | None = None,
+        origin_title: str | None = None,
     ) -> Any:
         """The SDK's ``files.resume_upload``, completed with the placement options given.
 
@@ -160,6 +166,8 @@ class Files(_public.Files[M]):
             version_of=version_of,
             authored_by=authored_by,
             authored_at=authored_at,
+            origin_url=origin_url,
+            origin_title=origin_title,
         )
         return self._drive(
             placed(

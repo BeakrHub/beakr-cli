@@ -108,6 +108,21 @@ def upload_command(
         help="When it was written: YYYY-MM-DD or an ISO 8601 date-time (not in the "
         "future). Knowledge dates its rows by it when the text states no date.",
     ),
+    origin_url: str | None = typer.Option(
+        None,
+        "--origin-url",
+        metavar="URL",
+        help="The record this file was made from, in the system it lives in (an http or "
+        "https link). Citations of the file link it as well as the uploaded copy; a later "
+        "version uploaded without it keeps it. Never fetched. One file only.",
+    ),
+    origin_title: str | None = typer.Option(
+        None,
+        "--origin-title",
+        metavar="TEXT",
+        help="The original record's short name there (shown as the link's text). Needs "
+        "--origin-url.",
+    ),
     resume: str | None = typer.Option(
         None,
         "--resume",
@@ -150,8 +165,12 @@ def upload_command(
     --author and --date record who wrote the files and when, apart from who
     uploads them (every file of the command gets them); `beakr files edit`
     changes them later.
+
+    --origin-url (and --origin-title) link the record one file was made from in
+    another system, such as a row in a LIMS: its citations link that record too.
     """
     check_authorship(author, date)
+    check_origin(origin_url, origin_title, paths)
     ingest = not no_knowledge
     if wait_knowledge and not ingest:
         err_console.print("--wait-knowledge waits for Knowledge; --no-knowledge keeps it out.")
@@ -161,7 +180,9 @@ def upload_command(
         if len(paths) != 1 or not paths[0].is_file():
             err_console.print("--resume takes exactly one file: the one that was interrupted.")
             raise typer.Exit(2)
-        placement = _placement_options(on_existing, written_by_agent, version_of, author, date)
+        placement = _placement_options(
+            on_existing, written_by_agent, version_of, author, date, origin_url, origin_title
+        )
         with get_sdk(timeout=300.0) as sdk:
             err_console.print(f"Resuming upload {resume} of {paths[0]}...", markup=False)
             try:
@@ -205,8 +226,15 @@ def upload_command(
             raise typer.Exit(2)
 
     results: list[dict[str, Any]] = []
-    placement = _placement_options(on_existing, written_by_agent, version_of, author, date)
-    folder_placement = {key: value for key, value in placement.items() if key != "version_of"}
+    placement = _placement_options(
+        on_existing, written_by_agent, version_of, author, date, origin_url, origin_title
+    )
+    # One file's own: never every file of a folder.
+    folder_placement = {
+        key: value
+        for key, value in placement.items()
+        if key not in ("version_of", "origin_url", "origin_title")
+    }
     with get_sdk(timeout=300.0) as sdk:
         for path in paths:
             if path.is_dir():
@@ -359,6 +387,50 @@ def authored_by(authors: list[str] | None) -> str | list[str] | None:
     return named[0] if len(named) == 1 else named
 
 
+def check_origin(origin_url: str | None, origin_title: str | None, paths: list[Path]) -> None:
+    """Refuse --origin-url/--origin-title before anything is uploaded (exit 2).
+
+    The link must be http or https with a host and no user name or password, as
+    the API checks it; it names one record, so it goes with one file only.
+    """
+    if origin_url is None and origin_title is None:
+        return
+    if origin_url is None or not origin_url.strip():
+        err_console.print("--origin-title needs --origin-url: the link to the original record.")
+        raise typer.Exit(2)
+    if len(paths) != 1 or paths[0].is_dir():
+        err_console.print(
+            "--origin-url names one record: upload one file with it (an SDK's upload_many "
+            "takes one link per file)."
+        )
+        raise typer.Exit(2)
+    from urllib.parse import urlsplit
+
+    url = origin_url.strip()
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - raises on a port out of range
+    except ValueError:
+        parts = None
+    if (
+        parts is None
+        or len(url) > 2048
+        or parts.scheme.lower() not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or any(char.isspace() or ord(char) < 32 for char in url)
+    ):
+        err_console.print(
+            f"--origin-url must be an http or https link with a host and no user name or "
+            f"password (at most 2,048 characters): {url[:120]!r}",
+            markup=False,
+        )
+        raise typer.Exit(2)
+    if origin_title is not None and len(" ".join(origin_title.split())) > 300:
+        err_console.print("--origin-title is at most 300 characters.")
+        raise typer.Exit(2)
+
+
 def check_authorship(author: list[str] | None, date: str | None) -> None:
     """Refuse a bad ``--author`` or ``--date`` before anything is sent.
 
@@ -406,9 +478,11 @@ def _placement_options(
     version_of: str | None = None,
     author: list[str] | None = None,
     date: str | None = None,
+    origin_url: str | None = None,
+    origin_title: str | None = None,
 ) -> dict[str, Any]:
-    """The keyword arguments --on-existing, --written-by-agent, --version-of, --author
-    and --date add.
+    """The keyword arguments --on-existing, --written-by-agent, --version-of, --author,
+    --date, --origin-url and --origin-title add.
 
     Only what was asked for: with neither flag nothing is added, and the server
     versions a file at the same path by default. The CLI's own ``files`` resource
@@ -426,6 +500,10 @@ def _placement_options(
         options["authored_by"] = authored_by(author)
     if date is not None:
         options["authored_at"] = date
+    if origin_url is not None:
+        options["origin_url"] = origin_url.strip()
+    if origin_title is not None:
+        options["origin_title"] = " ".join(origin_title.split())
     return options
 
 
@@ -794,6 +872,7 @@ def show_file(
             ("MIME", "mime_type"),
             ("Project", "home_project_id"),
             ("Written", "authored_at"),
+            ("Origin", "origin_url"),
             ("Version", "current_version_id"),
             ("Created", "created_at"),
             ("Updated", "updated_at"),
@@ -824,6 +903,11 @@ def _show_lines(a: dict[str, Any]) -> list[str]:
         columns.append(f"authors={cell(written_by, width=2000)}")
     if a.get("authored_at"):
         columns.append(f"authored_at={cell(a['authored_at'])}")
+    # The record the file was made from (R3), for an agent to open or cite.
+    if a.get("origin_url"):
+        columns.append(f"origin_url={cell(a['origin_url'], width=2048)}")
+    if a.get("origin_title"):
+        columns.append(f"origin_title={cell(a['origin_title'])}")
     return ["\t".join(columns)]
 
 
@@ -1020,6 +1104,8 @@ def _version_line(version: dict[str, Any]) -> str:
         fields.append(f"mime_type={cell(version['mime_type'])}")
     if version.get("written_by_agent"):
         fields.append("written_by_agent=true")
+    if version.get("origin_url"):
+        fields.append(f"origin_url={cell(version['origin_url'], width=2048)}")
     return "\t".join(fields)
 
 
