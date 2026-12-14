@@ -152,8 +152,34 @@ async def test_nothing_connected_leaves_the_tool_and_its_sentence_out() -> None:
 async def test_a_key_without_integrations_read_leaves_the_tool_out() -> None:
     instructions, first, _, route = await _start(httpx.Response(403, json=NO_SCOPE))
     assert "integrations" not in first
-    assert HIDDEN_SENTENCE in instructions and LISTED_SENTENCE not in instructions
+    assert LISTED_SENTENCE not in instructions
+    assert "This credential may not read connected services in Beakr" in instructions
+    assert "it lacks integrations:read" in instructions
+    # Connecting a service would not bring the tool back: no restart promise.
+    assert HIDDEN_SENTENCE not in instructions and "restarts" not in instructions
     assert route.call_count == 1
+
+
+async def test_a_first_page_with_more_after_it_keeps_the_tool() -> None:
+    instructions, first, _, _ = await _start(
+        httpx.Response(200, json={"data": [], "has_more": True, "next_cursor": "c2"})
+    )
+    assert "integrations" in first and LISTED_SENTENCE in instructions
+
+
+async def test_discover_tools_does_not_offer_a_tool_the_check_left_out(monkeypatch) -> None:
+    monkeypatch.setenv(tool_surface.TOOLS_ENV, "eager")
+    with respx.mock:
+        respx.get(f"{API}/v1/public/openapi.json").respond(json=DOCUMENT)
+        respx.get(TOOLS_ROUTE).respond(json={"data": [], "has_more": False, "next_cursor": None})
+        async with _served() as session:
+            with anyio.fail_after(5):
+                await session.initialize()
+                found = await session.call_tool("discover_tools", {"search": "slack"})
+                listing = _names(await session.list_tools())
+    text = "\n".join(block.text for block in found.content)
+    assert "- integrations:" not in text
+    assert "integrations" not in listing
 
 
 async def test_a_connected_service_keeps_the_tool_and_its_sentence() -> None:

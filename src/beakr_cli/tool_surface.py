@@ -220,11 +220,14 @@ INSTALLATIONS_FILE = "mcp-installations.json"
 
 #: The tool left out for a credential that reads no connected service (Octant R6).
 INTEGRATIONS_TOOL = "integrations"
-#: In the hidden set beside ``integrations`` when it is left out because this
-#: credential reads no connected service (nothing connected, or no
-#: ``integrations:read``), not because the installation lacks integrations: the
-#: instructions then say a service connected later shows the tool after a restart.
+#: In the hidden set beside ``integrations`` when it is left out because
+#: nothing connected is readable with this credential (not because the
+#: installation lacks integrations): the instructions then say a service
+#: connected later shows the tool after a restart.
 NOTHING_CONNECTED = "integrations:nothing-connected"
+#: In the hidden set beside ``integrations`` when the credential lacks
+#: ``integrations:read``: connecting a service would not bring the tool back.
+NO_INTEGRATIONS_SCOPE = "integrations:no-scope"
 
 #: Seconds the ``initialize`` answer waits at start-up for the credential's
 #: integrations check, so its instructions name the tool only when it is listed.
@@ -402,6 +405,10 @@ class TieredMCPServer(MCPServer):
         """What this credential's integrations check leaves out, as far as known yet."""
         return self._credential_unlisted or set()
 
+    def unlisted_for_credential(self) -> set[str]:
+        """The tools this credential's check left out (``discover_tools`` skips them)."""
+        return self._known_unlisted_for_credential()
+
     def _refit_instructions(self) -> None:
         """Instructions naming only the tools listed now, in every answer still to come."""
         if self._instructions_for is None:
@@ -494,14 +501,15 @@ class TieredMCPServer(MCPServer):
     async def _read_credential_unlisted(self) -> set[str] | None:
         """What this credential cannot use (Octant R6), from one ``GET /v1/integrations/tools``.
 
-        ``integrations`` (with :data:`NOTHING_CONNECTED`) when the route lists
-        nothing for this credential or refuses it for scope (no
-        ``integrations:read``): an agent offered the tool then read an empty
-        list and sent its person off to connect a service in Beakr that its
-        own client could already read. ``integrations`` alone when the
-        installation has no such route. Nothing when a tool is listed; None
-        when it could not be told (unreachable, not signed in, another
-        refusal), which keeps the tool listed.
+        ``integrations`` with :data:`NOTHING_CONNECTED` when the route lists
+        nothing for this credential (an agent offered the tool then read an
+        empty list and sent its person off to connect a service in Beakr that
+        its own client could already read), with :data:`NO_INTEGRATIONS_SCOPE`
+        when it refuses the credential for scope (no ``integrations:read``),
+        alone when the installation has no such route. Nothing when a tool is
+        listed or more pages follow; None when it could not be told
+        (unreachable, not signed in, another refusal), which keeps the tool
+        listed.
         """
         from beakr_sdk.errors import BeakrError
 
@@ -518,14 +526,17 @@ class TieredMCPServer(MCPServer):
                 return None
             code = error_fields(response).get("error_code")
             if code == "insufficient_scope":
-                return {INTEGRATIONS_TOOL, NOTHING_CONNECTED}
+                return {INTEGRATIONS_TOOL, NO_INTEGRATIONS_SCOPE}
             if code == NOT_PROVIDED_CODE:
                 return {INTEGRATIONS_TOOL}
             return None
         except Exception:
             return None
-        rows = page.get("data") if isinstance(page, Mapping) else None
-        return set() if rows else {INTEGRATIONS_TOOL, NOTHING_CONNECTED}
+        if isinstance(page, Mapping):
+            readable = bool(page.get("data")) or bool(page.get("has_more"))
+        else:
+            readable = bool(page)
+        return set() if readable else {INTEGRATIONS_TOOL, NOTHING_CONNECTED}
 
     async def _listed_unserved(self, names: list[str]) -> set[str]:
         """What the listing leaves out for the installation, without waiting on it.
