@@ -1,37 +1,90 @@
 {
   "operation": "GET /v1/usage",
-  "source": "hand-authored from beakr/api/routes/public_usage_trace.py:get_usage",
+  "source": "hand-authored from beakr/services/usage_activity/report.py:usage_report",
   "status": 200,
   "content_type": "application/json",
   "body": {
     "group_by": "day",
+    "dimensions": [
+      "day"
+    ],
     "from": "2026-09-01T12:00:00Z",
     "to": "2026-10-01T12:00:00Z",
     "scope": "self",
     "data": [
       {
         "day": "2026-09-29",
+        "active_users": 2,
+        "reads": {
+          "searches": 14,
+          "page_views": 9,
+          "research_runs": 1
+        },
+        "writes": {
+          "proposals": 5,
+          "facts_added": 3,
+          "accepts": 2,
+          "edits": 0
+        },
         "calls": 42,
-        "cost_usd": 1.284512,
-        "tokens": 318240
+        "tokens": 318240,
+        "cost_usd": 1.284512
       },
       {
         "day": "2026-09-30",
+        "active_users": 1,
+        "reads": {
+          "searches": 6,
+          "page_views": 4,
+          "research_runs": 0
+        },
+        "writes": {
+          "proposals": 2,
+          "facts_added": 1,
+          "accepts": 0,
+          "edits": 1
+        },
         "calls": 17,
-        "cost_usd": 0.402275,
-        "tokens": 96410
+        "tokens": 96410,
+        "cost_usd": 0.402275
       },
       {
         "day": "2026-10-01",
+        "active_users": 1,
+        "reads": {
+          "searches": 3,
+          "page_views": 2,
+          "research_runs": 0
+        },
+        "writes": {
+          "proposals": 0,
+          "facts_added": 0,
+          "accepts": 1,
+          "edits": 0
+        },
         "calls": 8,
-        "cost_usd": 0.118904,
-        "tokens": 27855
+        "tokens": 27855,
+        "cost_usd": 0.118904
       }
     ],
+    "next_cursor": null,
+    "has_more": false,
     "total": {
+      "active_users": 2,
+      "reads": {
+        "searches": 23,
+        "page_views": 15,
+        "research_runs": 1
+      },
+      "writes": {
+        "proposals": 7,
+        "facts_added": 4,
+        "accepts": 3,
+        "edits": 1
+      },
       "calls": 67,
-      "cost_usd": 1.805691,
-      "tokens": 442505
+      "tokens": 442505,
+      "cost_usd": 1.805691
     }
   }
 }

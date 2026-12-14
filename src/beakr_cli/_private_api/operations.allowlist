@@ -86,7 +86,6 @@ GET /v1/outputs/{output_id}/revisions
 GET /v1/outputs/{output_id}/revisions/{revision_no}/content
 
 # Usage and trace.
-GET /v1/usage
 GET /v1/trace/{kind}/{item_id}
 
 # Workflows: templates, saved configurations, schedules and runs.

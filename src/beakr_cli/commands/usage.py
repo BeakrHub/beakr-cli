@@ -1,13 +1,16 @@
 """``beakr usage`` and ``beakr trace``.
 
-``usage`` reports model calls, cost and tokens grouped by key, project, model
-or day (``--org`` for the whole organization, admins only). ``trace`` shows how
+``usage`` reports who used Beakr, where and how much (``GET /v1/usage``): reads,
+Knowledge writes, model calls and cost, grouped by any of user, project, model,
+day and key together (``--org`` for the whole organization, admins only;
+``--csv`` exports every row). ``trace`` shows how
 a Knowledge page, an output, an agent run or one Knowledge row (a single value
 of a card: ``beakr trace row <card> --row <index-or-key>``) was made.
 """
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 from uuid import UUID
 
@@ -17,48 +20,183 @@ from beakr_sdk.errors import NotFoundError, PermissionDeniedError, ValidationErr
 from beakr_cli.output import console, emit, print_table, short
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
+from beakr_cli.terminal_text import visible
 
 _json_opt = typer.Option(False, "--json", "-j", help="Output raw JSON.")
-_GROUPS = ("key", "project", "model", "day")
+_DIMENSIONS = ("user", "project", "model", "day", "key")
 _KINDS = ("page", "output", "run")
+_PAGE_SIZE = 200
+
+
+def _dimensions(group_by: str) -> list[str]:
+    names = [part.strip().lower() for part in group_by.split(",") if part.strip()]
+    unknown = [name for name in names if name not in _DIMENSIONS]
+    if unknown or not names:
+        raise typer.BadParameter(
+            f"--group-by takes {', '.join(_DIMENSIONS)}, comma-separated (e.g. user,project,day)",
+            param_hint="--group-by",
+        )
+    return list(dict.fromkeys(names))
+
+
+def _params(
+    dims: list[str], start: str | None, end: str | None, org: bool, project: str | None
+) -> dict[str, Any]:
+    return {
+        "group_by": ",".join(dims),
+        "from": start or None,
+        "to": end or None,
+        "scope": "org" if org else "self",
+        "project_id": project or None,
+    }
+
+
+def _report(sdk: Any, params: dict[str, Any]) -> dict[str, Any]:
+    """Every row of ``GET /v1/usage``, following its cursor, under the first page's fields.
+
+    Called through the SDK's ``request`` so the command works with the released
+    beakr-sdk the CLI pins, which predates ``client.usage`` (beakr-python).
+    """
+    report: dict[str, Any] = {}
+    rows: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        page = sdk.request(
+            "GET", "/v1/usage", params={**params, "limit": _PAGE_SIZE, "cursor": cursor}
+        )
+        report = report or dict(page)
+        rows.extend(page.get("data") or [])
+        cursor = page.get("next_cursor")
+        if not (page.get("has_more") and cursor):
+            break
+    report["data"] = rows
+    report["next_cursor"], report["has_more"] = None, False
+    return report
+
+
+def _label(row: dict[str, Any], dim: str, *, shared_names: frozenset[str] = frozenset()) -> str:
+    if dim == "user":
+        name, email = row.get("user_name"), row.get("user_email")
+        if name and email and name in shared_names:
+            # Two people with one name: the email tells them apart.
+            return f"{name} <{email}>"
+        value = name or email or row.get("user")
+        return str(value) if value else "(Beakr)"
+    if dim == "project":
+        value = row.get("project_name") or row.get("project")
+        return str(value) if value else "(none)"
+    value = row.get(dim)
+    return str(value) if value is not None else "(none)"
 
 
 def usage(
-    group_by: str = typer.Option("day", "--group-by", "-g", help="key, project, model or day."),
+    group_by: str = typer.Option(
+        "day",
+        "--group-by",
+        "-g",
+        help="Comma-separated: user, project, model, day, key (e.g. user,project,day).",
+    ),
     start: str | None = typer.Option(None, "--from", help="Start date (ISO); default 30 days ago."),
     end: str | None = typer.Option(None, "--to", help="End date (ISO); default now."),
-    org: bool = typer.Option(False, "--org", help="The whole organization (admins)."),
+    org: bool = typer.Option(False, "--org", help="Everyone in the organization (admins)."),
+    project: str | None = typer.Option(
+        None,
+        "--project",
+        "-P",
+        help="Only usage in this project (id, name or slug).",
+        callback=project_ref_callback,
+    ),
+    csv_out: bool = typer.Option(False, "--csv", help="Every row as CSV, for a spreadsheet."),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="With --csv, write the CSV to this file."
+    ),
     json_out: bool = _json_opt,
 ) -> None:
-    """Model usage: calls, cost and tokens per key, project, model or day."""
-    if group_by not in _GROUPS:
-        raise typer.BadParameter(f"--group-by must be one of {', '.join(_GROUPS)}")
+    """Who used Beakr, where and how much: reads, writes, model calls and cost.
+
+    `beakr usage -g user,project,day --org` lists, per person, project and day,
+    the people active, their reads (searches, page views, research runs), their
+    Knowledge writes (proposals, facts added, accepts, edits) and the model
+    calls, tokens and cost credited to them. The table shows reads as
+    searches/page views/research runs and writes as proposals/facts
+    added/accepts/edits; `--json` and `--csv` name every field.
+    """
+    dims = _dimensions(group_by)
+    if output and not csv_out:
+        raise typer.BadParameter("--output goes with --csv", param_hint="--output")
+    params = _params(dims, start, end, org, project)
     with get_sdk() as sdk:
-        report = sdk.usage.get(
-            group_by=group_by,  # type: ignore[arg-type]
-            start=start,
-            end=end,
-            scope="org" if org else "self",
-        )
+        if csv_out:
+            raw = sdk.request(
+                "GET", "/v1/usage", params={**params, "format": "csv"}, response="bytes"
+            )
+            data = raw if isinstance(raw, bytes) else str(raw).encode("utf-8")
+            if output:
+                with open(output, "wb") as handle:
+                    handle.write(data)
+                console.print(f"Wrote {output}", highlight=False, markup=False)
+            elif sys.stdout.isatty():
+                # Names and emails are the server's text: a terminal gets them
+                # with control characters shown, never run.
+                text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+                sys.stdout.write(visible(text))
+            else:
+                # A pipe or file gets the CSV byte for byte.
+                sys.stdout.flush()
+                sys.stdout.buffer.write(data)
+                sys.stdout.buffer.flush()
+            return
+        report = _report(sdk, params)
 
     def render(data: dict[str, Any]) -> None:
+        users_by_name: dict[str, set[Any]] = {}
+        for row in data.get("data") or []:
+            if row.get("user_name"):
+                users_by_name.setdefault(row["user_name"], set()).add(row.get("user"))
+        shared = frozenset(name for name, users in users_by_name.items() if len(users) > 1)
+
+        def reads(row: dict[str, Any]) -> str:
+            got = row.get("reads") or {}
+            return "/".join(str(got.get(k, 0)) for k in ("searches", "page_views", "research_runs"))
+
+        def writes(row: dict[str, Any]) -> str:
+            got = row.get("writes") or {}
+            return "/".join(
+                str(got.get(k, 0)) for k in ("proposals", "facts_added", "accepts", "edits")
+            )
+
         print_table(
-            [group_by.title(), "Calls", "Cost (USD)", "Tokens"],
+            [
+                *(dim.title() for dim in dims),
+                "Active",
+                "Reads s/p/r",
+                "Writes p/f/a/e",
+                "Calls",
+                "Cost (USD)",
+            ],
             [
                 [
-                    short(row.get(group_by) if row.get(group_by) is not None else "(none)", 44),
+                    *(short(_label(row, dim, shared_names=shared), 40) for dim in dims),
+                    str(row.get("active_users", 0)),
+                    reads(row),
+                    writes(row),
                     str(row.get("calls", 0)),
                     f"{row.get('cost_usd', 0):.4f}",
-                    str(row.get("tokens", 0)),
                 ]
                 for row in data.get("data") or []
             ],
             title=f"Usage {str(data.get('from'))[:10]} to {str(data.get('to'))[:10]} "
             f"({data.get('scope')})",
+            whole=tuple(dim.title() for dim in dims if dim in ("user", "project")),
         )
         total = data.get("total") or {}
+        reads, writes = total.get("reads") or {}, total.get("writes") or {}
         console.print(
-            f"Total: {total.get('calls', 0)} calls, ${total.get('cost_usd', 0):.4f}, "
+            f"Total: {total.get('active_users', 0)} active, "
+            f"{reads.get('searches', 0)} searches, {reads.get('page_views', 0)} page views, "
+            f"{reads.get('research_runs', 0)} research runs, "
+            f"{writes.get('proposals', 0)} proposals, {writes.get('accepts', 0)} accepts, "
+            f"{total.get('calls', 0)} calls, ${total.get('cost_usd', 0):.4f}, "
             f"{total.get('tokens', 0)} tokens",
             highlight=False,
             markup=False,
