@@ -104,10 +104,18 @@ def _samples(argument: str, *, dedicated: bool) -> list[Any]:
         return [7]
     if field["type"] == "object":
         return [{"from": "facts"}]
+    if field.get("multiple"):
+        # A list is printed in --data, whose brackets `parse_command` reads as an optional slot.
+        # `find`, which takes one, has its own test below.
+        return []
     values: list[Any] = list(field.get("enum") or [f"{argument} value"])
     # A value outside an option's choices (the door has gained one since the
     # contract was vendored) must not print a flag Click refuses.
     return values if dedicated else [*values, "newer choice"]
+
+
+def _as_tuple(value: Any) -> Any:
+    return tuple(value) if isinstance(value, list) else value
 
 
 def _carried(command: str, argument: str, value: Any, printed: str) -> bool:
@@ -126,7 +134,8 @@ def _carried(command: str, argument: str, value: Any, printed: str) -> bool:
         return True  # the command's default: nothing to pass
     if (argument, value) in spec.switches:
         return spec.switches[(argument, value)] in printed.split()
-    return value in given.values()
+    # `kb search` takes several needs, so Click gives its one as a list.
+    return value in given.values() or (value,) in map(_as_tuple, given.values())
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +158,19 @@ def test_every_door_argument_of_every_command_prints_a_command_that_parses(comma
             assert f" {PROJECT}" in printed or f'"scope": "{PROJECT}"' in printed, printed
 
 
+def test_find_prints_as_kb_search_with_each_need_quoted() -> None:
+    printed = shell_command(
+        "find", {"queries": ["annual rent", "who signed"], "page": "Harbor lease", "scope": PROJECT}
+    )
+
+    assert printed == (
+        f"beakr kb search 'annual rent' 'who signed' --card 'Harbor lease' --project {PROJECT}"
+    )
+    path, given = parse_command(printed)
+    assert path == "kb search"
+    assert list(given["query"]) == ["annual rent", "who signed"]
+
+
 # Not `query`: the engine validates its input elsewhere (`wiki_card_query_input`).
 @pytest.mark.parametrize("command", sorted(set(COMMANDS) - {"query"}))
 def test_every_argument_the_engine_takes_has_a_flag_or_is_knowingly_generic(command: str) -> None:
@@ -156,6 +178,8 @@ def test_every_argument_the_engine_takes_has_a_flag_or_is_knowingly_generic(comm
     generic = GENERIC_ONLY.get(command, frozenset())
 
     for argument in sorted(takes):
+        if (command, argument) == ("find", "queries"):
+            continue  # each need is an argument of its own (test above)
         assert _dedicated(command, argument) != (argument in generic), (
             f"`{command}` takes `{argument}`: give `beakr {COMMANDS[command].path}` a flag for "
             "it in kb_shell_commands.COMMANDS, or list it in GENERIC_ONLY (not both)"

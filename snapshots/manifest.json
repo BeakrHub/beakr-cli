@@ -2,8 +2,8 @@
   "sources": {
     "beakr-engine": {
       "repository": "BeakrHub/beakr-engine",
-      "commit": "4b746002410690e141f56a10229cac78fdeb217c",
-      "uncommitted_changes": true,
+      "commit": "7fbab35d2fe8b0b4cb0f6a96f9ea7e897a7c4ad3",
+      "uncommitted_changes": false,
       "files": {
         "beakr/api/mcp_remote/document_listing.py": "sha256:375389207c8e84b6d0f2a45075ede6d52a50cc5cd3fae64d9a54dc0712e2486e",
         "beakr/api/mcp_remote/formatting.py": "sha256:eb177084e14b7e9cb0e2d661325b98168ed2aa5c40c2c16daa626813d6ecd10c",
@@ -17,10 +17,10 @@
         "derived/mcp_result_helpers.py.txt": "sha256:31f39d536055be9118dd5fe4f5de219ff6fa6a86e85e02f8835655e7a6e0c6a3",
         "derived/replaying-creates.json": "sha256:9c3c7de9cc449e355cf6851961c02483037dbc8361d5cd041e8c5a7b4fb6c227",
         "derived/workspace_line.py.txt": "sha256:0773b1c1236371278596e50d6b9c2e1b91ad7585de163fe28240ef1cb55388f2",
-        "docs/api/CHANGELOG.md": "sha256:351b63b7eaeb4fdb97068c8dc1704799fb9e53df8a7331ac1f57d297c69b9df7",
-        "docs/api/agent-tool-surface.json": "sha256:45e03aaa3f3b153163bc5b3f00011dee9c4f8612ff13ba4289edcf109648eb0b",
+        "docs/api/CHANGELOG.md": "sha256:f8fb993bd8272bc631502e6bea71845119d71195a2dde4b1d6e1230389eb29df",
+        "docs/api/agent-tool-surface.json": "sha256:639eb1215cccf855a408a9871968cf139700fbc0300a453510ba996ac5b1a2dc",
         "docs/api/cli-private-openapi.json": "sha256:8c4a13da3fa93706745f4df75751b5c8390d2fef97b0ca35eb6193db93435b08",
-        "docs/api/public-openapi.json": "sha256:be0bb57282549f0bb9ccc54628d532ae094ca76c0f10941cfc619f3db3209562",
+        "docs/api/public-openapi.json": "sha256:b7334fcf5c3496444cfb1c8cba61561c73d1d909d458d33679da410b411ccf82",
         "docs/api/still-served-openapi.json": "sha256:168518e0d3b4eca9510f08f8ac0365e2313483f9088262723a7687f920018ef0",
         "release-base/de43e2c36a38ac3002be3853669ba00011077efe/docs/api/CHANGELOG.md": "sha256:55a76020575baf6fed8720ecb2fa945670b78387bf183a4de1e37fb6d56f1e65",
         "release-base/de43e2c36a38ac3002be3853669ba00011077efe/docs/api/public-openapi.json": "sha256:79e23b0bbf2ea14da1f398055c9adb0fda9c87d7015b106cb4f13d004a35855f"

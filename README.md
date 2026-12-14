@@ -1185,7 +1185,10 @@ beakr kb ls
 beakr kb ls --roots              # top-level pages only
 beakr kb ls --parent "My Page"   # children of a page
 beakr kb cat "Page Title"
-beakr kb search "authentication flow"
+beakr kb search "authentication flow" "who owns sign-in"   # the facts that answer, several needs at once
+beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # open the cards behind them
+beakr kb cat "Sign-in" --for "session length"              # only the lines of one card that answer
+beakr kb search --pages "authentication flow"              # a list of pages instead
 beakr documents search "who covers losses from defects"   # the original files, by meaning
 beakr kb sources "API Design"
 beakr kb log
