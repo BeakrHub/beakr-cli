@@ -2,8 +2,9 @@
 
 ``POST /v1/uploads/{upload_id}/complete`` takes ``on_existing`` (``"version"``, the
 server's default, or ``"new"``), ``written_by_agent``, ``artifact_id`` (the file
-to add the upload to as a version), and ``authored_by`` and ``authored_at`` (who
-wrote the file and when). The beakr-sdk the CLI locks (0.2.0) sends none
+to add the upload to as a version), ``authored_by`` and ``authored_at`` (who
+wrote the file and when), and ``origin_url`` and ``origin_title`` (the record it
+was made from). The beakr-sdk the CLI locks (0.2.0) sends none
 of them, so :func:`placed` adds them to the completion the SDK's own upload flow
 builds. That works with any beakr-sdk: one that sends them itself is given the same
 values. Drop it once the CLI locks a beakr-sdk whose upload methods take them
@@ -41,6 +42,8 @@ def placement_fields(
     version_of: str | None = None,
     authored_by: str | list[str] | None = None,
     authored_at: str | None = None,
+    origin_url: str | None = None,
+    origin_title: str | None = None,
 ) -> dict[str, Any]:
     """The completion fields for these options; only those given, so the server's
     defaults (version a file at the same path, a person's upload) apply otherwise.
@@ -48,6 +51,8 @@ def placement_fields(
     ``authored_by`` and ``authored_at`` record who wrote the file and when, apart
     from who uploads it (R11): a name, ``Name <email>`` or an email, or a list of
     up to 20 for co-authors, and a date (``YYYY-MM-DD``) or an ISO 8601 date-time.
+    ``origin_url`` and ``origin_title`` link the record the file was made from in
+    another system (R3): an http or https URL and its short name there.
     """
     fields: dict[str, Any] = {}
     if on_existing is not None:
@@ -60,6 +65,10 @@ def placement_fields(
         fields["authored_by"] = authored_by
     if authored_at is not None:
         fields["authored_at"] = authored_at
+    if origin_url is not None:
+        fields["origin_url"] = origin_url
+    if origin_title is not None:
+        fields["origin_title"] = origin_title
     return fields
 
 

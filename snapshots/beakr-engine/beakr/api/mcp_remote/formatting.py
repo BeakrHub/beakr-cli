@@ -633,6 +633,11 @@ def public_source(source: dict, *, citation_key: str | None = None) -> dict:
         if authors:
             public_written["authors"] = authors
         item["written_by"] = public_written
+    # The record a cited file was made from (``SourceRecord.origin_record``): a link only.
+    from beakr.api.dto.upload_origin import clean_origin
+
+    if (origin := clean_origin(source.get("origin_record"))) is not None:
+        item["origin_record"] = origin
     return {key: value for key, value in item.items() if value not in (None, "")}
 
 
