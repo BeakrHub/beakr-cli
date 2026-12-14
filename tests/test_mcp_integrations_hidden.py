@@ -355,14 +355,16 @@ def test_a_files_own_text_is_left_as_stored(monkeypatch) -> None:
 
     refusal = {
         "error": {
-            "code": "connected_item_not_a_file",
+            "code": "not_a_file",
             "message": "Granola: Investor Update is a connected item, not a file. Re-read it "
             "with integrations command='call' tool='granola_get_note' "
             'arguments={"note_id": "n"}.',
         }
     }
     with respx.mock:
-        respx.post(f"{API}/v1/artifacts/read").respond(409, json=refusal)
+        # The route refuses a connected item with a 400 (file_reads._not_a_file), which
+        # the CLI raises and answers as an error result (tool_surface._call_tool).
+        respx.post(f"{API}/v1/artifacts/read").respond(400, json=refusal)
         refused = asyncio.run(server.call_tool("read_file", {"path": "notes.md"}))
     assert refused.is_error
     assert "integrations command='call'" not in refused.content[0].text
