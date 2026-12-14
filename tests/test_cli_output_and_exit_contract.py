@@ -214,7 +214,7 @@ def test_kb_search_snippets_are_prose_without_markup(monkeypatch, as_terminal):
         }
     )
 
-    result = runner.invoke(app, ["kb", "search", "lead"])
+    result = runner.invoke(app, ["kb", "search", "--pages", "lead"])
 
     assert result.exit_code == 0, result.output
     assert "<!--" not in result.stdout and "{{" not in result.stdout

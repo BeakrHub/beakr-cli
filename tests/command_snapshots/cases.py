@@ -156,7 +156,7 @@ CASES: list[SnapshotCase] = [
         "kb", "cat", PAGE, "--rev", "6", "--project", PROJECT,
         variants={"POST /v1/knowledge/wiki/command": "cat_rev"},
     ),
-    c("kb-search", "kb", "search", "thermostable lead", "--project", PROJECT),
+    c("kb-search", "kb", "search", "--pages", "thermostable lead", "--project", PROJECT),
     c("kb-grep", "kb", "grep", "NW-217", "--project", PROJECT),
     c("documents-search", "documents", "search", "heat-stable lead", "--project", PROJECT),
     # One recorded documents reply (a search) answers all four commands.

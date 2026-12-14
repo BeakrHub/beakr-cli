@@ -554,6 +554,8 @@ def test_kb_commands_that_print_api_fields_write_no_hidden_character(
     }
     listing = {"data": [hit], "next_cursor": None, "has_more": False}
     respx.get(url__regex=rf"{API}/v1/knowledge/wiki/search.*").respond(json=listing)
+    fact = {"type": "text", "text": f"== roadmap\n[aaaaaaaa:4] {hostile} › Owner: {hostile}"}
+    respx.post(f"{API}/v1/knowledge/wiki/command").respond(json={"content": [fact]})
     respx.get(url__regex=rf"{pages}(\?.*)?$").respond(json=listing)
     respx.get(f"{pages}/{PAGE}").respond(json={**hit, "project_id": PROJECT})
     proposal = {
@@ -567,6 +569,7 @@ def test_kb_commands_that_print_api_fields_write_no_hidden_character(
     respx.get(f"{API}/v1/knowledge/wiki/proposals/{PROPOSAL}").respond(json=proposal)
 
     for arguments in (
+        ["search", "roadmap", "--pages"],
         ["search", "roadmap"],
         ["ls", "--project", PROJECT],
         ["proposals", "show", PROPOSAL],

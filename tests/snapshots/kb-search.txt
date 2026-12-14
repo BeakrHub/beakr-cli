@@ -1,4 +1,4 @@
-$ beakr kb search 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4 --json
+$ beakr kb search --pages 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4 --json
 > GET /v1/knowledge/wiki/search?limit=10&project_id=4dd25154-0d80-44ab-b4c2-167319bfacb4&q=thermostable lead
 [exit 0]
 --- stdout
@@ -31,7 +31,7 @@ $ beakr kb search 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bf
 --- stderr
 
 
-$ beakr kb search 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4
+$ beakr kb search --pages 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4
 > GET /v1/knowledge/wiki/search?limit=10&project_id=4dd25154-0d80-44ab-b4c2-167319bfacb4&q=thermostable lead
 [exit 0]
 --- stdout
@@ -45,7 +45,7 @@ Decision: Helios Lead Selection  score=0.67
 --- stderr
 
 
-$ beakr kb search 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4
+$ beakr kb search --pages 'thermostable lead' --project 4dd25154-0d80-44ab-b4c2-167319bfacb4
 > GET /v1/knowledge/wiki/search?limit=10&project_id=4dd25154-0d80-44ab-b4c2-167319bfacb4&q=thermostable lead
 [exit 0]
 --- stdout

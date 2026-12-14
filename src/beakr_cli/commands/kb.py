@@ -31,6 +31,7 @@ from beakr_cli.cited_answer import print_research_result, research_lines
 from beakr_cli.commands import kb_author_filters as author
 from beakr_cli.compact import cell, next_page_hint, print_compact
 from beakr_cli.errors import EXIT_ERROR, EXIT_USAGE, exit_code_for
+from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards
 from beakr_cli.kb_shell_hints import DoorCall, next_lines, shell_acknowledgement, shell_reply
 from beakr_cli.output import (
     console,
@@ -358,7 +359,12 @@ def _incomplete_listing_notice(shown: int, continue_with: str | None) -> str:
 
 @app.command()
 def cat(
-    page: str = typer.Argument(help="Page title or UUID."),
+    page: str = typer.Argument(
+        help="Page title, UUID, or a fact's address (2ea42e2f:31). `-` reads several from stdin."
+    ),
+    need: str | None = typer.Option(
+        None, "--for", help="What you need from the card: only its lines that answer, best first."
+    ),
     rev: int | None = typer.Option(None, "--rev", "-r", help="Specific revision number."),
     section_id: str | None = typer.Option(
         None, "--section-id", help="Read only this section (the id a cut read names)."
@@ -405,6 +411,10 @@ def cat(
 ) -> None:
     """Read a knowledge base page's content, with its citations as readable references.
 
+    --for "a need" prints only the lines of a long card that answer it. `-` reads
+    pages or addresses from stdin, one per line, up to 10 cards:
+    beakr kb search --ids "a need" | head -5 | beakr kb cat -
+
     The text is the Knowledge door's `cat`, as the MCP tool shows it: each
     {{key}} citation is the name of what it cites, and the cited documents are
     listed after it. A read cut to the response budget says so (Coverage) and
@@ -418,6 +428,16 @@ def cat(
     if source_offset is not None and not full:
         err_console.print("--source-offset pages the records of a --full read; add --full.")
         raise typer.Exit(EXIT_USAGE)
+    whole = not (
+        rev is not None or section_id or lines or outline or full or ledger or raw or json_out
+    )
+    if page == "-" or need is not None:
+        if not whole:
+            err_console.print("`-` and --for read the card's text: drop the other options.")
+            raise typer.Exit(EXIT_USAGE)
+        _cat_many(page, need, project=project, mine=mine)
+        return
+    card = card_of(page)
     if raw and (
         rev is not None or section_id is not None or lines is not None or outline or full or ledger
     ):
@@ -426,11 +446,15 @@ def cat(
             "--outline, --full and --ledger, or drop --raw for the bounded read."
         )
         raise typer.Exit(EXIT_USAGE)
-    page_data = _resolve_page(page, project=project, mine=mine)
+    # A fact's address names its card by id, which the door resolves itself.
+    page_data = {"id": card} if card != page else _resolve_page(page, project=project, mine=mine)
     if not page_data:
         return
 
     if raw:
+        if card != page:
+            err_console.print("--raw takes a page title or a full id, not a fact's address.")
+            raise typer.Exit(EXIT_USAGE)
         with get_sdk() as sdk:
             source_list = sdk.knowledge.pages.sources(str(page_data["id"]))
         print_json({**page_data, "sources": source_list})
@@ -452,6 +476,23 @@ def cat(
         ledger=True if ledger else None,
         source_offset=source_offset,
     )
+
+
+def _cat_many(page: str, need: str | None, *, project: str | None, mine: bool) -> None:
+    """``cat -`` (pages from stdin) and ``cat --for`` (the lines that answer a need)."""
+    refs = piped_cards(sys.stdin) if page == "-" else [card_of(page)]
+    if not refs:
+        err_console.print(
+            "Nothing came in on stdin: pipe page titles, ids or addresses, one a line."
+        )
+        raise typer.Exit(EXIT_USAGE)
+    for place, ref in enumerate(refs):
+        if place:
+            sys.stdout.write("\n")
+        if need is not None:
+            _door_read("find", project=project, mine=mine, json_out=False, query=need, page=ref)
+        else:
+            _door_read("cat", project=project, mine=mine, json_out=False, page=ref)
 
 
 # ---------------------------------------------------------------------------
@@ -567,12 +608,34 @@ def _door_print(
     ``source_mode`` is how the Sources list closing the text is printed
     (``none``, ``brief`` or ``full``; None: as the command always printed it).
     """
+    with get_sdk() as sdk:
+        result = sdk.knowledge.command(command, scope=scope, check=False, **arguments)
+    _print_door_result(
+        command,
+        result,
+        arguments,
+        scope=scope,
+        json_out=json_out,
+        flags=flags,
+        source_mode=source_mode,
+    )
+
+
+def _print_door_result(
+    command: str,
+    result: dict,
+    arguments: dict[str, Any],
+    *,
+    scope: str | None,
+    json_out: bool = False,
+    flags: tuple[str, ...] = (),
+    source_mode: str | None = None,
+) -> None:
+    """A Knowledge door reply already read, printed as :func:`_door_print` describes."""
     from beakr_sdk.sources import public_source
 
     from beakr_cli.mcp_render import SOURCE_MODE_KEY
 
-    with get_sdk() as sdk:
-        result = sdk.knowledge.command(command, scope=scope, check=False, **arguments)
     outcome = result.get("outcome") if isinstance(result.get("outcome"), dict) else {}
     outline = command == "cat" and bool(arguments.get("outline"))
     if json_out and outline:
@@ -670,20 +733,100 @@ def sections(
 
 @app.command()
 def search(
-    query: str = typer.Argument(help="Search query."),
-    limit: int = typer.Option(10, "--limit", "-n", help="Max results."),
-    json_out: bool = typer.Option(False, "--json", "-j", help="Output raw JSON."),
+    query: list[str] = typer.Argument(
+        help="What you need, in plain words. Quote each need; up to 8 in one call."
+    ),
+    card: str | None = typer.Option(
+        None, "--card", help="Answer from this one card (title or id), not from every card."
+    ),
+    page_type: str | None = typer.Option(
+        None, "--type", "-t", help="Only cards of this type (e.g. person, decision)."
+    ),
+    limit: int | None = typer.Option(
+        None, "--limit", "-n", help="Max facts per need (default 18, at most 60)."
+    ),
+    per_card: int | None = typer.Option(
+        None, "--per-card", help="Max facts from one card per need (default 3, at most 12)."
+    ),
+    ids: bool = typer.Option(
+        False,
+        "--ids",
+        "-l",
+        help="Only the facts' addresses, the best of each need first, for `beakr kb cat -`.",
+    ),
+    pages: bool = typer.Option(
+        False, "--pages", help="List matching pages instead of facts (what search printed before)."
+    ),
+    sources: str | None = typer.Option(
+        None,
+        "--sources",
+        click_type=click.Choice(["none", "brief", "full"]),
+        help="The cited documents closing the reply, each with the command that opens it.",
+    ),
+    json_out: bool = typer.Option(
+        False, "--json", "-j", help="The matching pages as JSON (one query), as before."
+    ),
     project: str | None = _project_opt,
     mine: bool = _mine_opt,
 ) -> None:
-    """Find pages that contain your words, with the part of each page that matched.
+    """Find the facts that answer, one per line, best first, across every card.
 
-    A page matches when its title or text holds every word of the query. When no
-    page does, the search ranks pages by meaning instead and says when even the
-    best match is weak. `beakr kb sections` always ranks every section by meaning
-    and warns when all of them are weak matches, so it can still answer a question
-    worded unlike the pages; use it for the exact section and its cited passage.
+    Ask for several things at once: beakr kb search "first need" "second need".
+    Each line is [card:line], the card, the field and its value, with its date
+    and source, whether a source disputes it, and any other value on record. The
+    reply ends with the cited sources and the command that opens each one.
+
+    Ranked by meaning and by words together, so ask in plain words; use
+    `beakr kb grep` for an exact id or phrase and `beakr kb sections` for a whole
+    passage. An address opens its card: beakr kb cat 2ea42e2f:31. Pipe them with
+    --ids: beakr kb search --ids "a need" | head -5 | beakr kb cat -
+
+    --pages and --json list pages instead: a page matches when its title or text
+    holds every word of the query, or by meaning when no page does.
     """
+    if pages or json_out:
+        if card or page_type or per_card is not None or ids or sources:
+            err_console.print(
+                "--pages and --json list pages: drop --card, --type, --per-card, --ids "
+                "and --sources."
+            )
+            raise typer.Exit(EXIT_USAGE)
+        _search_pages(
+            " ".join(query), limit=limit or 10, json_out=json_out, project=project, mine=mine
+        )
+        return
+    scope = _project_id(project=project, mine=mine)
+    arguments = {
+        "queries": query,
+        "page": card,
+        "page_type": page_type,
+        "limit": limit,
+        "per_card": per_card,
+    }
+    with get_sdk() as sdk:
+        result = sdk.knowledge.command("find", scope=scope, check=False, **arguments)
+    outcome = result.get("outcome") if isinstance(result.get("outcome"), dict) else {}
+    if outcome.get("error_code") == "unknown_command":
+        # A server that does not serve `find` yet: the page listing it does serve.
+        if card or ids:
+            err_console.print("This Beakr server does not support --card or --ids on search yet.")
+            raise typer.Exit(EXIT_ERROR)
+        _search_pages(
+            " ".join(query), limit=limit or 10, json_out=False, project=project, mine=mine
+        )
+        return
+    if ids and outcome.get("status") != "error":
+        for address in fact_addresses(result_text(result)):
+            sys.stdout.write(address + "\n")
+        return
+    _print_door_result("find", result, arguments, scope=scope, source_mode=sources)
+
+
+def _search_pages(
+    query: str, *, limit: int, json_out: bool, project: str | None, mine: bool
+) -> None:
+    """The page listing: ``kb search --pages`` and ``--json``, and the answer of a server
+    that does not serve ``find``."""
     project_id = _project_id(project=project, mine=mine)
     with get_sdk() as sdk:
         data = sdk.knowledge.pages.search(query, project_id=project_id, limit=limit)
@@ -727,6 +870,12 @@ def _search_lines(results: list[dict]) -> list[str]:
 def grep(
     pattern: str = typer.Argument(help="Literal text (or a regex with --regex)."),
     regex: bool = typer.Option(False, "--regex", "-E", help="Treat the pattern as a regex."),
+    fixed: bool = typer.Option(
+        False, "--fixed-strings", "-F", help="Literal text, even when it holds a `|`."
+    ),
+    ignore_case: bool = typer.Option(
+        False, "--ignore-case", "-i", help="Case is always ignored; accepted as grep's flag."
+    ),
     context: int | None = typer.Option(
         None, "--context", "-C", help="Lines of context around each match (max 10)."
     ),
@@ -755,6 +904,9 @@ def grep(
 ) -> None:
     """Find the lines that contain a word, id or exact name, with the section they are in.
 
+    Case is ignored. "a|b|c" finds any of the words, as in grep -E; -F searches
+    for the text as typed.
+
     -l lists only the pages that match and -c only counts the matches (the
     door's output_mode files_with_matches and count); --title searches page
     titles. A long listing ends "continue with after_title=...
@@ -764,6 +916,11 @@ def grep(
     if files_with_matches and count:
         err_console.print("Give --files-with-matches or --count, not both.")
         raise typer.Exit(EXIT_USAGE)
+    if regex and fixed:
+        err_console.print("Give --regex or --fixed-strings, not both.")
+        raise typer.Exit(EXIT_USAGE)
+    if not regex and not fixed and (either := any_of(pattern)):
+        pattern, regex = either, True
     _door_read(
         "grep",
         project=project,

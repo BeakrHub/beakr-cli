@@ -1982,7 +1982,7 @@
       "type": "string"
      },
      {
-      "description": "Who the link is for. A label only: Beakr never contacts them.",
+      "description": "Who the link is for. A label only, unless the link is members-only; Beakr never contacts them.",
       "name": "recipient",
       "required": false,
       "type": "object"
@@ -2027,6 +2027,12 @@
       "name": "label",
       "required": false,
       "type": "string"
+     },
+     {
+      "description": "Make the link members-only: it opens only for one of these members of your organization (each a `user_id`, or an `email` that is a member's login email), signed in to Beakr as themself, and never for anyone else holding it. The first of them to open it takes it, and its interview and answers are recorded as theirs (`taken_by`). Up to 20. Omitted: anyone holding the link can open it, and `label` is only a label.",
+      "name": "members",
+      "required": false,
+      "type": "object"
      },
      {
       "description": "Password the participant must enter (at least 8 characters).",
@@ -3982,7 +3988,8 @@
        "suggest_parent",
        "help",
        "query",
-       "orient"
+       "orient",
+       "find"
       ],
       "name": "command",
       "required": true,
@@ -4206,8 +4213,21 @@
       "type": "string"
      },
      {
+      "description": "find: the most facts from one card per need (default 3, at most 12).",
+      "name": "per_card",
+      "required": false,
+      "type": "integer"
+     },
+     {
       "description": "Title prefix (for completions).",
       "name": "prefix",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+      "multiple": true,
+      "name": "queries",
       "required": false,
       "type": "string"
      },
