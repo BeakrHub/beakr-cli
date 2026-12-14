@@ -51,7 +51,15 @@ FIXES: dict[str, str] = {
     ),
     "integration_not_connected": (
         "Call integrations command='list' for the integrations and connector_ids you can "
-        "use; an integration missing there must be connected in Beakr first."
+        "use. For a service missing there, use your client's own connector for it, if it "
+        "has one."
+    ),
+    # A credential without integrations:read (the stdio server's API key; the
+    # hosted endpoint refuses such a call before the tool runs).
+    "insufficient_scope": (
+        "This credential lacks integrations:read. Use a key or sign-in granted it "
+        "(Settings, Developer) to read connected services through Beakr, or read the "
+        "service with your client's own connector, if it has one."
     ),
     "invalid_tool_arguments": (
         "Call integrations command='describe' with this tool for its input schema, then "
@@ -177,19 +185,100 @@ def _connections(row: dict[str, Any]) -> str:
     return labels[0] if labels else "no connected account"
 
 
-def tool_list(rows: list[dict[str, Any]]) -> str:
-    """One page of ``GET /v1/integrations/tools``, a line per tool under its integration."""
-    if not rows:
+#: How a person names the service a ``provider`` filter names: the engine's
+#: ``beakr.core.providers.DB_TO_DISPLAY`` keyed without its ``:nango`` suffix,
+#: plus the connect names (``google_drive``). A test holds the two equal.
+SERVICE_NAMES: dict[str, str] = {
+    "s3": "Amazon S3",
+    "gdrive": "Google Drive",
+    "google_drive": "Google Drive",
+    "dropbox": "Dropbox",
+    "notion": "Notion",
+    "one-drive": "OneDrive",
+    "onedrive": "OneDrive",
+    "gmail": "Gmail",
+    "gcalendar": "Google Calendar",
+    "slack": "Slack",
+    "outlook": "Outlook",
+    "sharepoint": "SharePoint",
+    "github": "GitHub",
+    "confluence": "Confluence",
+    "jira": "Jira",
+    "zotero": "Zotero",
+    "overleaf": "Overleaf",
+    "smartsheet": "Smartsheet",
+    "box": "Box",
+    "labguru": "LabGuru",
+    "labarchives": "LabArchives",
+    "benchling": "Benchling",
+    "benchling_desktop": "Benchling",
+    "microsoft-teams": "Microsoft Teams",
+    "microsoft_teams": "Microsoft Teams",
+    "netsuite": "NetSuite",
+    "linear": "Linear",
+    "wandb": "Weights & Biases",
+    "granola": "Granola",
+}
+
+
+def _service(provider: str | None) -> str:
+    """The service a ``provider`` filter names, as a person says it (``gdrive`` is Google Drive)."""
+    slug = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
+    return SERVICE_NAMES.get(slug.lower(), slug)
+
+
+def nothing_connected(provider: str | None = None, connector_id: str | None = None) -> str:
+    """What ``list`` answers when no connected service is readable here (Octant R6).
+
+    The agent is told where else to read the service, never sent to connect it
+    in Beakr first: an agent that did sent a person off to connect Slack in
+    Beakr to read one Slack DM her client could already read. A ``connector_id``
+    filter that matches nothing says only that, since other accounts may be
+    readable.
+    """
+    service = _service(provider)
+    if connector_id:
         return (
-            "No integration tools: none of the integrations this connection may read is "
-            "connected. Connect one in Beakr, then list again."
+            f"No integration tools for connector_id {_one_line(connector_id, 80)}"
+            f"{f' and {service}' if service else ''}: it names no connected account this "
+            "credential may read. Call integrations command='list' without connector_id for "
+            "the accounts you can use."
         )
+    if service:
+        return (
+            f"No {service} tools: {service} is not connected in Beakr for this person, or "
+            f"this credential may not read it. Read {service} with your client's own "
+            f"{service} connector, if it has one."
+        )
+    return (
+        "No integration tools: nothing is connected in Beakr for this person that this "
+        "credential may read. To read Slack, Drive, Gmail or another service, use your "
+        "client's own connector for it, if it has one."
+    )
+
+
+def tool_list(
+    rows: list[dict[str, Any]],
+    provider: str | None = None,
+    *,
+    connector_id: str | None = None,
+    first_page: bool = True,
+) -> str:
+    """One page of ``GET /v1/integrations/tools``, a line per tool under its integration.
+
+    ``provider`` and ``connector_id`` are the filters the page was asked with,
+    and ``first_page`` whether it was the first: they word an empty page.
+    """
+    if not rows:
+        if not first_page:
+            return "No more integration tools."
+        return nothing_connected(provider, connector_id)
     lines = ["Integration tools you can call (read-only), by connected integration:"]
-    provider = None
+    current = None
     for row in rows:
-        if row.get("provider") != provider:
-            provider = row.get("provider")
-            lines.append(f"\n{provider} -- {_connections(row)}")
+        if row.get("provider") != current:
+            current = row.get("provider")
+            lines.append(f"\n{current} -- {_connections(row)}")
         lines.append(
             f"- {row.get('name')} {_argument_names(row.get('input_schema'))}: "
             f"{_summary(row.get('description'))}"
