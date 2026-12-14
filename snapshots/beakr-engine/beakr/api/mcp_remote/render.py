@@ -459,6 +459,65 @@ def _read_call(record: dict[str, Any]) -> str:
     )
 
 
+#: An ``integrations`` call as Beakr itself prints it, after one of its own
+#: lead-ins: a Sources line (`` · read with integrations command='call' ...``),
+#: a Knowledge ``fetch:`` line, read_file's refusal of a connected item (``Re-read
+#: it with ...``). Its arguments are the provider's own scalar ids. Only these
+#: are rewritten: the same words inside Knowledge prose or a file's text are the
+#: source's, and must come back as stored.
+_INTEGRATIONS_CALL = re.compile(
+    r"(?P<lead>\u00b7 read with |fetch: |Re-read it with )integrations command='call' "
+    r"tool='(?P<tool>[A-Za-z0-9_]+)' arguments=(?P<arguments>\{[^{}]*\})"
+)
+#: The Knowledge ``next`` step that says to make such a call
+#: (``kb_result_coverage._OUTSIDE_NEXT_ON_SUCCESS``).
+_FETCH_STEP = "making the integrations call its `fetch:` line gives, as written"
+#: How a person names the service a connected item's read tool belongs to (its
+#: prefix: ``gcalendar_get_event``); else the prefix as it is.
+_READ_TOOL_SERVICES = {
+    "box": "Box",
+    "confluence": "Confluence",
+    "drive": "Google Drive",
+    "dropbox": "Dropbox",
+    "gcalendar": "Google Calendar",
+    "github": "GitHub",
+    "gmail": "Gmail",
+    "granola": "Granola",
+    "jira": "Jira",
+    "linear": "Linear",
+    "notion": "Notion",
+    "onedrive": "OneDrive",
+    "outlook": "Outlook",
+    "sharepoint": "SharePoint",
+    "slack": "Slack",
+}
+
+
+def without_integrations_calls(text: str) -> str:
+    """``text`` with each ``integrations`` call Beakr printed pointed at the client's own connector.
+
+    For a connection that is not offered the ``integrations`` tool (Octant R6),
+    so a reply never sends its agent to a tool it cannot see. The provider and
+    its own ids stay, since the client's connector needs them (a share link's
+    id is refused): ``read it with your client's own Granola connector, if it
+    has one: {"note_id": "not_..."}``. Only a call after one of Beakr's own
+    lead-ins is rewritten (:data:`_INTEGRATIONS_CALL`).
+    """
+
+    def own(match: re.Match[str]) -> str:
+        prefix = match["tool"].split("_", 1)[0]
+        service = _READ_TOOL_SERVICES.get(prefix, prefix)
+        lead = match["lead"].replace("read with ", "read it with ")
+        return f"{lead}your client's own {service} connector, if it has one: {match['arguments']}"
+
+    text = _INTEGRATIONS_CALL.sub(own, text)
+    return text.replace(
+        _FETCH_STEP,
+        "reading it with your client's own connector for that service, by the ids its "
+        "`fetch:` line gives",
+    )
+
+
 #: What each ``approval_state`` of a staged write means for the agent that made it.
 _APPROVAL_STATES = {
     "pending": "waiting for review; accept_proposal applies it only when the user asks",

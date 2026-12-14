@@ -132,7 +132,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read a file's text (PDF, Word, sheet, slides, text, or a canvas): the original a Knowledge citation points at. Use when you need the exact wording or a value the excerpt does not hold. Pass `artifact_id`: the file id (`read_file <id>` in a result's Sources, or location.file_id), a version id, a citation's reference (memo.pdf \u203a p. 7), or the file's path from a Sources line (deals/x/Closing/memo.docx). Add ' \u203a <unit>' (memo.pdf \u203a p. 7, book.xlsx \u203a sheet 2, B4:D9, notes.md \u203a lines 10-30) to get the window around that place. Pass `project` (a name or id) to open only a file in that project. Connected items (Slack, email, calendar, Jira, and files read through a drive connection) are not files: re-read one with the `integrations` call its Sources line gives. Long files and long pages come back in pieces: pass the `offset` a reply gives, with the same reference, to continue.",
+      "description": "Read a file's text (PDF, Word, sheet, slides, text, or a canvas): the original a Knowledge citation points at. Use when you need the exact wording or a value the excerpt does not hold. Pass `artifact_id`: the file id (`read_file <id>` in a result's Sources, or location.file_id), a version id, a citation's reference (memo.pdf \u203a p. 7), or the file's path from a Sources line (deals/x/Closing/memo.docx). Add ' \u203a <unit>' (memo.pdf \u203a p. 7, book.xlsx \u203a sheet 2, B4:D9, notes.md \u203a lines 10-30) to get the window around that place. Pass `project` (a name or id) to open only a file in that project. Connected items (Slack, email, calendar, Jira, and files read through a drive connection) are not files: re-read one as its Sources line says (the `integrations` call it gives, or your client's own connector). Long files and long pages come back in pieces: pass the `offset` a reply gives, with the same reference, to continue.",
       "name": "read_file",
       "surfaces": [
         "remote",
@@ -196,7 +196,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find Beakr tools beyond the ones listed: proposals and review flags, profile lookups, knowledge base statistics, past conversations, imports, the audit log, your connected integrations' read tools, project setup (create a project, write its profile, upload files, add members), and Beakr's version and update. Pass `search` to filter by name or description, or nothing to see them all. Each result gives the tool's name, description and input schema; call it by that name.",
+      "description": "Find Beakr tools beyond the ones listed: proposals and review flags, profile lookups, knowledge base statistics, past conversations, imports, the audit log, connected integrations' read tools (where any is readable), project setup (create a project, write its profile, upload files, add members), and Beakr's version and update. Pass `search` to filter by name or description, or nothing to see them all. Each result gives the tool's name, description and input schema; call it by that name.",
       "name": "discover_tools",
       "surfaces": [
         "remote",
