@@ -950,7 +950,10 @@ async def integrations(
             return _page_result(
                 _noted(
                     integration_results.tool_list(
-                        rows, (provider or "").strip() or None, first_page=_cursor(cursor) is None
+                        rows,
+                        (provider or "").strip() or None,
+                        connector_id=connector,
+                        first_page=_cursor(cursor) is None,
                     ),
                     reduced,
                 ),
@@ -1034,6 +1037,8 @@ async def discover_tools(search: str = "") -> str | dict[str, Any]:
 
     # The base class lists every registered tool, whatever the listing mode.
     every = await MCPServer.list_tools(_SERVER)
+    # Not a tool this credential's check left out of the listing (Octant R6).
+    unlisted = getattr(_SERVER, "unlisted_for_credential", lambda: set())()
     found = [
         {
             "name": tool.name,
@@ -1042,7 +1047,9 @@ async def discover_tools(search: str = "") -> str | dict[str, Any]:
             "read_only": bool(tool.annotations and tool.annotations.read_only_hint),
         }
         for tool in every
-        if tool.name not in eager and _matches(words, tool.name, tool.description)
+        if tool.name not in eager
+        and tool.name not in unlisted
+        and _matches(words, tool.name, tool.description)
     ]
     # In the eager listing mode the tools found join the listing, so a client
     # that calls only listed tools (Claude Code) can call them next.

@@ -194,6 +194,14 @@ def instructions(hidden: Collection[str] = ()) -> str:
                 "services with your client's own connectors, if it has them. A service the "
                 "person connects in Beakr later shows the tool once the agent restarts."
             )
+        elif tool_surface.NO_INTEGRATIONS_SCOPE in hidden:
+            # Connecting a service would not bring the tool back: no restart promise.
+            integrations = (
+                " This credential may not read connected services in Beakr (it lacks "
+                "integrations:read), so Beakr's `integrations` tool is not listed: read "
+                "Slack, Drive, Gmail and other services with your client's own connectors, "
+                "if it has them."
+            )
         else:
             integrations = (
                 " This Beakr reads no connected service: read Slack, Drive, Gmail and other "

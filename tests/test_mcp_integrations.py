@@ -245,6 +245,21 @@ async def test_an_empty_list_for_one_service_names_that_service() -> None:
 
 
 @respx.mock
+async def test_an_empty_page_for_one_connector_id_is_not_read_as_nothing_connected() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "connector_id": "c9"})
+    assert text.startswith("No integration tools for connector_id c9: it names no connected")
+    assert "without connector_id" in text and "nothing is connected" not in text
+
+
+@respx.mock
+async def test_an_empty_list_names_a_service_as_people_do() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "gdrive"})
+    assert text.startswith("No Google Drive tools: Google Drive is not connected in Beakr")
+
+
+@respx.mock
 async def test_an_empty_later_page_is_not_read_as_nothing_connected() -> None:
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "cursor": "c2"})
