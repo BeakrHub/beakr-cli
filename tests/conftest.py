@@ -161,6 +161,14 @@ def capabilities_unread(request, monkeypatch):
     # The read a served client's listing waits for in the background (B10).
     monkeypatch.setattr(tool_surface.TieredMCPServer, "_read_unserved", nothing_unserved)
 
+    async def every_integration_readable(self):
+        return set()
+
+    # The credential's integrations check (Octant R6): the tool stays listed.
+    monkeypatch.setattr(
+        tool_surface.TieredMCPServer, "_read_credential_unlisted", every_integration_readable
+    )
+
 
 @pytest.fixture
 def capture_consented(monkeypatch):
