@@ -213,3 +213,92 @@ async def test_the_instructions_name_integrations_only_where_it_is_listed(monkey
         await mcp_server.mcp.fit_instructions()
     assert "integrations" in listed
     assert "'integrations' reads one connected service" in (mcp_server.mcp.instructions or "")
+
+
+# -- Octant R6: an empty answer points at the client's own connector --------------------
+#
+# An agent read "Connect one in Beakr" from an empty list and sent its person
+# off to connect Slack in Beakr to read a Slack DM her client could already
+# read. The answer now says nothing readable is connected here and to use the
+# client's own connector; it never sends the person to Beakr first.
+
+
+@respx.mock
+async def test_an_empty_list_says_to_use_the_clients_own_connector() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    result, text = await _call({"command": "list"})
+    assert not result.is_error
+    assert text.startswith(
+        "No integration tools: nothing is connected in Beakr for this person that this "
+        "credential may read."
+    )
+    assert "use your client's own connector for it, if it has one" in text
+    assert "Connect one in Beakr" not in text and "connect it" not in text.lower()
+
+
+@respx.mock
+async def test_an_empty_list_for_one_service_names_that_service() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "slack:nango"})
+    assert text.startswith("No Slack tools: Slack is not connected in Beakr for this person")
+    assert "Read Slack with your client's own Slack connector, if it has one." in text
+
+
+@respx.mock
+async def test_an_empty_page_for_one_connector_id_is_not_read_as_nothing_connected() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "connector_id": "c9"})
+    assert text.startswith("No integration tools for connector_id c9: it names no connected")
+    assert "without connector_id" in text and "nothing is connected" not in text
+
+
+@respx.mock
+async def test_an_empty_list_names_a_service_as_people_do() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "gdrive"})
+    assert text.startswith("No Google Drive tools: Google Drive is not connected in Beakr")
+
+
+@respx.mock
+async def test_an_empty_later_page_is_not_read_as_nothing_connected() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "cursor": "c2"})
+    assert text.startswith("No more integration tools.")
+
+
+@respx.mock
+async def test_a_service_that_is_not_connected_points_at_the_clients_connector() -> None:
+    respx.post(f"{API}/v1/integrations/tools/slack_list_messages/call").respond(
+        404,
+        json={
+            "error": {
+                "code": "integration_not_connected",
+                "message": "slack_list_messages reads slack:nango, and the caller has no "
+                "connected account of it this credential may use.",
+                "fix": "Connect the integration (`POST /v1/integrations/{provider}/connect`).",
+            }
+        },
+    )
+    _, text = await _call({"command": "call", "tool": "slack_list_messages"})
+    error = json.loads(text)
+    assert error["fix"] == FIXES["integration_not_connected"]
+    assert "your client's own connector" in error["fix"]
+    assert "connected in Beakr first" not in error["fix"] and "POST" not in error["fix"]
+
+
+@respx.mock
+async def test_a_key_without_integrations_read_is_told_where_else_to_read() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(
+        403,
+        json={
+            "error": {
+                "code": "insufficient_scope",
+                "message": "This credential lacks the integrations:read scope.",
+            }
+        },
+    )
+    result, text = await _call({"command": "list"})
+    assert result.is_error
+    error = json.loads(text)
+    assert error["error_code"] == "insufficient_scope"
+    assert "integrations:read" in error["fix"] and "your client's own connector" in error["fix"]

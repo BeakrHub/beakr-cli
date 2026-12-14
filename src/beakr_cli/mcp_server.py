@@ -44,8 +44,8 @@ _INSTRUCTIONS_TEMPLATE = (
     "Beakr is this organization's shared memory: what the team knows, decided and is "
     "working on, with the source behind every claim. It holds Knowledge (a map of cards "
     "for people, organizations, projects, decisions and events, each with dated Facts, "
-    "Connections and Findings), the original files, and live access to connected "
-    "services. Use it in both directions: read it before you answer or act on anything "
+    "Connections and Findings){services} Use it in both directions: read it before you "
+    "answer or act on anything "
     "about the organization, and write back what you learn so the next person or agent "
     "starts from it.\n\n"
     "READ with knowledge_base, narrowest read first, and cite what you use. A fact, a "
@@ -69,8 +69,8 @@ _INSTRUCTIONS_TEMPLATE = (
     "when it is known (deals/acme/memo.pdf \u203a p. 7), and each Sources "
     "line names where a document lives and every place cited in it: read_file with that "
     "path \u203a place or a file id opens the original there. A cited message, email, "
-    "event or comment is dated by its own time: re-read it with the exact `integrations` "
-    "call its source line gives (its url opens it for a person). Check a "
+    "event or comment is dated by its own time: re-read it with {reread} (its url opens "
+    "it for a person). Check a "
     "decisive value in the file; when the file and a card disagree, the file wins. In a "
     "code cell (Codex), print "
     "only the result's text and make one Knowledge call per cell. Where 'research' is "
@@ -174,15 +174,39 @@ def instructions(hidden: Collection[str] = ()) -> str:
             " 'context' once at the start of a task for the user's profiles, memories "
             "and skills; 'skills' to read a SKILL.md before following it."
         )
-    # A self-hosted installation leaves integrations out, and with them the tool.
-    integrations = (
-        ""
-        if "integrations" in hidden
-        else (
+    # A self-hosted installation without integrations leaves the tool out, and
+    # so does a credential that reads no connected service (Octant R6): the
+    # agent is told where else to read one, never sent to a tool it cannot see.
+    if "integrations" not in hidden:
+        services = ", the original files, and live access to connected services."
+        reread = "the exact `integrations` call its source line gives"
+        integrations = (
             " 'integrations' reads one connected service (Slack, Drive, Gmail, Jira, ...) "
             "live: command='list' for its read tools, then command='call'."
         )
-    )
+    else:
+        services = " and the original files."
+        reread = "your client's own connector for that service, if it has one"
+        if tool_surface.NOTHING_CONNECTED in hidden:
+            integrations = (
+                " Nothing is connected in Beakr that this credential may read, so Beakr's "
+                "`integrations` tool is not listed: read Slack, Drive, Gmail and other "
+                "services with your client's own connectors, if it has them. A service the "
+                "person connects in Beakr later shows the tool once the agent restarts."
+            )
+        elif tool_surface.NO_INTEGRATIONS_SCOPE in hidden:
+            # Connecting a service would not bring the tool back: no restart promise.
+            integrations = (
+                " This credential may not read connected services in Beakr (it lacks "
+                "integrations:read), so Beakr's `integrations` tool is not listed: read "
+                "Slack, Drive, Gmail and other services with your client's own connectors, "
+                "if it has them."
+            )
+        else:
+            integrations = (
+                " This Beakr reads no connected service: read Slack, Drive, Gmail and other "
+                "services with your client's own connectors, if it has them."
+            )
     # Setting a project up, where the installation lets this credential create projects.
     setup = (
         ""
@@ -196,6 +220,8 @@ def instructions(hidden: Collection[str] = ()) -> str:
     # The two boundary rules and the three session modes come last, as on the hosted server.
     return (
         _INSTRUCTIONS_TEMPLATE.replace("{integrations}", integrations)
+        .replace("{services}", services)
+        .replace("{reread}", reread)
         .replace("{start}", start)
         .replace("{setup}", setup)
         + "\n\n"

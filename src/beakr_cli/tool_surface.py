@@ -239,6 +239,25 @@ RELEARN_SECONDS = 60.0
 #: once (B10): ``{base_url: {"unserved": [tool, ...], "read_at": iso}}``.
 INSTALLATIONS_FILE = "mcp-installations.json"
 
+#: The tool left out for a credential that reads no connected service (Octant R6).
+INTEGRATIONS_TOOL = "integrations"
+#: In the hidden set beside ``integrations`` when it is left out because
+#: nothing connected is readable with this credential (not because the
+#: installation lacks integrations): the instructions then say a service
+#: connected later shows the tool after a restart.
+NOTHING_CONNECTED = "integrations:nothing-connected"
+#: In the hidden set beside ``integrations`` when the credential lacks
+#: ``integrations:read``: connecting a service would not bring the tool back.
+NO_INTEGRATIONS_SCOPE = "integrations:no-scope"
+
+#: Seconds the ``initialize`` answer waits at start-up for the credential's
+#: integrations check, so its instructions name the tool only when it is listed.
+#: Past that it answers with the tool listed, and a later answer of the check
+#: updates the listing (``tools/list_changed``).
+CREDENTIAL_GRACE_SECONDS = 2.0
+#: The check's own timeout.
+CREDENTIAL_TIMEOUT_SECONDS = 5.0
+
 
 def _base_url() -> str | None:
     """The API this server calls (``BEAKR_API_URL``, the config, else production)."""
@@ -305,7 +324,10 @@ class TieredMCPServer(MCPServer):
       ``discover_tools`` finds a tool, which :meth:`reveal` adds to the listing;
     - tools this Beakr installation does not provide: those whose documented
       operations its public OpenAPI document leaves out, and any tool whose
-      call met the bare 404 of a route the server does not have (:meth:`hide`).
+      call met the bare 404 of a route the server does not have (:meth:`hide`);
+    - ``integrations`` for a credential that reads no connected service
+      (Octant R6), from one ``GET /v1/integrations/tools`` asked when the
+      server starts and kept for the process.
 
     Either change sends ``notifications/tools/list_changed``; the server
     declares ``tools.listChanged`` so clients re-read the listing.
@@ -347,6 +369,13 @@ class TieredMCPServer(MCPServer):
         self._options: InitializationOptions | None = None
         #: The context of the latest tools/list, to announce a changed listing on.
         self._listing_context: Context | None = None
+        # Whether this credential reads any connected service (Octant R6): asked
+        # once per process, when it starts serving, and kept.
+        #: What the credential's check leaves out, once it answered.
+        self._credential_unlisted: set[str] | None = None
+        #: Set when the check in flight ends; None when none is in flight.
+        self._credential_learning: anyio.Event | None = None
+        self._credential_read_started = -math.inf
 
     def initialization_options(self) -> InitializationOptions:
         """The ``initialize`` answer's options, declaring ``tools.listChanged``."""
@@ -390,6 +419,11 @@ class TieredMCPServer(MCPServer):
                     # Returns once the start holds the session's lock (no request yet).
                     await tasks.start(self._start_session, session)
                 self._read_installation_soon()
+                # One short wait before ``initialize`` is read: whether this
+                # credential reads any connected service decides whether the
+                # instructions name ``integrations`` (Octant R6).
+                self._read_credential_soon()
+                await self._credential_settled(CREDENTIAL_GRACE_SECONDS)
                 await self._lowlevel_server.run(read_stream, write_stream, self._options)
                 tasks.cancel_scope.cancel()
         finally:
@@ -417,11 +451,21 @@ class TieredMCPServer(MCPServer):
             return self._learned
         return self._remembered or set()
 
+    def _known_unlisted_for_credential(self) -> set[str]:
+        """What this credential's integrations check leaves out, as far as known yet."""
+        return self._credential_unlisted or set()
+
+    def unlisted_for_credential(self) -> set[str]:
+        """The tools this credential's check left out (``discover_tools`` skips them)."""
+        return self._known_unlisted_for_credential()
+
     def _refit_instructions(self) -> None:
         """Instructions naming only the tools listed now, in every answer still to come."""
         if self._instructions_for is None:
             return
-        text = self._instructions_for(self._hidden | self._known_unserved())
+        text = self._instructions_for(
+            self._hidden | self._known_unserved() | self._known_unlisted_for_credential()
+        )
         self._lowlevel_server.instructions = text
         if self._options is not None:
             # The ``initialize`` answer reads its options when it is sent.
@@ -455,6 +499,100 @@ class TieredMCPServer(MCPServer):
             self._learning = None
             done.set()
 
+    def _read_credential_soon(self) -> None:
+        """Start the credential's integrations check, unless answered, in flight or just tried."""
+        if (
+            self._tasks is None
+            or self._credential_unlisted is not None
+            or self._credential_learning is not None
+        ):
+            return
+        now = time.monotonic()
+        if now - self._credential_read_started < RELEARN_SECONDS:
+            return
+        self._credential_read_started = now
+        self._credential_learning = anyio.Event()
+        self._tasks.start_soon(self._read_credential, self._credential_learning)
+
+    async def _credential_settled(self, seconds: float) -> None:
+        """Wait up to ``seconds`` for the credential's check in flight, if any."""
+        learning = self._credential_learning
+        if learning is None:
+            return
+        with anyio.move_on_after(seconds):
+            await learning.wait()
+
+    async def _read_credential(self, done: anyio.Event) -> None:
+        try:
+            unlisted = await self._read_credential_unlisted()
+            if unlisted is None:
+                # Not answered: the tool stays listed; asked again later.
+                return
+            before = self._known_unlisted_for_credential()
+            self._credential_unlisted = unlisted
+            self._refit_instructions()
+            if unlisted != before:
+                await self._listing_changed(self._listing_context)
+        finally:
+            self._credential_learning = None
+            done.set()
+
+    async def _listed_for_credential(self) -> set[str]:
+        """What the credential's check leaves out of the listing, without waiting on it.
+
+        Outside :meth:`serve` (a direct call, a test) it is asked now and not
+        kept, as the installation's document is.
+        """
+        if self._tasks is None:
+            return await self._read_credential_unlisted() or set()
+        self._read_credential_soon()
+        return self._known_unlisted_for_credential()
+
+    async def _read_credential_unlisted(self) -> set[str] | None:
+        """What this credential cannot use (Octant R6), from one ``GET /v1/integrations/tools``.
+
+        ``integrations`` with :data:`NOTHING_CONNECTED` when the route lists
+        nothing for this credential (an agent offered the tool then read an
+        empty list and sent its person off to connect a service in Beakr that
+        its own client could already read), with :data:`NO_INTEGRATIONS_SCOPE`
+        when it refuses the credential for scope (no ``integrations:read``),
+        alone when the installation has no such route. Nothing when a tool is
+        listed or more pages follow; None when it could not be told
+        (unreachable, not signed in, another refusal), which keeps the tool
+        listed.
+        """
+        from beakr_sdk.errors import BeakrError
+
+        from beakr_cli.capabilities import NOT_PROVIDED_CODE
+        from beakr_cli.mcp_errors import error_fields
+        from beakr_cli.sdk import get_async_sdk
+
+        try:
+            # The person's own credential, with no agent session: the check
+            # must never join or start one (this engine records a session for
+            # any request that names one). A session that narrows what the
+            # person reads can only leave the tool listed where its calls find
+            # nothing, as before.
+            async with get_async_sdk(timeout=CREDENTIAL_TIMEOUT_SECONDS, scoped=False) as sdk:
+                page = await sdk.api.integrations.list_integration_tools(limit=1)
+        except BeakrError as exc:
+            response = getattr(exc, "response", None)
+            if response is None:
+                return None
+            code = error_fields(response).get("error_code")
+            if code == "insufficient_scope":
+                return {INTEGRATIONS_TOOL, NO_INTEGRATIONS_SCOPE}
+            if code == NOT_PROVIDED_CODE:
+                return {INTEGRATIONS_TOOL}
+            return None
+        except Exception:
+            return None
+        if isinstance(page, Mapping):
+            readable = bool(page.get("data")) or bool(page.get("has_more"))
+        else:
+            readable = bool(page)
+        return set() if readable else {INTEGRATIONS_TOOL, NOTHING_CONNECTED}
+
     async def _listed_unserved(self, names: list[str]) -> set[str]:
         """What the listing leaves out for the installation, without waiting on it.
 
@@ -475,7 +613,7 @@ class TieredMCPServer(MCPServer):
         if self._instructions_for is None:
             return
         names = [tool.name for tool in await super().list_tools()]
-        hidden = self._hidden | await self._unserved(names)
+        hidden = self._hidden | await self._unserved(names) | await self._listed_for_credential()
         self._lowlevel_server.instructions = self._instructions_for(hidden)
 
     async def reveal(self, names: list[str]) -> None:
@@ -608,7 +746,11 @@ class TieredMCPServer(MCPServer):
             else tool
             for tool in tools
         ]
-        hidden = self._hidden | await self._listed_unserved([tool.name for tool in tools])
+        hidden = (
+            self._hidden
+            | await self._listed_unserved([tool.name for tool in tools])
+            | await self._listed_for_credential()
+        )
         tools = [tool for tool in tools if tool.name not in hidden]
         if lists_every_tool():
             return tools + session_tools
@@ -654,8 +796,10 @@ class TieredMCPServer(MCPServer):
             )
         if context is None:
             context = Context(mcp_server=self, subscriptions=self._subscriptions)
-        # A document that could not be read at start-up is asked for again.
+        # A document (or credential check) that could not be read at start-up
+        # is asked for again.
         self._read_installation_soon()
+        self._read_credential_soon()
         call_context = _CALL_CONTEXT.set(context)
         # Writes are attributed to the agent that made them: the MCP client's
         # clientInfo, unless BEAKR_AGENT names one (sdk._agent).
