@@ -727,7 +727,7 @@ class TieredMCPServer(MCPServer):
         token = MCP_CLIENT_AGENT.set(self._client_agent())
         meta_token = MCP_REQUEST_META.set(self._request_meta())
         try:
-            return await self._call_tool(name, arguments)
+            return self._for_credential(name, await self._call_tool(name, arguments))
         except ToolError as exc:
             # A raised error leaves as its message (the MCP library sends
             # ``str(exc)`` as the reply's text), so it is shown the same way.
@@ -742,6 +742,33 @@ class TieredMCPServer(MCPServer):
             MCP_REQUEST_META.reset(meta_token)
             MCP_CLIENT_AGENT.reset(token)
             _CALL_CONTEXT.reset(call_context)
+
+    def _for_credential(self, name: str, result: Any) -> Any:
+        """``result``, its ``integrations`` calls pointed at the client's own connector
+        where this server leaves that tool out (Octant R6).
+
+        A Sources line, a research answer, a Knowledge ``fetch:`` line and
+        read_file's refusal of a connected item name the exact ``integrations``
+        call that re-reads it; an agent must never be sent to a tool it cannot
+        see. Decided from what this server knows already, never by asking.
+        """
+        if name == INTEGRATIONS_TOOL or not isinstance(result, CallToolResult):
+            # The tool's own replies (called by name): about itself, as they are.
+            return result
+        # mcp 2 names the field ``is_error`` (``isError`` is only its wire alias).
+        if name == "read_file" and not result.is_error:
+            # A file's own text, as stored; only read_file's refusals carry a
+            # call Beakr printed.
+            return result
+        left_out = self._hidden | self._known_unserved() | self._known_unlisted_for_credential()
+        if INTEGRATIONS_TOOL not in left_out:
+            return result
+        from beakr_cli.mcp_render import without_integrations_calls
+
+        for block in result.content:
+            if isinstance(block, TextContent) and "integrations" in block.text:
+                block.text = without_integrations_calls(block.text)
+        return result
 
     def _request_meta(self) -> Mapping[str, Any] | None:
         """The ``_meta`` of the tool call in progress; None outside a request."""
