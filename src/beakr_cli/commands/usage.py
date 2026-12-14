@@ -14,6 +14,7 @@ import sys
 from typing import Any
 from uuid import UUID
 
+import click
 import typer
 from beakr_sdk.errors import NotFoundError, PermissionDeniedError, ValidationError
 
@@ -60,15 +61,22 @@ def _report(sdk: Any, params: dict[str, Any]) -> dict[str, Any]:
     report: dict[str, Any] = {}
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
+    seen: set[str] = set()
     while True:
         page = sdk.request(
             "GET", "/v1/usage", params={**params, "limit": _PAGE_SIZE, "cursor": cursor}
         )
         report = report or dict(page)
         rows.extend(page.get("data") or [])
-        cursor = page.get("next_cursor")
-        if not (page.get("has_more") and cursor):
+        if not page.get("has_more"):
             break
+        cursor = page.get("next_cursor")
+        # Never a silently short report, and never an endless one.
+        if not cursor:
+            raise click.ClickException("The usage report said more rows follow but gave no cursor.")
+        if cursor in seen:
+            raise click.ClickException("The usage report repeated a page cursor; stopping.")
+        seen.add(cursor)
     report["data"] = rows
     report["next_cursor"], report["has_more"] = None, False
     return report
@@ -106,7 +114,11 @@ def usage(
         help="Only usage in this project (id, name or slug).",
         callback=project_ref_callback,
     ),
-    csv_out: bool = typer.Option(False, "--csv", help="Every row as CSV, for a spreadsheet."),
+    csv_out: bool = typer.Option(
+        False,
+        "--csv",
+        help="Every row as CSV, for a spreadsheet (a large organization's export takes a while).",
+    ),
     output: str | None = typer.Option(
         None, "--output", "-o", help="With --csv, write the CSV to this file."
     ),
@@ -117,13 +129,15 @@ def usage(
     `beakr usage -g user,project,day --org` lists, per person, project and day,
     the people active, their reads (searches, page views, research runs), their
     Knowledge writes (proposals, facts added, accepts, edits) and the model
-    calls, tokens and cost credited to them. The table shows reads as
-    searches/page views/research runs and writes as proposals/facts
-    added/accepts/edits; `--json` and `--csv` name every field.
+    calls and cost credited to them. The table shows reads as searches/page
+    views/research runs and writes as proposals/facts added/accepts/edits;
+    tokens appear in the total line. `--json` and `--csv` give every field.
     """
     dims = _dimensions(group_by)
     if output and not csv_out:
         raise typer.BadParameter("--output goes with --csv", param_hint="--output")
+    if csv_out and json_out:
+        raise typer.BadParameter("choose --csv or --json, not both", param_hint="--csv")
     params = _params(dims, start, end, org, project)
     with get_sdk() as sdk:
         if csv_out:
@@ -155,11 +169,11 @@ def usage(
                 users_by_name.setdefault(row["user_name"], set()).add(row.get("user"))
         shared = frozenset(name for name, users in users_by_name.items() if len(users) > 1)
 
-        def reads(row: dict[str, Any]) -> str:
+        def read_cells(row: dict[str, Any]) -> str:
             got = row.get("reads") or {}
             return "/".join(str(got.get(k, 0)) for k in ("searches", "page_views", "research_runs"))
 
-        def writes(row: dict[str, Any]) -> str:
+        def write_cells(row: dict[str, Any]) -> str:
             got = row.get("writes") or {}
             return "/".join(
                 str(got.get(k, 0)) for k in ("proposals", "facts_added", "accepts", "edits")
@@ -176,10 +190,16 @@ def usage(
             ],
             [
                 [
-                    *(short(_label(row, dim, shared_names=shared), 40) for dim in dims),
+                    *(
+                        # People and projects are never cut (whole=); the rest are short.
+                        _label(row, dim, shared_names=shared)
+                        if dim in ("user", "project")
+                        else short(_label(row, dim), 40)
+                        for dim in dims
+                    ),
                     str(row.get("active_users", 0)),
-                    reads(row),
-                    writes(row),
+                    read_cells(row),
+                    write_cells(row),
                     str(row.get("calls", 0)),
                     f"{row.get('cost_usd', 0):.4f}",
                 ]

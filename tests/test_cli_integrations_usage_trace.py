@@ -204,6 +204,31 @@ def test_usage_tells_two_people_with_one_name_apart(rendered):
     assert "Ada@example.com" in result.output and "ada2@example.com" in result.output
 
 
+@respx.mock
+def test_usage_refuses_a_page_that_says_more_follow_without_a_cursor():
+    respx.get(f"{API}/v1/usage").respond(
+        200, json={**_usage_page([_usage_row("Ada", "Assays", 1)]), "has_more": True}
+    )
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "no cursor" in result.output
+
+
+@respx.mock
+def test_usage_stops_on_a_repeated_cursor():
+    page = _usage_page([_usage_row("Ada", "Assays", 1)], cursor="same")
+    route = respx.get(f"{API}/v1/usage").respond(200, json=page)
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "repeated" in result.output
+    assert route.call_count == 2
+
+
+def test_usage_takes_csv_or_json_not_both():
+    result = runner.invoke(app, ["usage", "--csv", "--json"])
+    assert result.exit_code == 2
+
+
 def test_usage_rejects_an_unknown_grouping():
     result = runner.invoke(app, ["usage", "--group-by", "week"])
     assert result.exit_code == 2
