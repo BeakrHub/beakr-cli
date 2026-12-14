@@ -47,6 +47,9 @@ Each release lists the public API changes it supports, taken from the API change
   everyone (organization admins), `--project` one project, and `--csv` (with
   `--output FILE`) exports every row; on a terminal, control characters in
   names are shown, not run. It follows the report's pages.
+- **Installs beside beakr-sdk 0.10.** The CLI now takes
+  `beakr-sdk>=0.2.0,<0.11`. It needs nothing newer than 0.2.0, so an older SDK
+  already installed keeps working.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 
