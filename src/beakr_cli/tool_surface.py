@@ -810,7 +810,7 @@ class TieredMCPServer(MCPServer):
             # in the API's words, as the hosted server does.
             with session_notice.collecting() as notices, lock_confirm.confirming(confirmed):
                 result = await self._gated_call(name, arguments, agent)
-            return _with_notices(result, notices)
+            return self._for_credential(name, _with_notices(result, notices))
         except ToolError as exc:
             # A raised error leaves as its message (the MCP library sends
             # ``str(exc)`` as the reply's text), so it is shown the same way.
@@ -849,6 +849,28 @@ class TieredMCPServer(MCPServer):
         if refusal is not None:
             return _error_result(refusal)
         return await self._call_tool(name, arguments)
+
+    def _for_credential(self, name: str, result: Any) -> Any:
+        """``result``, its ``integrations`` calls pointed at the client's own connector
+        where this server leaves that tool out (Octant R6).
+
+        A Sources line, a research answer, a Knowledge ``fetch:`` line and
+        read_file's refusal of a connected item name the exact ``integrations``
+        call that re-reads it; an agent must never be sent to a tool it cannot
+        see. Decided from what this server knows already, never by asking.
+        """
+        if name == INTEGRATIONS_TOOL or not isinstance(result, CallToolResult):
+            # The tool's own replies (called by name): about itself, as they are.
+            return result
+        left_out = self._hidden | self._known_unserved() | self._known_unlisted_for_credential()
+        if INTEGRATIONS_TOOL not in left_out:
+            return result
+        from beakr_cli.mcp_render import without_integrations_calls
+
+        for block in result.content:
+            if isinstance(block, TextContent) and "integrations" in block.text:
+                block.text = without_integrations_calls(block.text)
+        return result
 
     def _request_meta(self) -> Any:
         """The running request's ``_meta``, when there is one."""

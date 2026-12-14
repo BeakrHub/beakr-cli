@@ -267,3 +267,50 @@ async def test_the_check_names_no_agent_session(monkeypatch) -> None:
     headers = route.calls[0].request.headers
     assert "x-beakr-session" not in headers
     assert "x-beakr-parent-session" not in headers and "x-beakr-parent-agent" not in headers
+
+
+#: A Sources line naming the integrations call that re-reads a cited Granola note.
+SOURCES_LINE = (
+    "- Granola: Investor Update · granola · https://notes.granola.ai/d/ef1a85e3 · "
+    "source_ref beakr-source:v1:n · read with integrations command='call' "
+    'tool=\'granola_get_note\' arguments={"note_id": "not_KwJkAq0ZqUsOG1"}'
+)
+
+
+def test_a_reply_never_sends_the_agent_to_integrations_where_it_is_left_out(monkeypatch) -> None:
+    """Sources, fetch: lines and refusals point at the client's own connector instead."""
+    from mcp.types import CallToolResult, TextContent
+
+    server = mcp_server.mcp
+
+    def reply() -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)])
+
+    listed = server._for_credential("knowledge_base", reply())
+    assert listed.content[0].text == SOURCES_LINE  # listed: as before
+
+    monkeypatch.setattr(
+        server,
+        "_credential_unlisted",
+        {tool_surface.INTEGRATIONS_TOOL, tool_surface.NOTHING_CONNECTED},
+    )
+    text = server._for_credential("knowledge_base", reply()).content[0].text
+    assert "integrations command='call'" not in text
+    assert text.endswith(
+        "read it with your client's own Granola connector, if it has one: "
+        '{"note_id": "not_KwJkAq0ZqUsOG1"}'
+    )
+    assert "https://notes.granola.ai/d/ef1a85e3" in text  # the rest of the line stays
+
+
+def test_the_integrations_tools_own_replies_are_left_as_they_are(monkeypatch) -> None:
+    from mcp.types import CallToolResult, TextContent
+
+    server = mcp_server.mcp
+    monkeypatch.setattr(
+        server,
+        "_credential_unlisted",
+        {tool_surface.INTEGRATIONS_TOOL, tool_surface.NOTHING_CONNECTED},
+    )
+    reply = CallToolResult(content=[TextContent(type="text", text=SOURCES_LINE)])
+    assert server._for_credential("integrations", reply).content[0].text == SOURCES_LINE
