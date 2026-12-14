@@ -142,6 +142,8 @@ NOT_GATED: frozenset[str] = frozenset(
         "runs ls", "runs show", "interviews link ls", "interviews link show",
         "end-user-tokens ls", "external-users ls", "external-users show", "labels ls",
         "labels show", "labels members ls", "labels projects ls", "jobs show", "jobs wait",
+        # Usage report (GET /v1/usage); --csv -o writes only a local file.
+        "usage",
         # Organization and project administration (who may do what, not content)
         "projects create", "projects archive", "projects rm", "projects members add",
         "projects members rm", "projects members invite", "members role", "members rm",
