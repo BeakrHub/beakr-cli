@@ -755,7 +755,8 @@ class TieredMCPServer(MCPServer):
         if name == INTEGRATIONS_TOOL or not isinstance(result, CallToolResult):
             # The tool's own replies (called by name): about itself, as they are.
             return result
-        if name == "read_file" and not result.isError:
+        # mcp 2 names the field ``is_error`` (``isError`` is only its wire alias).
+        if name == "read_file" and not result.is_error:
             # A file's own text, as stored; only read_file's refusals carry a
             # call Beakr printed.
             return result
