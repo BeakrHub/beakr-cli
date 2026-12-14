@@ -34,6 +34,7 @@ _FINDING_KINDS = ("result", "lesson", "decision", "question", "correction")
 _ROW_TABLES = ("facts", "connections", "findings")
 _MATCH_MODES = ("exact", "similar", "meaning")
 _ROW_VIEWS = ("values", "fields", "groups", "conflicts")
+_ROW_CHANGES = ("added", "ended", "any")
 _EDIT_TABLES = ("facts", "connections", "findings")
 #: The door reads here; every other command of this module stages a write.
 _READ_COMMANDS = frozenset({"rows", "query"})
@@ -331,6 +332,19 @@ def rows(
             "relations in effect that day."
         ),
     ),
+    changed_since: str | None = typer.Option(
+        None,
+        "--changed-since",
+        help=(
+            "Only rows that changed on their cards on or after this date (YYYY-MM-DD): "
+            "added, or ended or replaced; each row says how."
+        ),
+    ),
+    change: str | None = typer.Option(
+        None,
+        "--change",
+        help="With --changed-since: added, ended (includes replaced) or any (default).",
+    ),
     to: str | None = typer.Option(
         None, "--to", help="Connections: the rows pointing at this page (its incoming links)."
     ),
@@ -365,6 +379,8 @@ def rows(
         _choice(match, _MATCH_MODES, "--match")
     if view is not None:
         _choice(view, _ROW_VIEWS, "--view")
+    if change is not None:
+        _choice(change, _ROW_CHANGES, "--change")
     # The door's default match also takes names holding the attribute's words,
     # so --attribute Enrollment answered "Enrollment target rationale" rows
     # beside Enrollment's own (swarm 018). A field with exactly that name wins:
@@ -381,6 +397,8 @@ def rows(
         "end_date": end,
         "current_only": current_only or None,
         "as_of": as_of,
+        "changed_since": changed_since,
+        "change": change,
         "to": to,
         "connected_to": connected_to,
         "group_by": group_by,
