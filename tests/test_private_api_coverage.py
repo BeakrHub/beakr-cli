@@ -133,7 +133,6 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
         lambda c: c.org.credentials.revoke("api_key", "cr1", org_id=ORG),
     ),
     ("GET /v1/trace/{}/{}", lambda c: c.trace.get("page", "pg1")),
-    ("GET /v1/usage", lambda c: c.usage.get()),
     ("GET /v1/workflows/configs", lambda c: c.workflows.configs()),
     ("POST /v1/workflows/configs", lambda c: c.workflows.create_config("tpl1", name="Weekly")),
     ("PATCH /v1/workflows/configs/{}", lambda c: c.workflows.schedule("wc1", "0 9 * * 1")),
