@@ -194,14 +194,52 @@ def test_usage_csv_to_a_pipe_is_the_bytes_the_server_sent():
     assert result.stdout_bytes == body.encode()
 
 
-@respx.mock
-def test_usage_tells_two_people_with_one_name_apart(rendered):
+def test_usage_tells_two_people_with_one_name_apart():
+    # The table wraps names, so this checks the label each row gets.
+    from beakr_cli.commands.usage import _label
+
     ada, other = _usage_row("Ada", "Assays", 1), _usage_row("Ada", "Assays", 2)
     other["user"], other["user_email"] = "u-ada2", "ada2@example.com"
-    respx.get(f"{API}/v1/usage").respond(200, json=_usage_page([ada, other]))
+    shared = frozenset({"Ada"})
+    assert _label(ada, "user", shared_names=shared) == "Ada <Ada@example.com>"
+    assert _label(other, "user", shared_names=shared) == "Ada <ada2@example.com>"
+    assert _label(other, "user") == "Ada"
+
+
+@respx.mock
+def test_usage_refuses_a_page_that_says_more_follow_without_a_cursor():
+    respx.get(f"{API}/v1/usage").respond(
+        200, json={**_usage_page([_usage_row("Ada", "Assays", 1)]), "has_more": True}
+    )
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "no cursor" in result.output
+
+
+@respx.mock
+def test_usage_stops_on_a_repeated_cursor():
+    page = _usage_page([_usage_row("Ada", "Assays", 1)], cursor="same")
+    route = respx.get(f"{API}/v1/usage").respond(200, json=page)
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "repeated" in result.output
+    assert route.call_count == 2
+
+
+@respx.mock
+def test_usage_keeps_a_name_on_one_line(rendered):
+    row = _usage_row("Ada", "Assays", 1)
+    row["user_name"] = "Ada\nFAKE ROW 9999"
+    respx.get(f"{API}/v1/usage").respond(200, json=_usage_page([row]))
     result = runner.invoke(app, ["usage", "-g", "user", "--org"])
     assert result.exit_code == 0, result.output
-    assert "Ada@example.com" in result.output and "ada2@example.com" in result.output
+    # The name's newline became a space: "Ada" and "FAKE" share a line.
+    assert "Ada FAKE" in result.output
+
+
+def test_usage_takes_csv_or_json_not_both():
+    result = runner.invoke(app, ["usage", "--csv", "--json"])
+    assert result.exit_code == 2
 
 
 def test_usage_rejects_an_unknown_grouping():
