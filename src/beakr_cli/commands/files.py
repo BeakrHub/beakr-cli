@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -395,8 +396,11 @@ def check_origin(origin_url: str | None, origin_title: str | None, paths: list[P
     """
     if origin_url is None and origin_title is None:
         return
-    if origin_url is None or not origin_url.strip():
+    if origin_url is None:
         err_console.print("--origin-title needs --origin-url: the link to the original record.")
+        raise typer.Exit(2)
+    if not origin_url.strip():
+        err_console.print("--origin-url is empty: give the link to the original record.")
         raise typer.Exit(2)
     if len(paths) != 1 or paths[0].is_dir():
         err_console.print(
@@ -418,17 +422,24 @@ def check_origin(origin_url: str | None, origin_title: str | None, paths: list[P
         or parts.scheme.lower() not in ("http", "https")
         or not parts.hostname
         or "@" in parts.netloc
-        or any(char.isspace() or ord(char) < 32 for char in url)
+        or "\\" in url
+        or any(char.isspace() or unicodedata.category(char) in ("Cc", "Cf") for char in url)
     ):
         err_console.print(
-            f"--origin-url must be an http or https link with a host and no user name or "
-            f"password (at most 2,048 characters): {url[:120]!r}",
+            f"--origin-url must be an http or https link with a host, no user name or "
+            f"password, and no backslash or invisible characters (at most 2,048 "
+            f"characters): {url[:120]!r}",
             markup=False,
         )
         raise typer.Exit(2)
-    if origin_title is not None and len(" ".join(origin_title.split())) > 300:
-        err_console.print("--origin-title is at most 300 characters.")
-        raise typer.Exit(2)
+    if origin_title is not None:
+        title = " ".join(origin_title.split())
+        if len(title) > 300:
+            err_console.print("--origin-title is at most 300 characters.")
+            raise typer.Exit(2)
+        if any(unicodedata.category(char) in ("Cc", "Cf") for char in title):
+            err_console.print("--origin-title must not contain control or invisible characters.")
+            raise typer.Exit(2)
 
 
 def check_authorship(author: list[str] | None, date: str | None) -> None:
@@ -873,6 +884,7 @@ def show_file(
             ("Project", "home_project_id"),
             ("Written", "authored_at"),
             ("Origin", "origin_url"),
+            ("Record", "origin_title"),
             ("Version", "current_version_id"),
             ("Created", "created_at"),
             ("Updated", "updated_at"),
@@ -903,9 +915,8 @@ def _show_lines(a: dict[str, Any]) -> list[str]:
         columns.append(f"authors={cell(written_by, width=2000)}")
     if a.get("authored_at"):
         columns.append(f"authored_at={cell(a['authored_at'])}")
-    # The record the file was made from (R3), for an agent to open or cite.
-    if a.get("origin_url"):
-        columns.append(f"origin_url={cell(a['origin_url'], width=2048)}")
+    # The record the file was made from (R3): ``summary_line`` already prints
+    # ``origin_url`` (every field ending in ``url``); its name goes beside it.
     if a.get("origin_title"):
         columns.append(f"origin_title={cell(a['origin_title'])}")
     return ["\t".join(columns)]

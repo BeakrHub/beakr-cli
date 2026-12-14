@@ -500,6 +500,7 @@ def _public_source(source: dict, *, citation_key: str | None = None) -> dict:
 
 def _origin_record(value: object) -> dict | None:
     """``{url, title?}`` when ``url`` is an http(s) link with a host and no user info."""
+    import unicodedata
     from urllib.parse import urlsplit
 
     if not isinstance(value, dict) or not isinstance(value.get("url"), str):
@@ -513,7 +514,8 @@ def _origin_record(value: object) -> dict | None:
         parts.scheme.lower() not in ("http", "https")
         or not parts.hostname
         or "@" in parts.netloc
-        or any(char.isspace() or ord(char) < 32 for char in url)
+        or "\\" in url
+        or any(char.isspace() or unicodedata.category(char) in ("Cc", "Cf") for char in url)
     ):
         return None
     record = {"url": url}

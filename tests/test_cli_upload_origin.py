@@ -56,8 +56,22 @@ def test_the_link_reaches_the_completion_of_one_file(tmp_path):
         (["--origin-url", "https://u:p@lims.example.com/x"], "--origin-url must be an http"),
         (["--origin-title", "Batch 42"], "--origin-title needs --origin-url"),
         (["--origin-url", LIMS, "--origin-title", "x" * 301], "at most 300 characters"),
+        (["--origin-url", LIMS, "--origin-title", "Batch\u200b42"], "invisible characters"),
+        (["--origin-url", "https://lims.example.com/\u202ex"], "--origin-url must be an http"),
+        (["--origin-url", "https://evil.example\\.lims.example.com/x"], "--origin-url must be"),
+        (["--origin-url", "  "], "--origin-url is empty"),
     ],
-    ids=["javascript", "ftp", "userinfo", "title-alone", "long-title"],
+    ids=[
+        "javascript",
+        "ftp",
+        "userinfo",
+        "title-alone",
+        "long-title",
+        "invisible-title",
+        "bidi-url",
+        "backslash-url",
+        "blank-url",
+    ],
 )
 @respx.mock(assert_all_called=False)
 def test_a_bad_origin_is_refused_before_anything_is_sent(tmp_path, argv, said):
@@ -109,6 +123,7 @@ def test_files_show_names_the_original_record(monkeypatch):
     shown = runner.invoke(app, ["files", "show", "a1"])
     assert shown.exit_code == 0, shown.output
     assert f"Origin:    {LIMS}" in shown.output
+    assert "Record:    Batch 42" in shown.output
     route.respond(200, json={**ARTIFACT, "origin_url": None, "origin_title": None})
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: True)
     bare = runner.invoke(app, ["files", "show", "a1"])
