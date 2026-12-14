@@ -948,7 +948,12 @@ async def integrations(
             )
             rows, has_more, next_cursor = _page_of(page, "data")
             return _page_result(
-                _noted(integration_results.tool_list(rows), reduced),
+                _noted(
+                    integration_results.tool_list(
+                        rows, (provider or "").strip() or None, first_page=_cursor(cursor) is None
+                    ),
+                    reduced,
+                ),
                 tool="integrations",
                 returned=len(rows),
                 has_more=has_more,

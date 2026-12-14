@@ -51,7 +51,14 @@ FIXES: dict[str, str] = {
     ),
     "integration_not_connected": (
         "Call integrations command='list' for the integrations and connector_ids you can "
-        "use; an integration missing there must be connected in Beakr first."
+        "use. For a service missing there, use your client's own connector for it, if it "
+        "has one."
+    ),
+    # A credential without integrations:read (the stdio server's API key; the
+    # hosted endpoint refuses such a call before the tool runs).
+    "insufficient_scope": (
+        "This credential may not read connected services in Beakr (it lacks "
+        "integrations:read). Use your client's own connector for that service, if it has one."
     ),
     "invalid_tool_arguments": (
         "Call integrations command='describe' with this tool for its input schema, then "
@@ -177,13 +184,39 @@ def _connections(row: dict[str, Any]) -> str:
     return labels[0] if labels else "no connected account"
 
 
-def tool_list(rows: list[dict[str, Any]]) -> str:
+def _service(provider: str | None) -> str:
+    """The service a ``provider`` filter names, as a person says it: ``slack:nango`` is Slack."""
+    name = _one_line(str(provider or "").split(":", 1)[0], 40).strip()
+    return name[:1].upper() + name[1:] if name else ""
+
+
+def nothing_connected(provider: str | None = None) -> str:
+    """What ``list`` answers when no connected service is readable here (Octant R6).
+
+    The agent is told where else to read the service, never sent to connect it
+    in Beakr first: an agent that did sent a person off to connect Slack in
+    Beakr to read one Slack DM her client could already read.
+    """
+    service = _service(provider)
+    if service:
+        return (
+            f"No {service} tools: {service} is not connected in Beakr for this person, or "
+            f"this credential may not read it. Read {service} with your client's own "
+            f"{service} connector, if it has one."
+        )
+    return (
+        "No integration tools: nothing is connected in Beakr for this person that this "
+        "credential may read. To read Slack, Drive, Gmail or another service, use your "
+        "client's own connector for it, if it has one."
+    )
+
+
+def tool_list(
+    rows: list[dict[str, Any]], provider: str | None = None, *, first_page: bool = True
+) -> str:
     """One page of ``GET /v1/integrations/tools``, a line per tool under its integration."""
     if not rows:
-        return (
-            "No integration tools: none of the integrations this connection may read is "
-            "connected. Connect one in Beakr, then list again."
-        )
+        return nothing_connected(provider) if first_page else "No more integration tools."
     lines = ["Integration tools you can call (read-only), by connected integration:"]
     provider = None
     for row in rows:
