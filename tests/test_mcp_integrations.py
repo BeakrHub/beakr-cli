@@ -229,8 +229,7 @@ async def test_an_empty_list_says_to_use_the_clients_own_connector() -> None:
     result, text = await _call({"command": "list"})
     assert not result.is_error
     assert text.startswith(
-        "No integration tools: nothing is connected in Beakr for this person that this "
-        "credential may read."
+        "No integration tools: nothing is connected in Beakr that this credential may read."
     )
     assert "use your client's own connector for it, if it has one" in text
     assert "Connect one in Beakr" not in text and "connect it" not in text.lower()
@@ -240,7 +239,7 @@ async def test_an_empty_list_says_to_use_the_clients_own_connector() -> None:
 async def test_an_empty_list_for_one_service_names_that_service() -> None:
     respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
     _, text = await _call({"command": "list", "provider": "slack:nango"})
-    assert text.startswith("No Slack tools: Slack is not connected in Beakr for this person")
+    assert text.startswith("No Slack tools: Slack is not connected in Beakr, or this")
     assert "Read Slack with your client's own Slack connector, if it has one." in text
 
 
@@ -302,3 +301,20 @@ async def test_a_key_without_integrations_read_is_told_where_else_to_read() -> N
     error = json.loads(text)
     assert error["error_code"] == "insufficient_scope"
     assert "integrations:read" in error["fix"] and "your client's own connector" in error["fix"]
+
+
+@respx.mock
+async def test_an_empty_page_for_one_account_of_one_service_names_the_service() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "slack", "connector_id": "c9"})
+    assert text.startswith(
+        "No integration tools for connector_id c9: it names no Slack account this "
+        "credential may read."
+    )
+
+
+@respx.mock
+async def test_an_empty_list_names_a_service_however_it_was_spelled() -> None:
+    respx.get(f"{API}/v1/integrations/tools").respond(json=_page([]))
+    _, text = await _call({"command": "list", "provider": "Google-Drive"})
+    assert text.startswith("No Google Drive tools: Google Drive is not connected in Beakr")
