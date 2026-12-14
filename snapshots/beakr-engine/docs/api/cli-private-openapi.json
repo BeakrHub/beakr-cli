@@ -281,6 +281,18 @@
    },
    "AuthPolicyIn": {
     "properties": {
+     "allow_mcp_api_keys": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the organization's API keys (personal and service-account) may connect to the remote MCP server at /mcp. False refuses them there; OAuth sign-ins and the REST API are unaffected. Omitted or null means unchanged; never set, keys are allowed unless allowed_agent_clients limits the organization's agent clients (the policy's read-only allow_mcp_api_keys_effective says which applies).",
+      "title": "Allow Mcp Api Keys"
+     },
      "allow_non_expiring_keys": {
       "anyOf": [
        {
