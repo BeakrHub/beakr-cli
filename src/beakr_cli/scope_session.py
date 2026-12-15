@@ -1184,6 +1184,10 @@ def _terminal_record(key: str) -> dict[str, Any] | None:
 
 #: Session modes an agent conversation's commands run in without declaring them.
 JOINED_MODES = frozenset({AUTOMATIC, AUTO_LOCK, READ_EVERYTHING})
+#: A conversation's kept record when its credential holds no session (the API's
+#: 404 for it: a service account's key): its commands run as before, and are not
+#: asked again for it.
+NO_SESSION_MODE = "none"
 
 #: Off only in the test suite (tests/conftest.py), like ``write_session.ENABLED``.
 CONVERSATION_SESSIONS = True
@@ -1401,13 +1405,23 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
             remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
             return None
         folder = os.getcwd()
-        session, state = create_session(
-            person,
-            client_name="beakr-cli",
-            label=f"beakr in {Path(folder).name}",
-            folder=folder,
-            agent=agent,
-        )
+        from beakr_sdk.errors import NotFoundError
+
+        try:
+            session, state = create_session(
+                person,
+                client_name="beakr-cli",
+                label=f"beakr in {Path(folder).name}",
+                folder=folder,
+                agent=agent,
+            )
+        except NotFoundError:
+            # No session for this credential (a service account's key, from
+            # BEAKR_API_KEY or the config: 404 service_account_no_session) or none
+            # here: the conversation's commands run as before, outside a session,
+            # as the remote MCP server serves such a key; kept so they don't ask again.
+            remember_terminal(None, key, mode=NO_SESSION_MODE)
+            return None
     mode = str(session.get("mode") or PICKED)
     save_state(state)
     remember_terminal(state.session_id, key, mode=mode)
@@ -1527,6 +1541,9 @@ class McpSession:
         #: The first start found no session to hold (an installation without sessions,
         #: or no sign-in): the server runs as before, as :func:`start_for_mcp` did.
         self.no_session = False
+        #: A session was started (held) at some point: a later 404 then means the
+        #: installation stopped offering sessions, not that there never was one.
+        self._held = False
 
     # The person's own credential: starting, renewing, choosing (elicitation), ending.
     @staticmethod
@@ -1699,8 +1716,11 @@ class McpSession:
             failure.__cause__ = exc
             return self._failed(failure)
         if not started:
-            if first:
-                # Only an installation without sessions (404) runs as before.
+            if first or not self._held:
+                # Only a real 404 (an installation without sessions, or a credential
+                # that holds none: a service account's key) runs as before; so does
+                # the first 404 after starts that failed for a passing reason (a
+                # restart, a 5xx, no connection yet), which never held a session.
                 self.no_session = True
                 return None
             return self._failed(
@@ -1711,6 +1731,7 @@ class McpSession:
                 )
             )
         self.start_error = None
+        self._held = True
         return None
 
     async def fresh_token(self) -> str | None:
