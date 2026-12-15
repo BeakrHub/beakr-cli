@@ -677,6 +677,46 @@ def test_another_of_the_persons_keys_writes_only_on_a_token_minted_for_it(monkey
     assert deleted.call_count == 2
 
 
+@pytest.mark.parametrize("kept_by", ["a CLI before rc.5", "another key"])
+@respx.mock
+def test_an_ended_session_kept_with_another_credential_is_forgotten_for_a_new_one(
+    kept_by, monkeypatch
+):
+    """A plain terminal's kept session has ended, and was kept by a CLI before rc.5 (no
+    fingerprint) or with another of the person's keys: the token minted for this key
+    is refused 409 session_ended, so the record is forgotten and the write starts a
+    new session for this key, as an ended session always did (final review of rc.5)."""
+    from beakr_sdk.credentials import write_private_file
+
+    other = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+    scope_session.save_state(TokenState(SID, "bk_st_old", _later()))
+    if kept_by == "another key":
+        monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_earlier_key")
+        scope_session.remember_terminal(SID)
+        monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    else:
+        key = scope_session.terminal_key()
+        path = scope_session._terminal_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_private_file(path, json.dumps({"session_id": SID, "terminal": key}))
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        409, json=_refusal("session_ended", "This session has ended.")
+    )
+    fresh = {
+        **_session("active"),
+        "id": other,
+        "token": {"token": "bk_st_new", "token_type": "bearer", "expires_at": _later()},
+    }
+    started = respx.post(f"{API}/v1/sessions").respond(201, json=fresh)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(minted) == f"Bearer {PERSON_KEY}" and started.called
+    assert _bearer(deleted) == "Bearer bk_st_new"
+    assert scope_session.load_state(SID) is None
+    assert scope_session.terminal_session_id() == other
+
+
 @respx.mock
 def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch):
     """A service account's key writing where the person's session is kept: the API

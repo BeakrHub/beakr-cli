@@ -1364,7 +1364,9 @@ def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
     the person's keys the engine moves the session to that key, narrowed to what
     the key reaches and grants, or refuses (``403 session_opened_by_another_key``,
     raised). The engine's 404 for anyone else (a service account's key): False.
-    Any other failure raises, never running the command without the session."""
+    An ended session is forgotten: False outside a conversation (a new one
+    starts), the conversation's ended-session error inside one. Any other failure
+    raises, never running the command without the session."""
     from beakr_sdk.errors import NotFoundError
 
     from beakr_cli.sdk import get_sdk
@@ -1376,6 +1378,18 @@ def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
     except NotFoundError as missing:
         if not gone(missing):
             raise
+        return False
+    except BeakrError as refused:
+        if refused.code != SESSION_ENDED:
+            raise
+        # The kept session has ended (kept by a CLI before rc.5, or with another
+        # key): forgotten, as an ended session always is.
+        forget_terminal(key)
+        delete_state(session_id)
+        if key.startswith("agent:"):
+            # A conversation's session never starts again: say what to do.
+            raise conversation_ended_error(key.removeprefix("agent:")) from refused
+        # Outside a conversation the caller starts a new one, for this key.
         return False
     save_state(minted)
     remember_terminal(

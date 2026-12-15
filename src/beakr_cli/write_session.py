@@ -551,7 +551,8 @@ def _kept(person: Any) -> Held | None:
         # Kept with another credential: this one writes in it only on a token minted
         # for it (another of the person's keys: the engine narrows the session to
         # that key, or refuses, which raises); never another principal's session (a
-        # service account's key), which stays theirs.
+        # service account's key), which stays theirs. One that has ended is
+        # forgotten, and a new one starts for this key.
         return None
     try:
         session = person.request("GET", f"/v1/sessions/{session_id}")

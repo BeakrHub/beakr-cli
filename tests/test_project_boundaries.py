@@ -1692,3 +1692,39 @@ def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
     assert after["session_id"] == SID and after["credential"] != before["credential"]
     # A token minted for that key (the engine narrows the session to it).
     assert scope_session.conversation_state(CONVERSATION).token == "bk_st_minted"
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_an_ended_conversation_session_kept_with_another_key_says_what_to_do(
+    conversation, monkeypatch
+):
+    """The conversation's session, kept with another of the person's keys, has ended
+    (409 session_ended to the token minted for this key): the command fails, saying to
+    start a new conversation, and the record is forgotten (final review of rc.5)."""
+    from beakr_cli.scope_session import SessionScopeError
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    respx.post(f"{API}/v1/sessions").respond(
+        201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p")
+    )
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        409, json={"error": {"code": "session_ended", "message": "This session has ended."}}
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    monkeypatch.setenv("BEAKR_API_KEY", PERSONS_OTHER_KEY)
+    calls = me.call_count
+    with pytest.raises(SessionScopeError) as ended, get_sdk() as sdk:
+        sdk.me.get()
+    assert ended.value.code == scope_session.SESSION_ENDED
+    assert ended.value.fix == scope_session.NEW_CONVERSATION_FIX
+    assert me.call_count == calls
+    assert scope_session._terminal_record(f"agent:{CONVERSATION}") is None
