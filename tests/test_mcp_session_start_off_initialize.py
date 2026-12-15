@@ -250,7 +250,15 @@ async def test_without_sessions_the_waiting_call_runs_as_before_and_the_listing_
 
     async def no_sessions(request):
         await release.wait()
-        return httpx.Response(404, json={"detail": "Not Found"})
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "code": "session_scopes_disabled",
+                    "message": "Session project scopes are not enabled for this organization.",
+                }
+            },
+        )
 
     async def handler(message) -> None:
         if isinstance(message, types.ToolListChangedNotification):
@@ -347,7 +355,7 @@ async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRo
         reachable = True
         second = await session.call_tool("list_projects", {})
     assert first.is_error and second.is_error
-    assert "no longer offers sessions" in second.content[0].text
+    assert "could not start this session" in second.content[0].text
     assert not projects.called
 
 

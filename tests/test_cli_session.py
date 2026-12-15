@@ -213,14 +213,53 @@ def test_beakr_mcp_still_ends_a_session_no_conversation_can_join_again(tmp_path,
     assert ended.called
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # Sessions off for the organization (Full 1.0.12 rc.5 on), and as an engine
+        # before the code said it.
+        {
+            "error": {
+                "code": "session_scopes_disabled",
+                "message": "Session project scopes are not enabled for this organization.",
+            }
+        },
+        {
+            "error": {
+                "code": "not_found",
+                "message": "Session project scopes are not enabled for this organization.",
+            }
+        },
+        # A credential that holds no session (a service account's key).
+        {"error": {"code": "service_account_no_session", "message": "No sessions."}},
+    ],
+)
 @respx.mock
-def test_without_sessions_on_the_installation_beakr_mcp_runs_as_before():
-    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+def test_without_sessions_on_the_installation_beakr_mcp_runs_as_before(answer):
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
     assert asyncio.run(scope_session.start_for_mcp()) is None
     assert scope_session.ACTIVE is None
     from beakr_cli.sdk import get_async_sdk
 
     assert get_async_sdk()._explicit_api_key is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"detail": "Not Found"},  # a proxy's page, a misrouted host
+        {"error": {"code": "not_found", "message": "Unknown project(s): x."}},
+    ],
+)
+@respx.mock
+def test_any_other_404_never_runs_beakr_mcp_without_its_session(answer):
+    """Only "sessions are off" or "this credential holds none" means run as before:
+    a gone project or a proxy's 404 fails closed, never the person's whole reach
+    (review of rc.5: the first start took any 404 for "no sessions here")."""
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
+    session = asyncio.run(scope_session.start_for_mcp())
+    assert session is not None and not session.no_session
+    assert session.state is None and "could not start" in (session.start_error or "")
 
 
 def test_sessions_can_be_turned_off_for_the_server(monkeypatch):
@@ -1039,3 +1078,27 @@ def test_session_edit_write_all_and_the_limit(monkeypatch):
     assert "201 projects" in result.output and "at most 200" in result.output
     assert f"https://app.test/sessions/{SID}" in result.output
     assert patched.call_count == 1
+
+
+@respx.mock
+def test_a_gone_remembered_project_starts_without_the_remembered_lists(monkeypatch):
+    """A project the folder remembered is gone (404 not_found): the start drops the
+    remembered lists and starts as any other (pending, or the organization's mode),
+    never runs without a session (review of rc.5)."""
+    monkeypatch.setattr(scope_session, "remembered_selection", lambda folder: (["gone"], ["gone"]))
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(
+                404, json={"error": {"code": "not_found", "message": "Unknown project(s): gone."}}
+            )
+        return httpx.Response(201, json=_created())
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    session = asyncio.run(scope_session.start_for_mcp())
+    assert session is not None and session.state is not None and not session.no_session
+    assert bodies[0].get("read_project_ids") == ["gone"]
+    assert "read_project_ids" not in bodies[1] or not bodies[1]["read_project_ids"]

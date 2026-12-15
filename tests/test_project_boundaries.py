@@ -1350,3 +1350,80 @@ def test_a_conversations_command_still_fails_on_any_other_404(conversation):
     with pytest.raises(NotFoundError), get_sdk() as sdk:
         sdk.me.get()
     assert not me.called
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_service_account_key_never_runs_in_the_persons_conversation_session(
+    conversation, monkeypatch
+):
+    """The person's conversation session is kept for their key: a command run with
+    a service account's key in the same conversation asks for itself (and runs
+    with the key), never with the person's session token (review of rc.5)."""
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_p"
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_live_service_account_key"
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_p"
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_an_isolation_read_that_fails_is_not_kept(conversation):
+    """The organization's settings could not be read (here a 403; a 5xx or no
+    connection after the SDK's retries the same): this command runs as before, but
+    nothing is kept, so the next one reads them and joins its session."""
+    from beakr_cli.sdk import get_sdk
+
+    isolation = respx.get(ISOLATION).mock(
+        side_effect=[
+            httpx.Response(403, json={"error": {"code": "forbidden", "message": "Not now."}}),
+            httpx.Response(
+                200,
+                json={
+                    "session_mode": "automatic",
+                    "available": {"server_agent_sessions": True, "project_boundaries": True},
+                },
+            ),
+        ]
+    )
+    respx.post(f"{API}/v1/sessions").respond(
+        201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_cli")
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == f"Bearer {PERSON_KEY}"
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_cli" and isolation.call_count == 2

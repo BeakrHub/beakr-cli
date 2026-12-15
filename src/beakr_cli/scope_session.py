@@ -1154,6 +1154,12 @@ def remember_terminal(
     with contextlib.suppress(OSError):
         os.chmod(path.parent, 0o700)
     record: dict[str, Any] = {"session_id": session_id, "terminal": key}
+    # Whose record it is (a fingerprint, never the credential): a command run with
+    # another credential (a service account's key in the person's conversation)
+    # never takes this session's token, nor this "none" (conversation_token).
+    credential = credential_fingerprint()
+    if credential:
+        record["credential"] = credential
     if mode:
         record["mode"] = mode
     if declared:
@@ -1189,6 +1195,23 @@ JOINED_MODES = frozenset({AUTOMATIC, AUTO_LOCK, READ_EVERYTHING})
 #: key): ``404 service_account_no_session``. Only it means "run without a session"
 #: once sessions are known to be on; any other 404 fails closed.
 NO_SESSION_FOR_CREDENTIAL = "service_account_no_session"
+#: The API's answer where sessions are off for the organization (an engine from
+#: Full 1.0.12 rc.5 on; before, ``not_found`` with :data:`SESSIONS_OFF_MESSAGE`).
+SESSIONS_OFF = "session_scopes_disabled"
+SESSIONS_OFF_MESSAGE = "Session project scopes are not enabled for this organization."
+
+
+def runs_without_a_session(exc: BeakrError) -> bool:
+    """Whether a 404 to starting a session means "run as before, without one":
+    sessions are off here, or the credential holds none (a service account's
+    key). Never any other 404 (an unknown project: one a folder remembered, since
+    deleted; a proxy's page), which fails closed."""
+    if exc.code in (NO_SESSION_FOR_CREDENTIAL, SESSIONS_OFF):
+        return True
+    message = str(getattr(exc, "message", "") or "")
+    # An engine before the code said so in the message alone.
+    return exc.code == "not_found" and message.startswith(SESSIONS_OFF_MESSAGE)
+
 
 #: The credential (a fingerprint) a ``beakr mcp`` server let go of its session for
 #: because the API said it holds none (a service account's key). Set once; a
@@ -1251,6 +1274,10 @@ def conversation_token() -> str | None:
         return None
     key = f"agent:{agent}"
     record = _terminal_record(key)
+    if record is not None and record.get("credential") not in (None, credential_fingerprint()):
+        # Kept for another credential: this one asks for itself (a service account's
+        # key is told it holds none; a person's joins the conversation's session).
+        record = None
     if record is not None and not _joined(record):
         return None
     kept = (record or {}).get("session_id")
@@ -1431,16 +1458,20 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
 
     with get_sdk(scoped=False) as person:
         org_id = credential_org_id()
+        from beakr_sdk.errors import NotFoundError
+
         try:
             settings = person.request("GET", isolation_path(org_id)) if org_id else {}
-        except BeakrError:
+        except NotFoundError:
             settings = {}  # an installation without project isolation: as before
+        except BeakrError:
+            # Not read this time (no connection, a 5xx): this command runs as before,
+            # and nothing is kept, so the next one asks again.
+            return None
         if not sessions_start_automatic(settings):
             remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
             return None
         folder = os.getcwd()
-        from beakr_sdk.errors import NotFoundError
-
         try:
             session, state = create_session(
                 person,
@@ -1578,8 +1609,10 @@ class McpSession:
         #: or no sign-in), or the API said this credential holds none (a service
         #: account's key): the server runs as before, as :func:`start_for_mcp` did.
         self.no_session = False
-        #: The code of the API's 404 to the latest start (``start`` returned False).
+        #: The code of the API's 404 to the latest start (``start`` returned False),
+        #: and the error itself.
         self._missing_code: str | None = None
+        self._missing: BeakrError | None = None
 
     # The person's own credential: starting, renewing, choosing (elicitation), ending.
     @staticmethod
@@ -1634,7 +1667,20 @@ class McpSession:
                     session = await person.request("POST", "/v1/sessions", json=body)
                     break
                 except NotFoundError as exc:
+                    if offered and runs_without_a_session(exc) is False:
+                        # A project the folder remembered is gone or out of reach:
+                        # start without the remembered lists (pending, or the
+                        # organization's mode: never the person's whole reach).
+                        offered = None
+                        body = session_body(
+                            client_name="beakr mcp",
+                            label=_label(None, self.folder),
+                            folder=self.folder,
+                            agent=self.agent,
+                        )
+                        continue
                     self._missing_code = exc.code
+                    self._missing = exc
                     return False
                 except BeakrError as exc:
                     again = retry_body(body, exc)
@@ -1756,20 +1802,29 @@ class McpSession:
             if self._missing_code == NO_SESSION_FOR_CREDENTIAL:
                 global _HOLDS_NO_SESSION
                 _HOLDS_NO_SESSION = credential_fingerprint()
-            if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
-                # Only an installation without sessions (the first start's 404), or a
-                # credential the API says holds none (a service account's key,
-                # whenever it is asked: a first start that could not connect does
-                # not change that), runs as before. Any other later 404 (a proxy, a
-                # restart, an unknown project) fails closed: never the person's reach.
-                self.no_session = True
-                self._let_go()
-                return None
+            missing = self._missing
+            if missing is not None and runs_without_a_session(missing):
+                if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                    # Sessions off here (the first start), or a credential the API
+                    # says holds none (a service account's key, whenever it is asked):
+                    # the server runs as before.
+                    self.no_session = True
+                    self._let_go()
+                    return None
+                return self._failed(
+                    SessionScopeError(
+                        "This Beakr installation no longer offers sessions.",
+                        code="session_unavailable",
+                        fix="Restart the Beakr MCP server.",
+                    )
+                )
+            # Any other 404 (a proxy's page, a project it named that is gone) fails
+            # closed: never the person's whole reach.
             return self._failed(
                 SessionScopeError(
-                    "This Beakr installation no longer offers sessions.",
+                    f"Beakr could not start this session: {getattr(missing, 'message', missing)}",
                     code="session_unavailable",
-                    fix="Restart the Beakr MCP server.",
+                    fix="Retry shortly. Beakr's tools stay unavailable until the session starts.",
                 )
             )
         self.start_error = None
