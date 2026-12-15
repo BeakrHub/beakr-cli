@@ -2,8 +2,8 @@
   "sources": {
     "beakr-engine": {
       "repository": "BeakrHub/beakr-engine",
-      "commit": "e3b9ca040f07fd01e2b1d4e91086cd91bbe7fafe",
-      "uncommitted_changes": true,
+      "commit": "de8467e4451e73c99b592d59539f4ea3cc8bb7b3",
+      "uncommitted_changes": false,
       "files": {
         "beakr/api/mcp_remote/document_listing.py": "sha256:375389207c8e84b6d0f2a45075ede6d52a50cc5cd3fae64d9a54dc0712e2486e",
         "beakr/api/mcp_remote/formatting.py": "sha256:0097d5518ba8b31f4ba40b313611fd784ab33c14f441417b81c7328fdbbd1595",
@@ -17,10 +17,10 @@
         "derived/mcp_result_helpers.py.txt": "sha256:31f39d536055be9118dd5fe4f5de219ff6fa6a86e85e02f8835655e7a6e0c6a3",
         "derived/replaying-creates.json": "sha256:2435f2ddf41f2333ef0df4c7ccb762e92ee2552a84932b0104e5fa5b4f865a71",
         "derived/workspace_line.py.txt": "sha256:0773b1c1236371278596e50d6b9c2e1b91ad7585de163fe28240ef1cb55388f2",
-        "docs/api/CHANGELOG.md": "sha256:cde3d9c62256f8ab61c7b5b8b2163a07dcbeb02ea7e463c064c3cd095aa817c4",
+        "docs/api/CHANGELOG.md": "sha256:47a5ae45999282e7d49a9c273488205da0f4478ba7e8ecbd07b32f9007a6e311",
         "docs/api/agent-tool-surface.json": "sha256:2a0bb8b117ebc97fdea1887a8ae2d1534488f105f5d565c4a7ef2f50dfd05b76",
         "docs/api/cli-private-openapi.json": "sha256:086bed9d855db09b402407fb2c78f573a9ab64fa6cb578da85ba614189490150",
-        "docs/api/public-openapi.json": "sha256:2e985a2d8420b5e325771fd453e4823443c6d9c1e03a2b739c65f98da358d4b7",
+        "docs/api/public-openapi.json": "sha256:29256f25887a4328847502b5708fdd66f53c2f371447190445b88fa523cb49e4",
         "docs/api/still-served-openapi.json": "sha256:96f78a517c480ef0e5bf74d4d9ecb2713fe8a25776c5aea33aeb2098603b7f6b",
         "release-base/b6464dc08a19a719986403e234755558ecc469d0/docs/api/CHANGELOG.md": "sha256:60f8296d089aec330c56567646c5f028f92805865ef5b16587e19ec4bbdcbd5b",
         "release-base/b6464dc08a19a719986403e234755558ecc469d0/docs/api/public-openapi.json": "sha256:26d1d8397cd4dbac392b915f21116bcc1aac080570485a43077c0079f6e633fd"

@@ -11,11 +11,17 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=2e985a2d8420b5e325771fd453e4823443c6d9c1e03a2b739c65f98da358d4b7 changelog sha256=e668fef25f267ece705fd2ab65c5934fed6b153a888db2f140c624f57d6c6dce -->
+<!-- contract-stamp: public-openapi sha256=29256f25887a4328847502b5708fdd66f53c2f371447190445b88fa523cb49e4 changelog sha256=3e79909003cb32d46a2f0e5a39c00c7b3ce29c1d28794896a9d5dfe429b35b0c -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
+  when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
+- `GET /v1/threads/{thread_id}` returns `stopped` on each `Message`: true on the assistant reply that ends a
+  turn stopped before its answer finished (the run was cancelled), null
+  otherwise. A reply whose answer had finished before the stop landed is not
+  marked.
 - An upload can link the record it was made from in another system.
   `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
   `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
@@ -47,9 +53,14 @@ The first public version.
   that, or a `from` that is not before `to`, answers `422 validation_error`
   for JSON and CSV alike. Rows now come a page at a time
   (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
-  every page; `format=csv` answers every row as a CSV file. Needs the
-  `usage:read` scope. Page views count each page once per person, key and UTC
-  day; reads are counted from this release on.
+  every page; `format=csv` answers every row as a CSV file. Rows come newest
+  day first when `day` is grouped, then by the other dimensions in `group_by`
+  order (people and projects by name), in the same order on every page and in
+  the CSV; usage recorded while you page can repeat a row on the next page, so
+  tell rows apart by their dimension values. A project the caller can't open
+  reports its `project` id with `project_name` null. Needs the `usage:read`
+  scope. Page views count each page once per person, key and UTC day; reads
+  are counted from this release on.
 
 - **Changed: an interview link to a member is theirs by default.** When the
   participant of `POST /v1/projects/{project_id}/interviews/from-reviews` or the
