@@ -1242,6 +1242,23 @@ def credential_fingerprint() -> str | None:
     return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
 
 
+def revive_after_sign_in() -> bool:
+    """A server that started with no credential at all, now that one appears (the
+    person ran ``beakr auth login`` after ``beakr mcp`` started, the usual first
+    setup): hold a session again, started on the next call as a first start is
+    (sessions off or a key that holds none still run as before). True when it did.
+    """
+    global ACTIVE, _HOLDS_NO_SESSION
+    if _HOLDS_NO_SESSION != _NO_CREDENTIAL or _credential_token() is None:
+        return False
+    if os.environ.get(MCP_SESSIONS_ENV, "").strip().lower() in {"off", "0", "false", "no"}:
+        return False
+    _HOLDS_NO_SESSION = None
+    if ACTIVE is None:
+        ACTIVE = McpSession(folder=os.getcwd(), agent=agent_session_id())
+    return True
+
+
 def credential_switch_refusal() -> SessionScopeError | None:
     """The refusal for a tool call whose credential is not the one this server found
     holds no session: it would run without the session the new credential (a
@@ -1812,6 +1829,9 @@ class McpSession:
         """One start, under the lock: the refusal to answer when it failed, else None."""
         global _HOLDS_NO_SESSION
         self._starts += 1
+        # A session's first start is one (``beakr mcp``'s, or one held again after a
+        # sign-in: :func:`revive_after_sign_in`), wherever it is run from.
+        first = first or self._starts == 1
         self._start_failure = None
         try:
             started = await self.start()

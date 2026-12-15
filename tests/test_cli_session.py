@@ -1104,13 +1104,23 @@ def test_a_gone_remembered_project_starts_without_the_remembered_lists(monkeypat
     assert "read_project_ids" not in bodies[1] or not bodies[1]["read_project_ids"]
 
 
-def test_a_server_started_without_a_credential_refuses_one_that_appears_later(monkeypatch):
-    """No credential at the first start (a locked keychain, a sign-in after the
-    server started): the server runs as before, but a credential that appears later
-    is refused until restart, never served without its session (review of rc.5)."""
+@respx.mock
+def test_a_server_started_without_a_credential_holds_a_session_once_one_appears(monkeypatch):
+    """No credential at the first start (``beakr mcp`` before ``beakr auth login``,
+    the usual first setup, or a locked keychain): the server runs as before; once a
+    credential appears, the next gated call holds a session again, started as a
+    first start is, never serving the new key without it (review of rc.5)."""
     monkeypatch.delenv("BEAKR_API_KEY", raising=False)
     assert asyncio.run(scope_session.start_for_mcp()) is None
-    assert scope_session.credential_switch_refusal() is None  # still none
+    assert scope_session.ACTIVE is None
+    assert scope_session.revive_after_sign_in() is False  # still none
+    started = respx.post(f"{API}/v1/sessions").respond(201, json=_created())
     monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_signed_in_later")
-    refused = scope_session.credential_switch_refusal()
-    assert refused is not None and "Restart" in (refused.fix or "")
+    # What every gated tool call does first (mcp_session.gate).
+    assert scope_session.revive_after_sign_in() is True
+    session = scope_session.ACTIVE
+    assert session is not None
+    asyncio.run(session.ensure_started())
+    assert session is not None and started.called
+    assert session.state is not None and not session.no_session
+    assert scope_session.credential_switch_refusal() is None

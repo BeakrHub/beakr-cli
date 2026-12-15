@@ -332,6 +332,8 @@ async def test_a_404_after_starts_that_could_not_connect_runs_as_before(
     assert not second.is_error, second.content
     assert "no longer offers sessions" not in second.content[0].text
     assert _bearer(projects.calls.last.request) == f"Bearer {PERSON_KEY}"
+    # The real 404 path recorded the credential that holds no session.
+    assert scope_session._HOLDS_NO_SESSION == scope_session.credential_fingerprint()
 
 
 async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRouter) -> None:
