@@ -642,6 +642,42 @@ def test_the_persons_deleted_session_is_forgotten_and_a_new_one_starts():
 
 
 @respx.mock
+def test_another_of_the_persons_keys_writes_only_on_a_token_minted_for_it(monkeypatch):
+    """A write with another of the person's keys (a folder's BEAKR_API_KEY limited to
+    one project and read-only) where the first key's session is kept: it never goes
+    out on the first key's token. It mints its own (POST /v1/sessions/{id}/tokens),
+    which the engine narrows to that key; a refusal (403
+    session_opened_by_another_key) fails the write (final review of rc.5)."""
+    respx.get(f"{API}/v1/sessions/{SID}").respond(json=_session("active"))
+    respx.post(f"{API}/v1/sessions").respond(201, json=_created("active"))
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        201, json={"token": "bk_st_narrowed", "token_type": "bearer", "expires_at": _later()}
+    )
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first" and not minted.called
+
+    restricted = "bk_live_person_one_project_read_only"
+    monkeypatch.setenv("BEAKR_API_KEY", restricted)
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(minted) == f"Bearer {restricted}"
+    assert _bearer(deleted) == "Bearer bk_st_narrowed"
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_wider_key")
+    minted.respond(
+        403,
+        json=_refusal(
+            "session_opened_by_another_key",
+            "This session was opened with another of your API keys.",
+        ),
+    )
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert deleted.call_count == 2
+
+
+@respx.mock
 def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch):
     """A service account's key writing where the person's session is kept: the API
     shows it no such session (404), and the write runs with the key (it holds no
@@ -660,7 +696,15 @@ def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch
             404, json=_refusal("service_account_no_session", "A service account has no sessions.")
         )
 
+    def mint(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201, json={"token": "bk_st_first", "token_type": "bearer", "expires_at": _later()}
+            )
+        return httpx.Response(404, json=_refusal("not_found", "Session not found."))
+
     respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=shown)
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=mint)
     starts = respx.post(f"{API}/v1/sessions").mock(side_effect=start)
     deleted = _delete()
     assert _rm().exit_code == 0
@@ -677,6 +721,9 @@ def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch
     assert _rm().exit_code == 0
     assert _bearer(deleted) == "Bearer bk_st_first"
     assert starts.call_count == 2  # the person's once, the key's once
+    # The key asked for a token of its own and was refused one (404): it never took
+    # the person's.
+    assert minted.call_count == 1 and _bearer(minted) == "Bearer bk_live_service_account_key"
 
 
 @respx.mock
