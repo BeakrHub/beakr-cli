@@ -1218,17 +1218,27 @@ def runs_without_a_session(exc: BeakrError) -> bool:
 #: different credential later (a person signed in while the server runs) is
 #: refused until the server restarts (:func:`credential_switch_refusal`).
 _HOLDS_NO_SESSION: str | None = None
+#: :data:`_HOLDS_NO_SESSION` for a server that started with no credential at all:
+#: any credential that appears later (a sign-in after the start) is refused too.
+_NO_CREDENTIAL = "none"
 
 
-def credential_fingerprint() -> str | None:
-    """A short fingerprint of the credential requests use now (never the credential)."""
+def _credential_token() -> str | None:
+    """The token requests use now; "" for a credential without one; None when no
+    credential can be read."""
     from beakr_sdk.credentials import resolve_credential
 
     try:
         credential = resolve_credential()
     except Exception:  # noqa: BLE001 - no credential: nothing to compare
         return None
-    token = str(getattr(credential, "token", None) or "")
+    return str(getattr(credential, "token", None) or "")
+
+
+def credential_fingerprint() -> str | None:
+    """A short fingerprint of the credential requests use now (never the credential);
+    None without one, or for a credential that carries no token."""
+    token = _credential_token()
     return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
 
 
@@ -1236,11 +1246,16 @@ def credential_switch_refusal() -> SessionScopeError | None:
     """The refusal for a tool call whose credential is not the one this server found
     holds no session: it would run without the session the new credential (a
     person's key) must hold. None while it is the same, or the server holds one."""
-    if _HOLDS_NO_SESSION is None or credential_fingerprint() == _HOLDS_NO_SESSION:
+    if _HOLDS_NO_SESSION is None:
         return None
+    if _HOLDS_NO_SESSION == _NO_CREDENTIAL:
+        if _credential_token() is None:
+            return None  # still none: its tools fail with the sign-in hint
+    elif credential_fingerprint() == _HOLDS_NO_SESSION:
+        return None  # the same credential
     return SessionScopeError(
         "This Beakr MCP server started with a credential that holds no session (a "
-        "service account's key), and the credential has changed since.",
+        "service account's key, or none at all), and the credential has changed since.",
         code="session_unavailable",
         fix="Restart the Beakr MCP server so it starts a session for the new credential.",
     )
@@ -1273,17 +1288,27 @@ def conversation_token() -> str | None:
     if not agent or not CONVERSATION_SESSIONS:
         return None
     key = f"agent:{agent}"
+    token = _credential_token()
+    if token is None:
+        # No credential could be read now: the command cannot authenticate either.
+        # Nothing is read or kept for the conversation (a passing failure must not
+        # rewrite the person's record).
+        return None
+    credential = credential_fingerprint()
     record = _terminal_record(key)
-    if record is not None and record.get("credential") not in (None, credential_fingerprint()):
-        # Kept for another credential: this one asks for itself (a service account's
-        # key is told it holds none; a person's joins the conversation's session).
+    # A credential without a token (no fingerprint) compares as before: unknown.
+    mine = record is None or credential is None or record.get("credential") in (None, credential)
+    if not mine:
+        # Kept for another credential (the person's, while a service account's key
+        # runs this command): this one asks for itself, and keeps nothing, so the
+        # person's record (their session, or a declared one) stays theirs.
         record = None
     if record is not None and not _joined(record):
         return None
     kept = (record or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is None:
-        state = _join_conversation(agent, key)
+        state = _join_conversation(agent, key, keep=mine)
         if state is None:
             return None
     if state.expires_soon():
@@ -1447,8 +1472,12 @@ def refuse_session_change_inside_conversation(what: str, *, session_id: str | No
     )
 
 
-def _join_conversation(agent: str, key: str) -> TokenState | None:
-    """Join (or start) the conversation's session where sessions start automatic."""
+def _join_conversation(agent: str, key: str, *, keep: bool = True) -> TokenState | None:
+    """Join (or start) the conversation's session where sessions start automatic.
+
+    ``keep``: remember the outcome for the conversation (False for a credential
+    another credential's record is kept for: it asks, and changes nothing).
+    """
     from beakr_cli.sdk import get_sdk
     from beakr_cli.write_session import _exempt_credential
 
@@ -1469,7 +1498,8 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
             # and nothing is kept, so the next one asks again.
             return None
         if not sessions_start_automatic(settings):
-            remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
+            if keep:
+                remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
             return None
         folder = os.getcwd()
         try:
@@ -1491,7 +1521,8 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
             return None
     mode = str(session.get("mode") or PICKED)
     save_state(state)
-    remember_terminal(state.session_id, key, mode=mode)
+    if keep:
+        remember_terminal(state.session_id, key, mode=mode)
     # A session started before the organization switched keeps the mode it began with.
     return state if mode in JOINED_MODES else None
 
@@ -1779,6 +1810,7 @@ class McpSession:
 
     async def _start_locked(self, *, first: bool = False) -> SessionScopeError | None:
         """One start, under the lock: the refusal to answer when it failed, else None."""
+        global _HOLDS_NO_SESSION
         self._starts += 1
         self._start_failure = None
         try:
@@ -1788,6 +1820,10 @@ class McpSession:
         except Exception as exc:  # noqa: BLE001 - reported to the agent
             if first and _no_credential(exc):
                 # No sign-in: the tools fail the same way with or without a session.
+                # A credential that appears later (a sign-in after the start, a
+                # keychain unlocked) is refused until restart, never served
+                # without the session a person's key must hold.
+                _HOLDS_NO_SESSION = _NO_CREDENTIAL
                 self.no_session = True
                 return None
             # A revoked or invalid key is not transient: say so, never "retry".
@@ -1800,8 +1836,7 @@ class McpSession:
             return self._failed(failure)
         if not started:
             if self._missing_code == NO_SESSION_FOR_CREDENTIAL:
-                global _HOLDS_NO_SESSION
-                _HOLDS_NO_SESSION = credential_fingerprint()
+                _HOLDS_NO_SESSION = credential_fingerprint() or _NO_CREDENTIAL
             missing = self._missing
             if missing is not None and runs_without_a_session(missing):
                 if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:

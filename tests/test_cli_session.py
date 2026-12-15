@@ -1102,3 +1102,15 @@ def test_a_gone_remembered_project_starts_without_the_remembered_lists(monkeypat
     assert session is not None and session.state is not None and not session.no_session
     assert bodies[0].get("read_project_ids") == ["gone"]
     assert "read_project_ids" not in bodies[1] or not bodies[1]["read_project_ids"]
+
+
+def test_a_server_started_without_a_credential_refuses_one_that_appears_later(monkeypatch):
+    """No credential at the first start (a locked keychain, a sign-in after the
+    server started): the server runs as before, but a credential that appears later
+    is refused until restart, never served without its session (review of rc.5)."""
+    monkeypatch.delenv("BEAKR_API_KEY", raising=False)
+    assert asyncio.run(scope_session.start_for_mcp()) is None
+    assert scope_session.credential_switch_refusal() is None  # still none
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_signed_in_later")
+    refused = scope_session.credential_switch_refusal()
+    assert refused is not None and "Restart" in (refused.fix or "")
