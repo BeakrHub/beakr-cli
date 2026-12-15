@@ -382,7 +382,11 @@ def test_a_deleted_session_is_replaced_too():
     from beakr_cli.mcp_errors import call_api
 
     held = _active(_session())
-    _ended_on_the_web(lookup=httpx.Response(404, json={"detail": "Session not found."}))
+    _ended_on_the_web(
+        lookup=httpx.Response(
+            404, json={"error": {"code": "not_found", "message": "Session not found."}}
+        )
+    )
     respx.get(f"{API}/v1/me").respond(401, json=_TOKEN_REFUSED)
 
     with pytest.raises(SessionScopeError):

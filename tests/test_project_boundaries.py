@@ -1356,13 +1356,16 @@ def test_a_conversations_command_still_fails_on_any_other_404(conversation):
 PERSONS_OTHER_KEY = "bk_live_person_other_key"
 
 
-def _shown_to_the_person(request):
-    """``GET /v1/sessions/{id}``: the API shows a session to its owner only."""
+def _minted_for_the_person(request):
+    """``POST /v1/sessions/{id}/tokens``: a token for the session's owner only (the
+    engine moves the session to that key); 404 for anyone else."""
     if request.headers.get("authorization") in (
         f"Bearer {PERSON_KEY}",
         f"Bearer {PERSONS_OTHER_KEY}",
     ):
-        return httpx.Response(200, json=_session("automatic", agent_session=CONVERSATION))
+        return httpx.Response(
+            201, json={"token": "bk_st_minted", "token_type": "bearer", "expires_at": _later()}
+        )
     return httpx.Response(
         404, json={"error": {"code": "not_found", "message": "Session not found."}}
     )
@@ -1397,7 +1400,7 @@ def test_a_service_account_key_never_runs_in_the_persons_conversation_session(
         )
 
     respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
-    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=_shown_to_the_person)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
     me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
 
     with get_sdk() as sdk:
@@ -1482,7 +1485,7 @@ def test_another_credentials_command_keeps_the_persons_record(conversation, monk
         )
 
     joins = respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
-    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=_shown_to_the_person)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
     respx.get(f"{API}/v1/me").respond(json={"user": {}})
     with get_sdk() as sdk:
         sdk.me.get()
@@ -1503,11 +1506,14 @@ def test_another_credentials_command_keeps_the_persons_record(conversation, monk
 
 @pytest.mark.real_conversation_sessions
 @respx.mock
-def test_the_persons_other_key_still_runs_in_their_conversation_session(conversation, monkeypatch):
+def test_another_of_the_persons_keys_runs_only_on_a_token_minted_for_it(conversation, monkeypatch):
     """Another of the person's keys in the same conversation (a rotated key, another
-    folder's BEAKR_API_KEY): the API shows them the session, so the command runs in
-    it and the record is kept for that key; an answer that is neither (here a 403)
-    fails the command, never running it with the key alone (review of rc.5)."""
+    folder's BEAKR_API_KEY limited to one project and read-only) never runs on the
+    token minted for the first key. It mints its own (POST /v1/sessions/{id}/tokens),
+    so the engine moves the session to that key, narrowed to what it reaches and
+    grants (engine test_a_narrower_key_takes_the_session_at_its_own_reach), and the
+    record is kept for it. A refusal (403 session_opened_by_another_key) fails the
+    command, never running it with the key alone (delta review of rc.5, Medium)."""
     from beakr_sdk.errors import PermissionDeniedError
 
     from beakr_cli.sdk import get_sdk
@@ -1521,34 +1527,96 @@ def test_the_persons_other_key_still_runs_in_their_conversation_session(conversa
     joins = respx.post(f"{API}/v1/sessions").respond(
         201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p")
     )
-    shown = respx.get(f"{API}/v1/sessions/{SID}").respond(
-        json=_session("automatic", agent_session=CONVERSATION)
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        201, json={"token": "bk_st_narrowed", "token_type": "bearer", "expires_at": _later()}
     )
     me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
     with get_sdk() as sdk:
         sdk.me.get()
     key = f"agent:{CONVERSATION}"
     before = scope_session._terminal_record(key)
-    assert before and before.get("credential") and not shown.called
+    assert before and before.get("credential") and not minted.called
+    assert _bearer(me) == "Bearer bk_st_p"
 
-    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_rotated_key")
+    restricted = "bk_live_person_one_project_read_only"
+    monkeypatch.setenv("BEAKR_API_KEY", restricted)
     with get_sdk() as sdk:
         sdk.me.get()
-    assert _bearer(me) == "Bearer bk_st_p" and joins.call_count == 1
-    assert _bearer(shown) == "Bearer bk_live_person_rotated_key"
+    assert _bearer(minted) == f"Bearer {restricted}"
+    assert _bearer(me) == "Bearer bk_st_narrowed" and joins.call_count == 1
     after = scope_session._terminal_record(key)
     assert after["session_id"] == before["session_id"] and after.get("mode") == before.get("mode")
     assert after["credential"] not in (None, before["credential"])
+    assert scope_session.load_state(SID).token == "bk_st_narrowed"
     with get_sdk() as sdk:
         sdk.me.get()
-    assert shown.call_count == 1  # kept for this key now: not asked again
+    assert minted.call_count == 1  # kept for this key now: not minted again
+    assert "Bearer bk_st_p" not in [c.request.headers["authorization"] for c in me.calls[1:]]
 
-    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_another_key")
-    shown.respond(403, json={"error": {"code": "forbidden", "message": "Not now."}})
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_wider_key")
+    minted.respond(
+        403,
+        json={
+            "error": {
+                "code": "session_opened_by_another_key",
+                "message": "This session was opened with another of your API keys.",
+            }
+        },
+    )
     calls = me.call_count
     with pytest.raises(PermissionDeniedError), get_sdk() as sdk:
         sdk.me.get()
     assert me.call_count == calls and joins.call_count == 1
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_record_from_before_fingerprints_counts_as_another_credentials(conversation, monkeypatch):
+    """A conversation record that names no credential (written by a CLI before rc.5):
+    a service account's key never runs on its session (the engine mints it nothing),
+    while the person's key takes it on a token minted for it and keeps it named."""
+    from beakr_sdk.credentials import write_private_file
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    legacy = {k: v for k, v in scope_session._terminal_record(key).items() if k != "credential"}
+    write_private_file(scope_session._terminal_path(key), json.dumps(legacy))
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_live_service_account_key"
+    assert scope_session._terminal_record(key) == legacy
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_minted"
+    assert scope_session._terminal_record(key).get("credential")
 
 
 @pytest.mark.real_conversation_sessions
@@ -1576,7 +1644,7 @@ def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
     """``beakr session`` inside the person's conversation with a service account's
     key: the person's kept session is not its own (the API shows it no such
     session), so neither its id nor its token is used; the person's other key
-    still finds it (review of rc.5)."""
+    still finds it, on a token minted for that key (review of rc.5)."""
     from beakr_sdk.errors import NotFoundError
 
     from beakr_cli.sdk import get_sdk
@@ -1600,7 +1668,7 @@ def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
         )
 
     respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
-    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=_shown_to_the_person)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
     listed = respx.get(url__regex=rf"{API}/v1/sessions(\?.*)?$").respond(
         json={"data": [], "has_more": False}
     )
@@ -1622,4 +1690,5 @@ def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
     assert scope_session.conversation_session_id(CONVERSATION) == SID
     after = scope_session._terminal_record(key)
     assert after["session_id"] == SID and after["credential"] != before["credential"]
-    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_p"
+    # A token minted for that key (the engine narrows the session to it).
+    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_minted"

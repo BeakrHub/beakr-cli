@@ -992,14 +992,15 @@ def gone(exc: BaseException) -> bool:
     says so: a request joined to some agent conversation's session (or carrying a
     session token) is answered within that session, where another session is not
     found although it is open. Such a 404 is passed on as it is, never "ended".
-    Nor is the router's own 404 (no such route) or a page that is not the API's
-    JSON (a proxy's): it says nothing about the session.
+    Nor is a 404 without the engine's error envelope (the router's own, a
+    gateway's or proxy's page): it says nothing about the session.
     """
-    from beakr_sdk.errors import NotFoundError, NotProvidedError
+    from beakr_sdk.errors import NotFoundError
 
     if not isinstance(exc, NotFoundError):
         return False
-    if isinstance(exc, NotProvidedError) or not isinstance(getattr(exc, "body", None), dict):
+    body = getattr(exc, "body", None)
+    if not (isinstance(body, dict) and isinstance(body.get("error"), dict)):
         return False
     try:
         request = exc.response.request if exc.response is not None else None
@@ -1315,23 +1316,19 @@ def conversation_token() -> str | None:
         return None
     key = f"agent:{agent}"
     record = _terminal_record(key)
-    # Whose record it is: read only when it names a credential (an API key's
-    # fingerprint), or when there is none yet; a sign-in's records name none.
-    token = _credential_token() if record is None or record.get("credential") else ""
-    credential = _fingerprint(token)
-    # A credential that cannot be read now, or carries no token, compares as before.
-    mine = record is None or credential is None or record.get("credential") in (None, credential)
-    if not mine and record.get("session_id"):
-        # Kept with another key: still this person's (a rotated key, another
-        # folder's) when the API shows them the session, never anyone else's.
-        mine = _owned_here(str(record["session_id"]), record, key)
-    if not mine:
-        # Kept for another credential (the person's, while a service account's key
-        # runs this command): this one asks for itself, and keeps nothing, so the
-        # person's record (their session, or a declared one) stays theirs.
-        record = None
     if record is not None and not _joined(record):
         return None
+    token = _credential_token()
+    mine = True
+    if record is not None and _kept_for_another(record, _fingerprint(token)):
+        # Kept with another credential (or by a CLI before records named one): this
+        # one runs in it only with a token minted for it (:func:`_owned_here`).
+        mine = _owned_here(str(record["session_id"]), record, key)
+        if not mine:
+            # Another principal's (a service account's key in the person's
+            # conversation): this one asks for itself, and keeps nothing, so the
+            # person's record (their session, or a declared one) stays theirs.
+            record = None
     kept = (record or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is None:
@@ -1352,20 +1349,35 @@ def conversation_token() -> str | None:
     return state.token
 
 
+def _kept_for_another(record: dict[str, Any], credential: str | None) -> bool:
+    """Whether ``record`` holds a session kept with a credential other than the one in
+    use now (``credential``, its fingerprint; None: unknown, compares as the same).
+    A record that names none (a CLI before records named one) counts as another's."""
+    if not record.get("session_id") or credential is None:
+        return False
+    return record.get("credential") != credential
+
+
 def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
-    """Whether the credential in use now holds the conversation's session another of
-    the person's keys kept: the API shows a session to its owner only (404 to anyone
-    else, a service account's key included). Kept again under this credential when
-    it does; any other failure raises, never running the command without it."""
+    """Whether the credential in use now holds the session another credential kept,
+    with a token minted for it (``POST /v1/sessions/{id}/tokens``): for another of
+    the person's keys the engine moves the session to that key, narrowed to what
+    the key reaches and grants, or refuses (``403 session_opened_by_another_key``,
+    raised). The engine's 404 for anyone else (a service account's key): False.
+    Any other failure raises, never running the command without the session."""
     from beakr_sdk.errors import NotFoundError
 
     from beakr_cli.sdk import get_sdk
 
+    state = load_state(session_id) or TokenState(session_id, "", "")
     try:
         with get_sdk(scoped=False) as person:
-            person.request("GET", f"/v1/sessions/{session_id}")
-    except NotFoundError:
+            minted = renew(person, state)
+    except NotFoundError as missing:
+        if not gone(missing):
+            raise
         return False
+    save_state(minted)
     remember_terminal(
         session_id, key, mode=record.get("mode"), declared=bool(record.get("declared"))
     )
@@ -1373,31 +1385,24 @@ def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
 
 
 def own_record(key: str) -> dict[str, Any] | None:
-    """The record kept under ``key`` when it is this credential's: it names none, or
-    this one, or another of the person's keys the API shows its session to (kept
-    again for this one, :func:`_owned_here`). None for another principal's (a
+    """The record kept under ``key`` when it is this credential's: kept with it, or
+    with another of the person's keys and now holding a token minted for this one
+    (kept again for it, :func:`_owned_here`). None for another principal's (a
     service account's key in the person's conversation): never its session."""
     record = _terminal_record(key)
-    named = (record or {}).get("credential")
-    if not named:
+    if record is None or not _kept_for_another(record, credential_fingerprint()):
         return record
-    credential = credential_fingerprint()
-    if credential is None or credential == named:
-        return record
-    if record.get("session_id") and _owned_here(str(record["session_id"]), record, key):
+    if _owned_here(str(record["session_id"]), record, key):
         return _terminal_record(key)
     return None
 
 
 def kept_for_another_credential(key: str | None = None) -> bool:
-    """Whether the terminal's (or conversation's) record names a credential other than
-    the one in use now (a service account's key in the person's conversation): its
-    session is not this credential's to forget."""
-    named = (_terminal_record(key or terminal_key()) or {}).get("credential")
-    if not named:
-        return False
-    credential = credential_fingerprint()
-    return credential is not None and credential != named
+    """Whether the terminal's (or conversation's) session was kept with a credential
+    other than the one in use now (a service account's key in the person's
+    conversation; see :func:`_kept_for_another`): not this credential's to forget."""
+    record = _terminal_record(key or terminal_key())
+    return record is not None and _kept_for_another(record, credential_fingerprint())
 
 
 def no_session_route() -> SessionScopeError:

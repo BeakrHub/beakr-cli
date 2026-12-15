@@ -174,8 +174,8 @@ def test_a_404_from_inside_some_session_is_not_said_to_be_the_end_of_the_shells(
     assert not scope_session.gone(refusal({"X-Beakr-Session": "conv-123"}))
     assert not scope_session.gone(refusal({"Authorization": "Bearer bk_st_shell"}))
     assert scope_session.gone(refusal({"Authorization": f"Bearer {PERSON_KEY}"}))
-    # The router's own 404 or a page that is not the API's JSON (a proxy's) says
-    # nothing about the session (review of rc.5).
+    # Without the engine's error envelope (the router's own 404, a gateway's or a
+    # proxy's page) a 404 says nothing about the session (review of rc.5).
     from beakr_sdk.errors import NotProvidedError
 
     person = {"Authorization": f"Bearer {PERSON_KEY}"}
@@ -185,6 +185,8 @@ def test_a_404_from_inside_some_session_is_not_said_to_be_the_end_of_the_shells(
     )
     assert not scope_session.gone(bare)
     assert not scope_session.gone(refusal(person, "<html>Not here</html>"))
+    # A gateway's JSON 404 (API Gateway, Kong) is not the engine's either.
+    assert not scope_session.gone(refusal(person, {"message": "Not Found"}))
 
 
 @respx.mock

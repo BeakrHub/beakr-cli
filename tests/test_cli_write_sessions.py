@@ -615,8 +615,10 @@ def test_a_404_that_is_not_the_engines_never_forgets_the_kept_session(page):
 def test_the_persons_deleted_session_is_forgotten_and_a_new_one_starts():
     """One key throughout: the engine says the kept session is not found (deleted):
     it is forgotten and the write starts a new one, as before."""
+    other = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
     second = {
         **_session("active"),
+        "id": other,
         "token": {"token": "bk_st_second", "token_type": "bearer", "expires_at": _later()},
     }
     starts = respx.post(f"{API}/v1/sessions").mock(
@@ -634,6 +636,9 @@ def test_the_persons_deleted_session_is_forgotten_and_a_new_one_starts():
     result = _rm()
     assert result.exit_code == 0, result.output
     assert _bearer(deleted) == "Bearer bk_st_second" and starts.call_count == 2
+    # Forgotten: the deleted session's token is gone and the terminal keeps the new one.
+    assert scope_session.load_state(SID) is None
+    assert scope_session.terminal_session_id() == other
 
 
 @respx.mock
