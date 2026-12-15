@@ -1218,8 +1218,9 @@ def runs_without_a_session(exc: BeakrError) -> bool:
 #: different credential later (a person signed in while the server runs) is
 #: refused until the server restarts (:func:`credential_switch_refusal`).
 _HOLDS_NO_SESSION: str | None = None
-#: :data:`_HOLDS_NO_SESSION` for a server that started with no credential at all:
-#: any credential that appears later (a sign-in after the start) is refused too.
+#: :data:`_HOLDS_NO_SESSION` for a server that started with no credential at all: a
+#: credential that appears later (a sign-in after the start) holds a session again
+#: (:func:`revive_after_sign_in`), never runs without one.
 _NO_CREDENTIAL = "none"
 
 
@@ -1235,11 +1236,14 @@ def _credential_token() -> str | None:
     return str(getattr(credential, "token", None) or "")
 
 
+def _fingerprint(token: str | None) -> str | None:
+    return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
+
+
 def credential_fingerprint() -> str | None:
     """A short fingerprint of the credential requests use now (never the credential);
     None without one, or for a credential that carries no token."""
-    token = _credential_token()
-    return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
+    return _fingerprint(_credential_token())
 
 
 def revive_after_sign_in() -> bool:
@@ -1254,7 +1258,8 @@ def revive_after_sign_in() -> bool:
     if os.environ.get(MCP_SESSIONS_ENV, "").strip().lower() in {"off", "0", "false", "no"}:
         return False
     _HOLDS_NO_SESSION = None
-    if ACTIVE is None:
+    if ACTIVE is None or ACTIVE.no_session:
+        # Never one that found no session to hold: it would never start again.
         ACTIVE = McpSession(folder=os.getcwd(), agent=agent_session_id())
     return True
 
@@ -1305,16 +1310,17 @@ def conversation_token() -> str | None:
     if not agent or not CONVERSATION_SESSIONS:
         return None
     key = f"agent:{agent}"
-    token = _credential_token()
-    if token is None:
-        # No credential could be read now: the command cannot authenticate either.
-        # Nothing is read or kept for the conversation (a passing failure must not
-        # rewrite the person's record).
-        return None
-    credential = credential_fingerprint()
     record = _terminal_record(key)
-    # A credential without a token (no fingerprint) compares as before: unknown.
+    # Whose record it is: read only when it names a credential (an API key's
+    # fingerprint), or when there is none yet; a sign-in's records name none.
+    token = _credential_token() if record is None or record.get("credential") else ""
+    credential = _fingerprint(token)
+    # A credential that cannot be read now, or carries no token, compares as before.
     mine = record is None or credential is None or record.get("credential") in (None, credential)
+    if not mine and record.get("session_id"):
+        # Kept with another key: still this person's (a rotated key, another
+        # folder's) when the API shows them the session, never anyone else's.
+        mine = _owned_here(str(record["session_id"]), record, key)
     if not mine:
         # Kept for another credential (the person's, while a service account's key
         # runs this command): this one asks for itself, and keeps nothing, so the
@@ -1325,6 +1331,11 @@ def conversation_token() -> str | None:
     kept = (record or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is None:
+        if token is None:
+            # No credential could be read now: the command cannot authenticate
+            # either. Nothing is asked or kept for the conversation (a passing
+            # failure must not rewrite the person's record).
+            return None
         state = _join_conversation(agent, key, keep=mine)
         if state is None:
             return None
@@ -1335,6 +1346,26 @@ def conversation_token() -> str | None:
             state = _renew_conversation(person, state, agent, key)
         save_state(state)
     return state.token
+
+
+def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
+    """Whether the credential in use now holds the conversation's session another of
+    the person's keys kept: the API shows a session to its owner only (404 to anyone
+    else, a service account's key included). Kept again under this credential when
+    it does; any other failure raises, never running the command without it."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    try:
+        with get_sdk(scoped=False) as person:
+            person.request("GET", f"/v1/sessions/{session_id}")
+    except NotFoundError:
+        return False
+    remember_terminal(
+        session_id, key, mode=record.get("mode"), declared=bool(record.get("declared"))
+    )
+    return True
 
 
 def conversation_session_id(agent: str) -> str | None:
@@ -1504,15 +1535,17 @@ def _join_conversation(agent: str, key: str, *, keep: bool = True) -> TokenState
 
     with get_sdk(scoped=False) as person:
         org_id = credential_org_id()
-        from beakr_sdk.errors import NotFoundError
+        from beakr_sdk.errors import NotFoundError, NotProvidedError
 
         try:
             settings = person.request("GET", isolation_path(org_id)) if org_id else {}
-        except NotFoundError:
-            settings = {}  # an installation without project isolation: as before
+        except NotProvidedError:
+            # The router's own 404: an installation without project isolation, as before.
+            settings = {}
         except BeakrError:
-            # Not read this time (no connection, a 5xx): this command runs as before,
-            # and nothing is kept, so the next one asks again.
+            # Not read this time (no connection, a 5xx, a 404 that is not the route's
+            # absence): this command runs as before, and nothing is kept, so the next
+            # one asks again.
             return None
         if not sessions_start_automatic(settings):
             if keep:
@@ -1661,6 +1694,9 @@ class McpSession:
         #: and the error itself.
         self._missing_code: str | None = None
         self._missing: BeakrError | None = None
+        #: A start succeeded once: only then does "sessions are off" mean the
+        #: installation stopped offering them.
+        self._held_one = False
 
     # The person's own credential: starting, renewing, choosing (elicitation), ending.
     @staticmethod
@@ -1839,12 +1875,14 @@ class McpSession:
             return self._failed(exc)
         except Exception as exc:  # noqa: BLE001 - reported to the agent
             if first and _no_credential(exc):
-                # No sign-in: the tools fail the same way with or without a session.
-                # A credential that appears later (a sign-in after the start, a
-                # keychain unlocked) is refused until restart, never served
-                # without the session a person's key must hold.
+                # No sign-in (or no deployment URL yet): the tools fail the same way
+                # with or without a session. The server lets go of this one; a
+                # credential that appears later (a sign-in after the start, a
+                # keychain unlocked) holds a session again (revive_after_sign_in),
+                # never served without the one a person's key must hold.
                 _HOLDS_NO_SESSION = _NO_CREDENTIAL
                 self.no_session = True
+                self._let_go()
                 return None
             # A revoked or invalid key is not transient: say so, never "retry".
             failure = key_refused(exc) or SessionScopeError(
@@ -1859,10 +1897,11 @@ class McpSession:
                 _HOLDS_NO_SESSION = credential_fingerprint() or _NO_CREDENTIAL
             missing = self._missing
             if missing is not None and runs_without_a_session(missing):
-                if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
-                    # Sessions off here (the first start), or a credential the API
-                    # says holds none (a service account's key, whenever it is asked):
-                    # the server runs as before.
+                if not self._held_one or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                    # Sessions off here (no session held yet: the first start, or
+                    # one after starts that could not connect), or a credential the
+                    # API says holds none (a service account's key, whenever it is
+                    # asked): the server runs as before.
                     self.no_session = True
                     self._let_go()
                     return None
@@ -1875,6 +1914,23 @@ class McpSession:
                 )
             # Any other 404 (a proxy's page, a project it named that is gone) fails
             # closed: never the person's whole reach.
+            from beakr_sdk.errors import NotProvidedError
+
+            if isinstance(missing, NotProvidedError):
+                # The router's own 404: no session route at this API URL.
+                return self._failed(
+                    SessionScopeError(
+                        "Beakr has no session route at this API URL: the MCP server's "
+                        "API URL may not point at your installation's API, or the "
+                        "installation is older than this Beakr CLI.",
+                        code="session_unavailable",
+                        fix=(
+                            "Check the API URL the MCP server uses (BEAKR_BASE_URL, or "
+                            "`beakr auth login --api-url`), or update the installation, "
+                            "then restart the MCP server. Retrying won't help."
+                        ),
+                    )
+                )
             return self._failed(
                 SessionScopeError(
                     f"Beakr could not start this session: {getattr(missing, 'message', missing)}",
@@ -1883,6 +1939,7 @@ class McpSession:
                 )
             )
         self.start_error = None
+        self._held_one = True
         return None
 
     def _let_go(self) -> None:

@@ -357,7 +357,8 @@ async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRo
         reachable = True
         second = await session.call_tool("list_projects", {})
     assert first.is_error and second.is_error
-    assert "could not start this session" in second.content[0].text
+    # The router's own 404: said plainly (no session route there), never "retry".
+    assert "no session route at this API URL" in second.content[0].text
     assert not projects.called
 
 
