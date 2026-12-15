@@ -8,6 +8,12 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
+- `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
+  when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
+- `GET /v1/threads/{thread_id}` returns `stopped` on each `Message`: true on the assistant reply that ends a
+  turn stopped before its answer finished (the run was cancelled), null
+  otherwise. A reply whose answer had finished before the stop landed is not
+  marked.
 - An upload can link the record it was made from in another system.
   `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
   `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
