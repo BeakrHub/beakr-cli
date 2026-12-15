@@ -992,10 +992,14 @@ def gone(exc: BaseException) -> bool:
     says so: a request joined to some agent conversation's session (or carrying a
     session token) is answered within that session, where another session is not
     found although it is open. Such a 404 is passed on as it is, never "ended".
+    Nor is the router's own 404 (no such route) or a page that is not the API's
+    JSON (a proxy's): it says nothing about the session.
     """
-    from beakr_sdk.errors import NotFoundError
+    from beakr_sdk.errors import NotFoundError, NotProvidedError
 
     if not isinstance(exc, NotFoundError):
+        return False
+    if isinstance(exc, NotProvidedError) or not isinstance(getattr(exc, "body", None), dict):
         return False
     try:
         request = exc.response.request if exc.response is not None else None

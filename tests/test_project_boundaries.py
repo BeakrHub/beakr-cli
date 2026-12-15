@@ -1352,9 +1352,16 @@ def test_a_conversations_command_still_fails_on_any_other_404(conversation):
     assert not me.called
 
 
+#: Another of the person's keys (a rotated key, another folder's).
+PERSONS_OTHER_KEY = "bk_live_person_other_key"
+
+
 def _shown_to_the_person(request):
     """``GET /v1/sessions/{id}``: the API shows a session to its owner only."""
-    if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+    if request.headers.get("authorization") in (
+        f"Bearer {PERSON_KEY}",
+        f"Bearer {PERSONS_OTHER_KEY}",
+    ):
         return httpx.Response(200, json=_session("automatic", agent_session=CONVERSATION))
     return httpx.Response(
         404, json={"error": {"code": "not_found", "message": "Session not found."}}
@@ -1610,3 +1617,9 @@ def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
     with pytest.raises(NotFoundError):
         scope_session.conversation_state(CONVERSATION)
     assert scope_session._terminal_record(key) == before
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSONS_OTHER_KEY)
+    assert scope_session.conversation_session_id(CONVERSATION) == SID
+    after = scope_session._terminal_record(key)
+    assert after["session_id"] == SID and after["credential"] != before["credential"]
+    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_p"

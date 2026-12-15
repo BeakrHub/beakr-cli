@@ -506,7 +506,7 @@ def test_without_sessions_on_the_installation_writes_run_as_before(answer):
         # The router's own 404: a proxy's page, a misrouted host, an engine without
         # sessions. Said plainly.
         ({"detail": "Not Found"}, "no session route at this API URL"),
-        (_refusal("not_found", "Not found."), "Not found."),
+        (_refusal("not_found", "Not found."), "could not start this write's session: Not found."),
     ],
 )
 @respx.mock
@@ -545,6 +545,95 @@ def test_a_gone_remembered_project_starts_the_write_session_without_it(monkeypat
     assert _bearer(deleted) == "Bearer bk_st_first"
     assert bodies[0].get("read_project_ids") == [gone]
     assert not bodies[1].get("read_project_ids")
+
+
+@respx.mock
+def test_a_remembered_project_the_key_cannot_reach_starts_without_it(monkeypatch, tmp_path):
+    """A project-restricted key whose folder remembered a project outside it (403
+    insufficient_scope to the declared start): the start drops the remembered lists,
+    never writes without a session (review of rc.5)."""
+    monkeypatch.chdir(tmp_path)
+    _remember(tmp_path, [A, B], [B])
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(
+                403,
+                json=_refusal(
+                    "insufficient_scope",
+                    "The key this session was created with cannot reach these projects.",
+                ),
+            )
+        return httpx.Response(201, json=_created("active"))
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert len(bodies) == 2 and not bodies[1].get("read_project_ids")
+
+
+@respx.mock
+def test_a_remembered_project_and_no_session_route_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    _remember(tmp_path, [A], [A])
+    started = respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert "no session route at this API URL" in _text(result)
+    assert started.call_count == 2 and not deleted.called
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        httpx.Response(404, json={"detail": "Not Found"}),
+        httpx.Response(404, text="<html>Not here</html>", headers={"content-type": "text/html"}),
+    ],
+)
+@respx.mock
+def test_a_404_that_is_not_the_engines_never_forgets_the_kept_session(page):
+    """The kept session looked up, and a 404 without the engine's error envelope (the
+    router's own, a proxy's page) comes back: it says nothing about the session, so
+    the write fails and the session's record and token stay (review of rc.5)."""
+    respx.post(f"{API}/v1/sessions").respond(201, json=_created("active"))
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    respx.get(f"{API}/v1/sessions/{SID}").mock(return_value=page)
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert deleted.call_count == 1
+    assert scope_session.terminal_session_id() == SID
+
+
+@respx.mock
+def test_the_persons_deleted_session_is_forgotten_and_a_new_one_starts():
+    """One key throughout: the engine says the kept session is not found (deleted):
+    it is forgotten and the write starts a new one, as before."""
+    second = {
+        **_session("active"),
+        "token": {"token": "bk_st_second", "token_type": "bearer", "expires_at": _later()},
+    }
+    starts = respx.post(f"{API}/v1/sessions").mock(
+        side_effect=[
+            httpx.Response(201, json=_created("active")),
+            httpx.Response(201, json=second),
+        ]
+    )
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    respx.get(f"{API}/v1/sessions/{SID}").respond(
+        404, json=_refusal("not_found", "Session not found.")
+    )
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_second" and starts.call_count == 2
 
 
 @respx.mock

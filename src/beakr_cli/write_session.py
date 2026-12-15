@@ -31,11 +31,12 @@ How the write runs (:data:`WRITE_COMMANDS`):
   approves its own files). Checked like ``checked``, then sent with the person's
   own credential and without ``X-Beakr-Session``, so it is joined to no session.
 
-No session is asked for where none can be held: an installation without sessions
-(``404`` on ``POST /v1/sessions``, as ``beakr mcp`` treats it), a service account
-or other non-person credential (the API refuses it a session), or a credential
-that is itself a session token. A hook (``beakr compound --hook``) never asks or
-waits (:func:`_run_hook`).
+No session is asked for where none can be held: sessions off for the
+organization (``404 session_scopes_disabled``, as ``beakr mcp`` treats it), a
+service account or other non-person credential (the API refuses it a session:
+``404 service_account_no_session``, or a 403), or a credential that is itself a
+session token. Any other 404 to the start fails the write closed. A hook
+(``beakr compound --hook``) never asks or waits (:func:`_run_hook`).
 """
 
 from __future__ import annotations
@@ -594,6 +595,17 @@ def _start(person: Any, command: str) -> Held | None:
                 if isinstance(exc, NotProvidedError):
                     raise scope_session.no_session_route() from exc
                 # Any other 404 fails closed: never the write without its session.
+                raise SessionScopeError(
+                    f"Beakr could not start this write's session: {exc.message}",
+                    code="session_unavailable",
+                    fix="Retry shortly. Nothing was written.",
+                ) from exc
+            except PermissionDeniedError as exc:
+                if lists and exc.code == "insufficient_scope":
+                    # The key cannot reach a project the folder remembered: start
+                    # without the remembered lists, never write without a session.
+                    lists = None
+                    continue
                 raise
     except PermissionDeniedError as exc:
         # A service account, external user or end-user token cannot hold a session;
