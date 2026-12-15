@@ -1559,3 +1559,54 @@ def test_an_installation_without_project_isolation_is_kept_as_before(conversatio
             sdk.me.get()
     assert _bearer(me) == f"Bearer {PERSON_KEY}"
     assert isolation.call_count == 1 and not joins.called
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
+    conversation, monkeypatch
+):
+    """``beakr session`` inside the person's conversation with a service account's
+    key: the person's kept session is not its own (the API shows it no such
+    session), so neither its id nor its token is used; the person's other key
+    still finds it (review of rc.5)."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=_shown_to_the_person)
+    listed = respx.get(url__regex=rf"{API}/v1/sessions(\?.*)?$").respond(
+        json={"data": [], "has_more": False}
+    )
+    respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    before = scope_session._terminal_record(key)
+    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_p"
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    assert scope_session.conversation_session_id(CONVERSATION) is None
+    assert _bearer(listed) == "Bearer bk_live_service_account_key"
+    with pytest.raises(NotFoundError):
+        scope_session.conversation_state(CONVERSATION)
+    assert scope_session._terminal_record(key) == before

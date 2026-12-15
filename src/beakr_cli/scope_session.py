@@ -1368,13 +1368,54 @@ def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
     return True
 
 
+def own_record(key: str) -> dict[str, Any] | None:
+    """The record kept under ``key`` when it is this credential's: it names none, or
+    this one, or another of the person's keys the API shows its session to (kept
+    again for this one, :func:`_owned_here`). None for another principal's (a
+    service account's key in the person's conversation): never its session."""
+    record = _terminal_record(key)
+    named = (record or {}).get("credential")
+    if not named:
+        return record
+    credential = credential_fingerprint()
+    if credential is None or credential == named:
+        return record
+    if record.get("session_id") and _owned_here(str(record["session_id"]), record, key):
+        return _terminal_record(key)
+    return None
+
+
+def kept_for_another_credential(key: str | None = None) -> bool:
+    """Whether the terminal's (or conversation's) record names a credential other than
+    the one in use now (a service account's key in the person's conversation): its
+    session is not this credential's to forget."""
+    named = (_terminal_record(key or terminal_key()) or {}).get("credential")
+    if not named:
+        return False
+    credential = credential_fingerprint()
+    return credential is not None and credential != named
+
+
+def no_session_route() -> SessionScopeError:
+    """The router's own 404 to a session start: no session route at this API URL."""
+    return SessionScopeError(
+        "Beakr has no session route at this API URL: the API URL may not point at your "
+        "installation's API, or the installation is older than this Beakr CLI.",
+        code="session_unavailable",
+        fix=(
+            "Check the API URL (BEAKR_BASE_URL, or `beakr auth login --api-url`), or "
+            "update the installation. Retrying won't help."
+        ),
+    )
+
+
 def conversation_session_id(agent: str) -> str | None:
     """The session of agent conversation ``agent``: the one this terminal kept for it,
     else the one among the person's sessions that names it (ended ones too: a
     conversation has one session, which never starts again)."""
     from beakr_cli.sdk import get_sdk
 
-    kept = (_terminal_record(f"agent:{agent}") or {}).get("session_id")
+    kept = (own_record(f"agent:{agent}") or {}).get("session_id")
     if kept:
         return str(kept)
     with get_sdk(scoped=False) as person:
@@ -1396,7 +1437,8 @@ def conversation_state(agent: str) -> TokenState:
     from beakr_cli.sdk import get_sdk
 
     key = f"agent:{agent}"
-    kept = (_terminal_record(key) or {}).get("session_id")
+    # Only this credential's (never the person's session for a service account's key).
+    kept = (own_record(key) or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is not None:
         if state.expires_soon():

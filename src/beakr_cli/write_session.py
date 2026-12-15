@@ -48,7 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from beakr_sdk.errors import BeakrError, NotFoundError, PermissionDeniedError
+from beakr_sdk.errors import BeakrError, NotFoundError, NotProvidedError, PermissionDeniedError
 
 from beakr_cli import scope_session
 from beakr_cli.scope_session import SessionScopeError
@@ -549,6 +549,10 @@ def _kept(person: Any) -> Held | None:
     except NotFoundError as missing:
         if not scope_session.gone(missing):
             raise
+        if scope_session.kept_for_another_credential():
+            # Kept for another credential (the person's, while a service account's key
+            # runs this write): not this one's session, nor this one's to forget.
+            return None
         session = {"status": "ended"}
     if session.get("status") == "ended":
         scope_session.forget_terminal()
@@ -564,18 +568,33 @@ def _start(person: Any, command: str) -> Held | None:
     # At a terminal the picker shows the remembered choice; elsewhere it is used as is.
     lists = remembered if remembered and not _interactive() else None
     try:
-        # In an agent conversation: its session (beakr mcp's), joined or started.
-        session, state = scope_session.create_session(
-            person,
-            client_name="beakr-cli",
-            label=f"beakr {command} in {Path(folder).name}",
-            folder=folder,
-            read=lists[0] if lists else None,
-            write=lists[1] if lists else None,
-            agent=scope_session.agent_session_id(),
-        )
-    except NotFoundError:
-        return None  # an installation without sessions: as before
+        while True:
+            try:
+                # In an agent conversation: its session (beakr mcp's), joined or started.
+                session, state = scope_session.create_session(
+                    person,
+                    client_name="beakr-cli",
+                    label=f"beakr {command} in {Path(folder).name}",
+                    folder=folder,
+                    read=lists[0] if lists else None,
+                    write=lists[1] if lists else None,
+                    agent=scope_session.agent_session_id(),
+                )
+                break
+            except NotFoundError as exc:
+                if scope_session.runs_without_a_session(exc):
+                    # Sessions off here, or a credential that holds none (a service
+                    # account's key): as before.
+                    return None
+                if lists:
+                    # A project the folder remembered is gone: start without the
+                    # remembered lists (pending, or the organization's mode).
+                    lists = None
+                    continue
+                if isinstance(exc, NotProvidedError):
+                    raise scope_session.no_session_route() from exc
+                # Any other 404 fails closed: never the write without its session.
+                raise
     except PermissionDeniedError as exc:
         # A service account, external user or end-user token cannot hold a session;
         # a session token cannot start one (it is already in one).

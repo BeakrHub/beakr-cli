@@ -480,13 +480,109 @@ def test_approving_a_file_inside_an_agent_conversation_is_refused(monkeypatch):
 # --- Where no session can be held -------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # Sessions off for the organization (Full 1.0.12 rc.5 on), and as an engine
+        # before the code said it.
+        _refusal("session_scopes_disabled", scope_session.SESSIONS_OFF_MESSAGE),
+        _refusal("not_found", scope_session.SESSIONS_OFF_MESSAGE),
+        # A credential that holds no session (a service account's key).
+        _refusal("service_account_no_session", "A service account has no sessions."),
+    ],
+)
 @respx.mock
-def test_without_sessions_on_the_installation_writes_run_as_before():
-    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+def test_without_sessions_on_the_installation_writes_run_as_before(answer):
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
     deleted = _delete()
     result = _rm()
     assert result.exit_code == 0, result.output
     assert _bearer(deleted) == f"Bearer {PERSON_KEY}"
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        # The router's own 404: a proxy's page, a misrouted host, an engine without
+        # sessions. Said plainly.
+        ({"detail": "Not Found"}, "no session route at this API URL"),
+        (_refusal("not_found", "Not found."), "Not found."),
+    ],
+)
+@respx.mock
+def test_any_other_404_never_writes_without_the_session(answer, said):
+    """Only "sessions are off" or "this credential holds none" runs a write as
+    before: any other 404 to the start fails the write closed (review of rc.5:
+    the write gate took any 404 for "no sessions here")."""
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert said in _text(result)
+    assert not deleted.called
+
+
+@respx.mock
+def test_a_gone_remembered_project_starts_the_write_session_without_it(monkeypatch, tmp_path):
+    """A project the folder remembered is gone (404 not_found): the start drops the
+    remembered lists and starts as any other, never writing without a session."""
+    monkeypatch.chdir(tmp_path)
+    gone = "11111111-2222-4333-8444-555555555555"
+    _remember(tmp_path, [gone], [gone])
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(404, json=_refusal("not_found", "Unknown project(s): gone."))
+        return httpx.Response(201, json=_created("active"))
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert bodies[0].get("read_project_ids") == [gone]
+    assert not bodies[1].get("read_project_ids")
+
+
+@respx.mock
+def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch):
+    """A service account's key writing where the person's session is kept: the API
+    shows it no such session (404), and the write runs with the key (it holds no
+    session) while the person's record and token stay; the person's next write
+    still runs in their session (review of rc.5)."""
+
+    def shown(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(200, json=_session("active"))
+        return httpx.Response(404, json=_refusal("not_found", "Session not found."))
+
+    def start(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(201, json=_created("active"))
+        return httpx.Response(
+            404, json=_refusal("service_account_no_session", "A service account has no sessions.")
+        )
+
+    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=shown)
+    starts = respx.post(f"{API}/v1/sessions").mock(side_effect=start)
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert scope_session.terminal_session_id() == SID
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_live_service_account_key"
+    assert scope_session.terminal_session_id() == SID  # record and token kept
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert starts.call_count == 2  # the person's once, the key's once
 
 
 @respx.mock
