@@ -1325,4 +1325,28 @@ def test_a_conversations_commands_with_a_key_that_holds_no_session_run_as_before
         sdk.me.get()
 
     assert _bearer(me) == f"Bearer {PERSON_KEY}"
-    assert joined.call_count == 1
+    # Nothing kept for the conversation: each command asks (one request).
+    assert joined.call_count == 2
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_conversations_command_still_fails_on_any_other_404(conversation):
+    """Only the service-account answer means "no session": any other 404 (a proxy, an
+    unknown project) fails the command as before, never running it unscoped."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with pytest.raises(NotFoundError), get_sdk() as sdk:
+        sdk.me.get()
+    assert not me.called

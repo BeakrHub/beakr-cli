@@ -1184,10 +1184,10 @@ def _terminal_record(key: str) -> dict[str, Any] | None:
 
 #: Session modes an agent conversation's commands run in without declaring them.
 JOINED_MODES = frozenset({AUTOMATIC, AUTO_LOCK, READ_EVERYTHING})
-#: A conversation's kept record when its credential holds no session (the API's
-#: 404 for it: a service account's key): its commands run as before, and are not
-#: asked again for it.
-NO_SESSION_MODE = "none"
+#: The API's answer to a credential that holds no session (a service account's
+#: key): ``404 service_account_no_session``. Only it means "run without a session"
+#: once sessions are known to be on; any other 404 fails closed.
+NO_SESSION_FOR_CREDENTIAL = "service_account_no_session"
 
 #: Off only in the test suite (tests/conftest.py), like ``write_session.ENABLED``.
 CONVERSATION_SESSIONS = True
@@ -1415,12 +1415,14 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
                 folder=folder,
                 agent=agent,
             )
-        except NotFoundError:
-            # No session for this credential (a service account's key, from
-            # BEAKR_API_KEY or the config: 404 service_account_no_session) or none
-            # here: the conversation's commands run as before, outside a session,
-            # as the remote MCP server serves such a key; kept so they don't ask again.
-            remember_terminal(None, key, mode=NO_SESSION_MODE)
+        except NotFoundError as exc:
+            if exc.code != NO_SESSION_FOR_CREDENTIAL:
+                raise
+            # A credential that holds no session (a service account's key, from
+            # BEAKR_API_KEY or the config): this command runs as before, outside a
+            # session, as the remote MCP server serves such a key. Nothing is kept
+            # for the conversation (a person's later commands in it still join its
+            # session); the next command asks again, one request.
             return None
     mode = str(session.get("mode") or PICKED)
     save_state(state)
@@ -1539,11 +1541,11 @@ class McpSession:
         self._starts = 0
         self._start_failure: SessionScopeError | None = None
         #: The first start found no session to hold (an installation without sessions,
-        #: or no sign-in): the server runs as before, as :func:`start_for_mcp` did.
+        #: or no sign-in), or the API said this credential holds none (a service
+        #: account's key): the server runs as before, as :func:`start_for_mcp` did.
         self.no_session = False
-        #: A session was started (held) at some point: a later 404 then means the
-        #: installation stopped offering sessions, not that there never was one.
-        self._held = False
+        #: The code of the API's 404 to the latest start (``start`` returned False).
+        self._missing_code: str | None = None
 
     # The person's own credential: starting, renewing, choosing (elicitation), ending.
     @staticmethod
@@ -1597,7 +1599,8 @@ class McpSession:
                 try:
                     session = await person.request("POST", "/v1/sessions", json=body)
                     break
-                except NotFoundError:
+                except NotFoundError as exc:
+                    self._missing_code = exc.code
                     return False
                 except BeakrError as exc:
                     again = retry_body(body, exc)
@@ -1716,12 +1719,14 @@ class McpSession:
             failure.__cause__ = exc
             return self._failed(failure)
         if not started:
-            if first or not self._held:
-                # Only a real 404 (an installation without sessions, or a credential
-                # that holds none: a service account's key) runs as before; so does
-                # the first 404 after starts that failed for a passing reason (a
-                # restart, a 5xx, no connection yet), which never held a session.
+            if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                # Only an installation without sessions (the first start's 404), or a
+                # credential the API says holds none (a service account's key,
+                # whenever it is asked: a first start that could not connect does
+                # not change that), runs as before. Any other later 404 (a proxy, a
+                # restart, an unknown project) fails closed: never the person's reach.
                 self.no_session = True
+                self._let_go()
                 return None
             return self._failed(
                 SessionScopeError(
@@ -1731,8 +1736,14 @@ class McpSession:
                 )
             )
         self.start_error = None
-        self._held = True
         return None
+
+    def _let_go(self) -> None:
+        """No session to hold: the server lets go of it (as :func:`start_for_mcp`
+        does after the first start), so its session tools leave the listing."""
+        global ACTIVE
+        if ACTIVE is self:
+            ACTIVE = None
 
     async def fresh_token(self) -> str | None:
         """The token, renewed with the person's credential when it is about to expire."""

@@ -326,13 +326,26 @@ async def test_a_404_after_starts_that_could_not_connect_runs_as_before(
     assert _bearer(projects.calls.last.request) == f"Bearer {PERSON_KEY}"
 
 
-async def test_a_server_that_held_a_session_still_says_sessions_went_away() -> None:
-    """The other side: a 404 after a session was held means the installation
-    stopped offering sessions, and is said so (unchanged)."""
-    held = scope_session.McpSession()
-    held._held = True
-    with respx.mock(assert_all_called=False) as router:
-        router.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
-        failure = await held._start_locked()
-    assert failure is not None and "no longer offers sessions" in str(failure)
-    assert not held.no_session
+async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRouter) -> None:
+    """A person's key whose first start could not connect, then a 404 that is not
+    the service-account answer (a proxy's page, a restarting engine, an unknown
+    project): the tools stay unavailable, never run with the person's own key
+    (review of the CLI change: a transient error never hands over the person's reach)."""
+    reachable = False
+
+    async def flaky(request):
+        if not reachable:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(404, json={"detail": "Not Found"})
+
+    api.post(f"{API}/v1/sessions").mock(side_effect=flaky)
+    api.get(url__regex=rf"{API}/v1/me.*").respond(json={"id": "org-1", "name": "Org"})
+    projects = api.get(f"{API}/v1/projects").respond(json={"data": [], "has_more": False})
+    async with _served() as session:
+        await session.initialize()
+        first = await session.call_tool("list_projects", {})
+        reachable = True
+        second = await session.call_tool("list_projects", {})
+    assert first.is_error and second.is_error
+    assert "no longer offers sessions" in second.content[0].text
+    assert not projects.called
