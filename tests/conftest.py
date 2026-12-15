@@ -95,6 +95,8 @@ def conversations_need_no_session(request, monkeypatch):
         "CONVERSATION_SESSIONS",
         bool(request.node.get_closest_marker("real_conversation_sessions")),
     )
+    # A server that found its key holds no session remembers it process-wide.
+    monkeypatch.setattr(scope_session, "_HOLDS_NO_SESSION", None)
 
 
 @pytest.fixture(autouse=True)

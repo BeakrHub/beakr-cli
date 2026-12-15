@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -1189,6 +1190,39 @@ JOINED_MODES = frozenset({AUTOMATIC, AUTO_LOCK, READ_EVERYTHING})
 #: once sessions are known to be on; any other 404 fails closed.
 NO_SESSION_FOR_CREDENTIAL = "service_account_no_session"
 
+#: The credential (a fingerprint) a ``beakr mcp`` server let go of its session for
+#: because the API said it holds none (a service account's key). Set once; a
+#: different credential later (a person signed in while the server runs) is
+#: refused until the server restarts (:func:`credential_switch_refusal`).
+_HOLDS_NO_SESSION: str | None = None
+
+
+def credential_fingerprint() -> str | None:
+    """A short fingerprint of the credential requests use now (never the credential)."""
+    from beakr_sdk.credentials import resolve_credential
+
+    try:
+        credential = resolve_credential()
+    except Exception:  # noqa: BLE001 - no credential: nothing to compare
+        return None
+    token = str(getattr(credential, "token", None) or "")
+    return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
+
+
+def credential_switch_refusal() -> SessionScopeError | None:
+    """The refusal for a tool call whose credential is not the one this server found
+    holds no session: it would run without the session the new credential (a
+    person's key) must hold. None while it is the same, or the server holds one."""
+    if _HOLDS_NO_SESSION is None or credential_fingerprint() == _HOLDS_NO_SESSION:
+        return None
+    return SessionScopeError(
+        "This Beakr MCP server started with a credential that holds no session (a "
+        "service account's key), and the credential has changed since.",
+        code="session_unavailable",
+        fix="Restart the Beakr MCP server so it starts a session for the new credential.",
+    )
+
+
 #: Off only in the test suite (tests/conftest.py), like ``write_session.ENABLED``.
 CONVERSATION_SESSIONS = True
 
@@ -1719,6 +1753,9 @@ class McpSession:
             failure.__cause__ = exc
             return self._failed(failure)
         if not started:
+            if self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                global _HOLDS_NO_SESSION
+                _HOLDS_NO_SESSION = credential_fingerprint()
             if first or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
                 # Only an installation without sessions (the first start's 404), or a
                 # credential the API says holds none (a service account's key,

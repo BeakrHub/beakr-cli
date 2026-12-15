@@ -349,3 +349,20 @@ async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRo
     assert first.is_error and second.is_error
     assert "no longer offers sessions" in second.content[0].text
     assert not projects.called
+
+
+def test_a_credential_switch_after_a_key_that_holds_no_session_is_refused(monkeypatch) -> None:
+    """A server that ran a service account's key without a session (404
+    service_account_no_session) and then sees another credential (a person signed
+    in while it runs) refuses tool calls until it restarts: the person's key must
+    hold a session (review of the CLI change)."""
+    from beakr_cli import mcp_session
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    monkeypatch.setattr(scope_session, "_HOLDS_NO_SESSION", scope_session.credential_fingerprint())
+    assert scope_session.credential_switch_refusal() is None
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    refused = scope_session.credential_switch_refusal()
+    assert refused is not None and refused.code == "session_unavailable"
+    answer = anyio.run(mcp_session.gate, None, "list_projects", None)
+    assert answer is not None and "credential has changed" in json.dumps(answer)
