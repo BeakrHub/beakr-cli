@@ -163,15 +163,30 @@ def test_a_404_from_inside_some_session_is_not_said_to_be_the_end_of_the_shells(
     """A 404 to a request that carried a session header is passed on as it is."""
     from beakr_sdk.errors import NotFoundError
 
-    def refusal(headers: dict[str, str]) -> NotFoundError:
+    envelope = {"error": {"code": "not_found", "message": "Session not found."}}
+
+    def refusal(headers: dict[str, str], body: object = envelope) -> NotFoundError:
         request = httpx.Request("GET", f"{API}/v1/sessions/{SID}", headers=headers)
-        exc = NotFoundError("Session not found.", status=404, code="not_found")
+        exc = NotFoundError("Session not found.", status=404, code="not_found", body=body)
         exc.response = httpx.Response(404, request=request)
         return exc
 
     assert not scope_session.gone(refusal({"X-Beakr-Session": "conv-123"}))
     assert not scope_session.gone(refusal({"Authorization": "Bearer bk_st_shell"}))
     assert scope_session.gone(refusal({"Authorization": f"Bearer {PERSON_KEY}"}))
+    # Without the engine's error envelope (the router's own 404, a gateway's or a
+    # proxy's page) a 404 says nothing about the session (review of rc.5).
+    from beakr_sdk.errors import NotProvidedError
+
+    person = {"Authorization": f"Bearer {PERSON_KEY}"}
+    bare = NotProvidedError("No such route.", status=404, code="not_found")
+    bare.response = httpx.Response(
+        404, request=httpx.Request("GET", f"{API}/v1/sessions/{SID}", headers=person)
+    )
+    assert not scope_session.gone(bare)
+    assert not scope_session.gone(refusal(person, "<html>Not here</html>"))
+    # A gateway's JSON 404 (API Gateway, Kong) is not the engine's either.
+    assert not scope_session.gone(refusal(person, {"message": "Not Found"}))
 
 
 @respx.mock

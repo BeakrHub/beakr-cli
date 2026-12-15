@@ -378,6 +378,13 @@ async def elicit_choice(
 
 async def gate(server: Any, tool: str, agent: str | None) -> dict[str, Any] | None:
     """An error result to answer instead of running ``tool``, or None to run it."""
+    if tool not in UNGATED_TOOLS:
+        # Started with no credential, and one appeared (a sign-in): hold a session.
+        scope_session.revive_after_sign_in()
+        switched = scope_session.credential_switch_refusal()
+        if switched is not None:
+            # Started with a key that holds no session; another credential now.
+            return _refused(switched)
     session = scope_session.ACTIVE
     if session is None or tool in UNGATED_TOOLS:
         return None

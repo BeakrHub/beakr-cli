@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -991,10 +992,15 @@ def gone(exc: BaseException) -> bool:
     says so: a request joined to some agent conversation's session (or carrying a
     session token) is answered within that session, where another session is not
     found although it is open. Such a 404 is passed on as it is, never "ended".
+    Nor is a 404 without the engine's error envelope (the router's own, a
+    gateway's or proxy's page): it says nothing about the session.
     """
     from beakr_sdk.errors import NotFoundError
 
     if not isinstance(exc, NotFoundError):
+        return False
+    body = getattr(exc, "body", None)
+    if not (isinstance(body, dict) and isinstance(body.get("error"), dict)):
         return False
     try:
         request = exc.response.request if exc.response is not None else None
@@ -1153,6 +1159,12 @@ def remember_terminal(
     with contextlib.suppress(OSError):
         os.chmod(path.parent, 0o700)
     record: dict[str, Any] = {"session_id": session_id, "terminal": key}
+    # Whose record it is (a fingerprint, never the credential): a command run with
+    # another credential (a service account's key in the person's conversation)
+    # never takes this session's token, nor this "none" (conversation_token).
+    credential = credential_fingerprint()
+    if credential:
+        record["credential"] = credential
     if mode:
         record["mode"] = mode
     if declared:
@@ -1184,6 +1196,97 @@ def _terminal_record(key: str) -> dict[str, Any] | None:
 
 #: Session modes an agent conversation's commands run in without declaring them.
 JOINED_MODES = frozenset({AUTOMATIC, AUTO_LOCK, READ_EVERYTHING})
+#: The API's answer to a credential that holds no session (a service account's
+#: key): ``404 service_account_no_session``. Only it means "run without a session"
+#: once sessions are known to be on; any other 404 fails closed.
+NO_SESSION_FOR_CREDENTIAL = "service_account_no_session"
+#: The API's answer where sessions are off for the organization (an engine from
+#: Full 1.0.12 rc.5 on; before, ``not_found`` with :data:`SESSIONS_OFF_MESSAGE`).
+SESSIONS_OFF = "session_scopes_disabled"
+SESSIONS_OFF_MESSAGE = "Session project scopes are not enabled for this organization."
+
+
+def runs_without_a_session(exc: BeakrError) -> bool:
+    """Whether a 404 to starting a session means "run as before, without one":
+    sessions are off here, or the credential holds none (a service account's
+    key). Never any other 404 (an unknown project: one a folder remembered, since
+    deleted; a proxy's page), which fails closed."""
+    if exc.code in (NO_SESSION_FOR_CREDENTIAL, SESSIONS_OFF):
+        return True
+    message = str(getattr(exc, "message", "") or "")
+    # An engine before the code said so in the message alone.
+    return exc.code == "not_found" and message.startswith(SESSIONS_OFF_MESSAGE)
+
+
+#: The credential (a fingerprint) a ``beakr mcp`` server let go of its session for
+#: because the API said it holds none (a service account's key). Set once; a
+#: different credential later (a person signed in while the server runs) is
+#: refused until the server restarts (:func:`credential_switch_refusal`).
+_HOLDS_NO_SESSION: str | None = None
+#: :data:`_HOLDS_NO_SESSION` for a server that started with no credential at all: a
+#: credential that appears later (a sign-in after the start) holds a session again
+#: (:func:`revive_after_sign_in`), never runs without one.
+_NO_CREDENTIAL = "none"
+
+
+def _credential_token() -> str | None:
+    """The token requests use now; "" for a credential without one; None when no
+    credential can be read."""
+    from beakr_sdk.credentials import resolve_credential
+
+    try:
+        credential = resolve_credential()
+    except Exception:  # noqa: BLE001 - no credential: nothing to compare
+        return None
+    return str(getattr(credential, "token", None) or "")
+
+
+def _fingerprint(token: str | None) -> str | None:
+    return hashlib.sha256(token.encode()).hexdigest()[:16] if token else None
+
+
+def credential_fingerprint() -> str | None:
+    """A short fingerprint of the credential requests use now (never the credential);
+    None without one, or for a credential that carries no token."""
+    return _fingerprint(_credential_token())
+
+
+def revive_after_sign_in() -> bool:
+    """A server that started with no credential at all, now that one appears (the
+    person ran ``beakr auth login`` after ``beakr mcp`` started, the usual first
+    setup): hold a session again, started on the next call as a first start is
+    (sessions off or a key that holds none still run as before). True when it did.
+    """
+    global ACTIVE, _HOLDS_NO_SESSION
+    if _HOLDS_NO_SESSION != _NO_CREDENTIAL or _credential_token() is None:
+        return False
+    if os.environ.get(MCP_SESSIONS_ENV, "").strip().lower() in {"off", "0", "false", "no"}:
+        return False
+    _HOLDS_NO_SESSION = None
+    if ACTIVE is None or ACTIVE.no_session:
+        # Never one that found no session to hold: it would never start again.
+        ACTIVE = McpSession(folder=os.getcwd(), agent=agent_session_id())
+    return True
+
+
+def credential_switch_refusal() -> SessionScopeError | None:
+    """The refusal for a tool call whose credential is not the one this server found
+    holds no session: it would run without the session the new credential (a
+    person's key) must hold. None while it is the same, or the server holds one."""
+    if _HOLDS_NO_SESSION is None:
+        return None
+    if _HOLDS_NO_SESSION == _NO_CREDENTIAL:
+        if _credential_token() is None:
+            return None  # still none: its tools fail with the sign-in hint
+    elif credential_fingerprint() == _HOLDS_NO_SESSION:
+        return None  # the same credential
+    return SessionScopeError(
+        "This Beakr MCP server started with a credential that holds no session (a "
+        "service account's key, or none at all), and the credential has changed since.",
+        code="session_unavailable",
+        fix="Restart the Beakr MCP server so it starts a session for the new credential.",
+    )
+
 
 #: Off only in the test suite (tests/conftest.py), like ``write_session.ENABLED``.
 CONVERSATION_SESSIONS = True
@@ -1215,10 +1318,26 @@ def conversation_token() -> str | None:
     record = _terminal_record(key)
     if record is not None and not _joined(record):
         return None
+    token = _credential_token()
+    mine = True
+    if record is not None and _kept_for_another(record, _fingerprint(token)):
+        # Kept with another credential (or by a CLI before records named one): this
+        # one runs in it only with a token minted for it (:func:`_owned_here`).
+        mine = _owned_here(str(record["session_id"]), record, key)
+        if not mine:
+            # Another principal's (a service account's key in the person's
+            # conversation): this one asks for itself, and keeps nothing, so the
+            # person's record (their session, or a declared one) stays theirs.
+            record = None
     kept = (record or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is None:
-        state = _join_conversation(agent, key)
+        if token is None:
+            # No credential could be read now: the command cannot authenticate
+            # either. Nothing is asked or kept for the conversation (a passing
+            # failure must not rewrite the person's record).
+            return None
+        state = _join_conversation(agent, key, keep=mine)
         if state is None:
             return None
     if state.expires_soon():
@@ -1230,13 +1349,96 @@ def conversation_token() -> str | None:
     return state.token
 
 
+def _kept_for_another(record: dict[str, Any], credential: str | None) -> bool:
+    """Whether ``record`` holds a session kept with a credential other than the one in
+    use now (``credential``, its fingerprint; None: unknown, compares as the same).
+    A record that names none (a CLI before records named one) counts as another's."""
+    if not record.get("session_id") or credential is None:
+        return False
+    return record.get("credential") != credential
+
+
+def _owned_here(session_id: str, record: dict[str, Any], key: str) -> bool:
+    """Whether the credential in use now holds the session another credential kept,
+    with a token minted for it (``POST /v1/sessions/{id}/tokens``): for another of
+    the person's keys the engine moves the session to that key, narrowed to what
+    the key reaches and grants, or refuses (``403 session_opened_by_another_key``,
+    raised). The engine's 404 for anyone else (a service account's key): False.
+    An ended session is forgotten: False outside a conversation (a new one
+    starts), the conversation's ended-session error inside one. Any other failure
+    raises, never running the command without the session."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    state = load_state(session_id) or TokenState(session_id, "", "")
+    try:
+        with get_sdk(scoped=False) as person:
+            minted = renew(person, state)
+    except NotFoundError as missing:
+        if not gone(missing):
+            raise
+        return False
+    except BeakrError as refused:
+        if refused.code != SESSION_ENDED:
+            raise
+        # The kept session has ended (kept by a CLI before rc.5, or with another
+        # key): forgotten, as an ended session always is.
+        forget_terminal(key)
+        delete_state(session_id)
+        if key.startswith("agent:"):
+            # A conversation's session never starts again: say what to do.
+            raise conversation_ended_error(key.removeprefix("agent:")) from refused
+        # Outside a conversation the caller starts a new one, for this key.
+        return False
+    save_state(minted)
+    remember_terminal(
+        session_id, key, mode=record.get("mode"), declared=bool(record.get("declared"))
+    )
+    return True
+
+
+def own_record(key: str) -> dict[str, Any] | None:
+    """The record kept under ``key`` when it is this credential's: kept with it, or
+    with another of the person's keys and now holding a token minted for this one
+    (kept again for it, :func:`_owned_here`). None for another principal's (a
+    service account's key in the person's conversation): never its session."""
+    record = _terminal_record(key)
+    if record is None or not _kept_for_another(record, credential_fingerprint()):
+        return record
+    if _owned_here(str(record["session_id"]), record, key):
+        return _terminal_record(key)
+    return None
+
+
+def kept_for_another_credential(key: str | None = None) -> bool:
+    """Whether the terminal's (or conversation's) session was kept with a credential
+    other than the one in use now (a service account's key in the person's
+    conversation; see :func:`_kept_for_another`): not this credential's to forget."""
+    record = _terminal_record(key or terminal_key())
+    return record is not None and _kept_for_another(record, credential_fingerprint())
+
+
+def no_session_route() -> SessionScopeError:
+    """The router's own 404 to a session start: no session route at this API URL."""
+    return SessionScopeError(
+        "Beakr has no session route at this API URL: the API URL may not point at your "
+        "installation's API, or the installation is older than this Beakr CLI.",
+        code="session_unavailable",
+        fix=(
+            "Check the API URL (BEAKR_BASE_URL, or `beakr auth login --api-url`), or "
+            "update the installation. Retrying won't help."
+        ),
+    )
+
+
 def conversation_session_id(agent: str) -> str | None:
     """The session of agent conversation ``agent``: the one this terminal kept for it,
     else the one among the person's sessions that names it (ended ones too: a
     conversation has one session, which never starts again)."""
     from beakr_cli.sdk import get_sdk
 
-    kept = (_terminal_record(f"agent:{agent}") or {}).get("session_id")
+    kept = (own_record(f"agent:{agent}") or {}).get("session_id")
     if kept:
         return str(kept)
     with get_sdk(scoped=False) as person:
@@ -1258,7 +1460,8 @@ def conversation_state(agent: str) -> TokenState:
     from beakr_cli.sdk import get_sdk
 
     key = f"agent:{agent}"
-    kept = (_terminal_record(key) or {}).get("session_id")
+    # Only this credential's (never the person's session for a service account's key).
+    kept = (own_record(key) or {}).get("session_id")
     state = load_state(str(kept)) if kept else None
     if state is not None:
         if state.expires_soon():
@@ -1382,8 +1585,12 @@ def refuse_session_change_inside_conversation(what: str, *, session_id: str | No
     )
 
 
-def _join_conversation(agent: str, key: str) -> TokenState | None:
-    """Join (or start) the conversation's session where sessions start automatic."""
+def _join_conversation(agent: str, key: str, *, keep: bool = True) -> TokenState | None:
+    """Join (or start) the conversation's session where sessions start automatic.
+
+    ``keep``: remember the outcome for the conversation (False for a credential
+    another credential's record is kept for: it asks, and changes nothing).
+    """
     from beakr_cli.sdk import get_sdk
     from beakr_cli.write_session import _exempt_credential
 
@@ -1393,24 +1600,44 @@ def _join_conversation(agent: str, key: str) -> TokenState | None:
 
     with get_sdk(scoped=False) as person:
         org_id = credential_org_id()
+        from beakr_sdk.errors import NotFoundError, NotProvidedError
+
         try:
             settings = person.request("GET", isolation_path(org_id)) if org_id else {}
+        except NotProvidedError:
+            # The router's own 404: an installation without project isolation, as before.
+            settings = {}
         except BeakrError:
-            settings = {}  # an installation without project isolation: as before
+            # Not read this time (no connection, a 5xx, a 404 that is not the route's
+            # absence): this command runs as before, and nothing is kept, so the next
+            # one asks again.
+            return None
         if not sessions_start_automatic(settings):
-            remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
+            if keep:
+                remember_terminal(None, key, mode=str(settings.get("session_mode") or PICKED))
             return None
         folder = os.getcwd()
-        session, state = create_session(
-            person,
-            client_name="beakr-cli",
-            label=f"beakr in {Path(folder).name}",
-            folder=folder,
-            agent=agent,
-        )
+        try:
+            session, state = create_session(
+                person,
+                client_name="beakr-cli",
+                label=f"beakr in {Path(folder).name}",
+                folder=folder,
+                agent=agent,
+            )
+        except NotFoundError as exc:
+            if exc.code != NO_SESSION_FOR_CREDENTIAL:
+                raise
+            # A credential that holds no session (a service account's key, from
+            # BEAKR_API_KEY or the config): this command runs as before, outside a
+            # session, as the remote MCP server serves such a key. Nothing is kept
+            # for the conversation (a person's later commands in it still join its
+            # session); the next command asks again, one request.
+            return None
     mode = str(session.get("mode") or PICKED)
     save_state(state)
-    remember_terminal(state.session_id, key, mode=mode)
+    if keep:
+        remember_terminal(state.session_id, key, mode=mode)
     # A session started before the organization switched keeps the mode it began with.
     return state if mode in JOINED_MODES else None
 
@@ -1525,8 +1752,16 @@ class McpSession:
         self._starts = 0
         self._start_failure: SessionScopeError | None = None
         #: The first start found no session to hold (an installation without sessions,
-        #: or no sign-in): the server runs as before, as :func:`start_for_mcp` did.
+        #: or no sign-in), or the API said this credential holds none (a service
+        #: account's key): the server runs as before, as :func:`start_for_mcp` did.
         self.no_session = False
+        #: The code of the API's 404 to the latest start (``start`` returned False),
+        #: and the error itself.
+        self._missing_code: str | None = None
+        self._missing: BeakrError | None = None
+        #: A start succeeded once: only then does "sessions are off" mean the
+        #: installation stopped offering them.
+        self._held_one = False
 
     # The person's own credential: starting, renewing, choosing (elicitation), ending.
     @staticmethod
@@ -1580,7 +1815,21 @@ class McpSession:
                 try:
                     session = await person.request("POST", "/v1/sessions", json=body)
                     break
-                except NotFoundError:
+                except NotFoundError as exc:
+                    if offered and runs_without_a_session(exc) is False:
+                        # A project the folder remembered is gone or out of reach:
+                        # start without the remembered lists (pending, or the
+                        # organization's mode: never the person's whole reach).
+                        offered = None
+                        body = session_body(
+                            client_name="beakr mcp",
+                            label=_label(None, self.folder),
+                            folder=self.folder,
+                            agent=self.agent,
+                        )
+                        continue
+                    self._missing_code = exc.code
+                    self._missing = exc
                     return False
                 except BeakrError as exc:
                     again = retry_body(body, exc)
@@ -1679,7 +1928,11 @@ class McpSession:
 
     async def _start_locked(self, *, first: bool = False) -> SessionScopeError | None:
         """One start, under the lock: the refusal to answer when it failed, else None."""
+        global _HOLDS_NO_SESSION
         self._starts += 1
+        # A session's first start is one (``beakr mcp``'s, or one held again after a
+        # sign-in: :func:`revive_after_sign_in`), wherever it is run from.
+        first = first or self._starts == 1
         self._start_failure = None
         try:
             started = await self.start()
@@ -1687,8 +1940,14 @@ class McpSession:
             return self._failed(exc)
         except Exception as exc:  # noqa: BLE001 - reported to the agent
             if first and _no_credential(exc):
-                # No sign-in: the tools fail the same way with or without a session.
+                # No sign-in (or no deployment URL yet): the tools fail the same way
+                # with or without a session. The server lets go of this one; a
+                # credential that appears later (a sign-in after the start, a
+                # keychain unlocked) holds a session again (revive_after_sign_in),
+                # never served without the one a person's key must hold.
+                _HOLDS_NO_SESSION = _NO_CREDENTIAL
                 self.no_session = True
+                self._let_go()
                 return None
             # A revoked or invalid key is not transient: say so, never "retry".
             failure = key_refused(exc) or SessionScopeError(
@@ -1699,19 +1958,61 @@ class McpSession:
             failure.__cause__ = exc
             return self._failed(failure)
         if not started:
-            if first:
-                # Only an installation without sessions (404) runs as before.
-                self.no_session = True
-                return None
+            if self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                _HOLDS_NO_SESSION = credential_fingerprint() or _NO_CREDENTIAL
+            missing = self._missing
+            if missing is not None and runs_without_a_session(missing):
+                if not self._held_one or self._missing_code == NO_SESSION_FOR_CREDENTIAL:
+                    # Sessions off here (no session held yet: the first start, or
+                    # one after starts that could not connect), or a credential the
+                    # API says holds none (a service account's key, whenever it is
+                    # asked): the server runs as before.
+                    self.no_session = True
+                    self._let_go()
+                    return None
+                return self._failed(
+                    SessionScopeError(
+                        "This Beakr installation no longer offers sessions.",
+                        code="session_unavailable",
+                        fix="Restart the Beakr MCP server.",
+                    )
+                )
+            # Any other 404 (a proxy's page, a project it named that is gone) fails
+            # closed: never the person's whole reach.
+            from beakr_sdk.errors import NotProvidedError
+
+            if isinstance(missing, NotProvidedError):
+                # The router's own 404: no session route at this API URL.
+                return self._failed(
+                    SessionScopeError(
+                        "Beakr has no session route at this API URL: the MCP server's "
+                        "API URL may not point at your installation's API, or the "
+                        "installation is older than this Beakr CLI.",
+                        code="session_unavailable",
+                        fix=(
+                            "Check the API URL the MCP server uses (BEAKR_BASE_URL, or "
+                            "`beakr auth login --api-url`), or update the installation, "
+                            "then restart the MCP server. Retrying won't help."
+                        ),
+                    )
+                )
             return self._failed(
                 SessionScopeError(
-                    "This Beakr installation no longer offers sessions.",
+                    f"Beakr could not start this session: {getattr(missing, 'message', missing)}",
                     code="session_unavailable",
-                    fix="Restart the Beakr MCP server.",
+                    fix="Retry shortly. Beakr's tools stay unavailable until the session starts.",
                 )
             )
         self.start_error = None
+        self._held_one = True
         return None
+
+    def _let_go(self) -> None:
+        """No session to hold: the server lets go of it (as :func:`start_for_mcp`
+        does after the first start), so its session tools leave the listing."""
+        global ACTIVE
+        if ACTIVE is self:
+            ACTIVE = None
 
     async def fresh_token(self) -> str | None:
         """The token, renewed with the person's credential when it is about to expire."""

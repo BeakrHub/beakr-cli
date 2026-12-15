@@ -250,7 +250,15 @@ async def test_without_sessions_the_waiting_call_runs_as_before_and_the_listing_
 
     async def no_sessions(request):
         await release.wait()
-        return httpx.Response(404, json={"detail": "Not Found"})
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "code": "session_scopes_disabled",
+                    "message": "Session project scopes are not enabled for this organization.",
+                }
+            },
+        )
 
     async def handler(message) -> None:
         if isinstance(message, types.ToolListChangedNotification):
@@ -284,3 +292,88 @@ async def test_without_sessions_the_waiting_call_runs_as_before_and_the_listing_
     assert not result[0].is_error, result[0].content
     assert _bearer(projects.calls.last.request) == f"Bearer {PERSON_KEY}"
     assert SESSION_SCOPE_TOOL not in _names(second)
+
+
+async def test_a_404_after_starts_that_could_not_connect_runs_as_before(
+    api: respx.MockRouter,
+) -> None:
+    """A credential that holds no session (a service account's key in an agent
+    conversation: 404 service_account_no_session) whose first start could not
+    connect: the next start's 404 runs the server as before, as the remote MCP
+    server serves such a key, never "this installation no longer offers sessions"
+    (session_parity, rc.5). Only a server that held a session reads it so."""
+    reachable = False
+
+    async def flaky(request):
+        if not reachable:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "code": "service_account_no_session",
+                    "message": "A service account has no sessions.",
+                }
+            },
+        )
+
+    api.post(f"{API}/v1/sessions").mock(side_effect=flaky)
+    api.get(url__regex=rf"{API}/v1/me.*").respond(json={"id": "org-1", "name": "Org"})
+    projects = api.get(f"{API}/v1/projects").respond(
+        json={"data": [{"id": PROJECT, "name": "Pharma A"}], "has_more": False}
+    )
+    async with _served() as session:
+        await session.initialize()
+        first = await session.call_tool("list_projects", {})
+        assert first.is_error
+        assert not projects.called
+        reachable = True
+        second = await session.call_tool("list_projects", {})
+    assert not second.is_error, second.content
+    assert "no longer offers sessions" not in second.content[0].text
+    assert _bearer(projects.calls.last.request) == f"Bearer {PERSON_KEY}"
+    # The real 404 path recorded the credential that holds no session.
+    assert scope_session._HOLDS_NO_SESSION == scope_session.credential_fingerprint()
+
+
+async def test_any_other_404_after_a_failed_start_fails_closed(api: respx.MockRouter) -> None:
+    """A person's key whose first start could not connect, then a 404 that is not
+    the service-account answer (a proxy's page, a restarting engine, an unknown
+    project): the tools stay unavailable, never run with the person's own key
+    (review of the CLI change: a transient error never hands over the person's reach)."""
+    reachable = False
+
+    async def flaky(request):
+        if not reachable:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(404, json={"detail": "Not Found"})
+
+    api.post(f"{API}/v1/sessions").mock(side_effect=flaky)
+    api.get(url__regex=rf"{API}/v1/me.*").respond(json={"id": "org-1", "name": "Org"})
+    projects = api.get(f"{API}/v1/projects").respond(json={"data": [], "has_more": False})
+    async with _served() as session:
+        await session.initialize()
+        first = await session.call_tool("list_projects", {})
+        reachable = True
+        second = await session.call_tool("list_projects", {})
+    assert first.is_error and second.is_error
+    # The router's own 404: said plainly (no session route there), never "retry".
+    assert "no session route at this API URL" in second.content[0].text
+    assert not projects.called
+
+
+def test_a_credential_switch_after_a_key_that_holds_no_session_is_refused(monkeypatch) -> None:
+    """A server that ran a service account's key without a session (404
+    service_account_no_session) and then sees another credential (a person signed
+    in while it runs) refuses tool calls until it restarts: the person's key must
+    hold a session (review of the CLI change)."""
+    from beakr_cli import mcp_session
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    monkeypatch.setattr(scope_session, "_HOLDS_NO_SESSION", scope_session.credential_fingerprint())
+    assert scope_session.credential_switch_refusal() is None
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    refused = scope_session.credential_switch_refusal()
+    assert refused is not None and refused.code == "session_unavailable"
+    answer = anyio.run(mcp_session.gate, None, "list_projects", None)
+    assert answer is not None and "credential has changed" in json.dumps(answer)

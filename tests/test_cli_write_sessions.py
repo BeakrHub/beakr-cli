@@ -480,13 +480,290 @@ def test_approving_a_file_inside_an_agent_conversation_is_refused(monkeypatch):
 # --- Where no session can be held -------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # Sessions off for the organization (Full 1.0.12 rc.5 on), and as an engine
+        # before the code said it.
+        _refusal("session_scopes_disabled", scope_session.SESSIONS_OFF_MESSAGE),
+        _refusal("not_found", scope_session.SESSIONS_OFF_MESSAGE),
+        # A credential that holds no session (a service account's key).
+        _refusal("service_account_no_session", "A service account has no sessions."),
+    ],
+)
 @respx.mock
-def test_without_sessions_on_the_installation_writes_run_as_before():
-    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+def test_without_sessions_on_the_installation_writes_run_as_before(answer):
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
     deleted = _delete()
     result = _rm()
     assert result.exit_code == 0, result.output
     assert _bearer(deleted) == f"Bearer {PERSON_KEY}"
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        # The router's own 404: a proxy's page, a misrouted host, an engine without
+        # sessions. Said plainly.
+        ({"detail": "Not Found"}, "no session route at this API URL"),
+        (_refusal("not_found", "Not found."), "could not start this write's session: Not found."),
+    ],
+)
+@respx.mock
+def test_any_other_404_never_writes_without_the_session(answer, said):
+    """Only "sessions are off" or "this credential holds none" runs a write as
+    before: any other 404 to the start fails the write closed (review of rc.5:
+    the write gate took any 404 for "no sessions here")."""
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert said in _text(result)
+    assert not deleted.called
+
+
+@respx.mock
+def test_a_gone_remembered_project_starts_the_write_session_without_it(monkeypatch, tmp_path):
+    """A project the folder remembered is gone (404 not_found): the start drops the
+    remembered lists and starts as any other, never writing without a session."""
+    monkeypatch.chdir(tmp_path)
+    gone = "11111111-2222-4333-8444-555555555555"
+    _remember(tmp_path, [gone], [gone])
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(404, json=_refusal("not_found", "Unknown project(s): gone."))
+        return httpx.Response(201, json=_created("active"))
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert bodies[0].get("read_project_ids") == [gone]
+    assert not bodies[1].get("read_project_ids")
+
+
+@respx.mock
+def test_a_remembered_project_the_key_cannot_reach_starts_without_it(monkeypatch, tmp_path):
+    """A project-restricted key whose folder remembered a project outside it (403
+    insufficient_scope to the declared start): the start drops the remembered lists,
+    never writes without a session (review of rc.5)."""
+    monkeypatch.chdir(tmp_path)
+    _remember(tmp_path, [A, B], [B])
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(
+                403,
+                json=_refusal(
+                    "insufficient_scope",
+                    "The key this session was created with cannot reach these projects.",
+                ),
+            )
+        return httpx.Response(201, json=_created("active"))
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert len(bodies) == 2 and not bodies[1].get("read_project_ids")
+
+
+@respx.mock
+def test_a_remembered_project_and_no_session_route_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    _remember(tmp_path, [A], [A])
+    started = respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert "no session route at this API URL" in _text(result)
+    assert started.call_count == 2 and not deleted.called
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        httpx.Response(404, json={"detail": "Not Found"}),
+        httpx.Response(404, text="<html>Not here</html>", headers={"content-type": "text/html"}),
+    ],
+)
+@respx.mock
+def test_a_404_that_is_not_the_engines_never_forgets_the_kept_session(page):
+    """The kept session looked up, and a 404 without the engine's error envelope (the
+    router's own, a proxy's page) comes back: it says nothing about the session, so
+    the write fails and the session's record and token stay (review of rc.5)."""
+    respx.post(f"{API}/v1/sessions").respond(201, json=_created("active"))
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    respx.get(f"{API}/v1/sessions/{SID}").mock(return_value=page)
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert deleted.call_count == 1
+    assert scope_session.terminal_session_id() == SID
+
+
+@respx.mock
+def test_the_persons_deleted_session_is_forgotten_and_a_new_one_starts():
+    """One key throughout: the engine says the kept session is not found (deleted):
+    it is forgotten and the write starts a new one, as before."""
+    other = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+    second = {
+        **_session("active"),
+        "id": other,
+        "token": {"token": "bk_st_second", "token_type": "bearer", "expires_at": _later()},
+    }
+    starts = respx.post(f"{API}/v1/sessions").mock(
+        side_effect=[
+            httpx.Response(201, json=_created("active")),
+            httpx.Response(201, json=second),
+        ]
+    )
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    respx.get(f"{API}/v1/sessions/{SID}").respond(
+        404, json=_refusal("not_found", "Session not found.")
+    )
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_st_second" and starts.call_count == 2
+    # Forgotten: the deleted session's token is gone and the terminal keeps the new one.
+    assert scope_session.load_state(SID) is None
+    assert scope_session.terminal_session_id() == other
+
+
+@respx.mock
+def test_another_of_the_persons_keys_writes_only_on_a_token_minted_for_it(monkeypatch):
+    """A write with another of the person's keys (a folder's BEAKR_API_KEY limited to
+    one project and read-only) where the first key's session is kept: it never goes
+    out on the first key's token. It mints its own (POST /v1/sessions/{id}/tokens),
+    which the engine narrows to that key; a refusal (403
+    session_opened_by_another_key) fails the write (final review of rc.5)."""
+    respx.get(f"{API}/v1/sessions/{SID}").respond(json=_session("active"))
+    respx.post(f"{API}/v1/sessions").respond(201, json=_created("active"))
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        201, json={"token": "bk_st_narrowed", "token_type": "bearer", "expires_at": _later()}
+    )
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first" and not minted.called
+
+    restricted = "bk_live_person_one_project_read_only"
+    monkeypatch.setenv("BEAKR_API_KEY", restricted)
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(minted) == f"Bearer {restricted}"
+    assert _bearer(deleted) == "Bearer bk_st_narrowed"
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_wider_key")
+    minted.respond(
+        403,
+        json=_refusal(
+            "session_opened_by_another_key",
+            "This session was opened with another of your API keys.",
+        ),
+    )
+    result = _rm()
+    assert result.exit_code != 0, result.output
+    assert deleted.call_count == 2
+
+
+@pytest.mark.parametrize("kept_by", ["a CLI before rc.5", "another key"])
+@respx.mock
+def test_an_ended_session_kept_with_another_credential_is_forgotten_for_a_new_one(
+    kept_by, monkeypatch
+):
+    """A plain terminal's kept session has ended, and was kept by a CLI before rc.5 (no
+    fingerprint) or with another of the person's keys: the token minted for this key
+    is refused 409 session_ended, so the record is forgotten and the write starts a
+    new session for this key, as an ended session always did (final review of rc.5)."""
+    from beakr_sdk.credentials import write_private_file
+
+    other = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+    scope_session.save_state(TokenState(SID, "bk_st_old", _later()))
+    if kept_by == "another key":
+        monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_earlier_key")
+        scope_session.remember_terminal(SID)
+        monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    else:
+        key = scope_session.terminal_key()
+        path = scope_session._terminal_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_private_file(path, json.dumps({"session_id": SID, "terminal": key}))
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        409, json=_refusal("session_ended", "This session has ended.")
+    )
+    fresh = {
+        **_session("active"),
+        "id": other,
+        "token": {"token": "bk_st_new", "token_type": "bearer", "expires_at": _later()},
+    }
+    started = respx.post(f"{API}/v1/sessions").respond(201, json=fresh)
+    deleted = _delete()
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(minted) == f"Bearer {PERSON_KEY}" and started.called
+    assert _bearer(deleted) == "Bearer bk_st_new"
+    assert scope_session.load_state(SID) is None
+    assert scope_session.terminal_session_id() == other
+
+
+@respx.mock
+def test_another_credentials_write_never_forgets_the_persons_session(monkeypatch):
+    """A service account's key writing where the person's session is kept: the API
+    shows it no such session (404), and the write runs with the key (it holds no
+    session) while the person's record and token stay; the person's next write
+    still runs in their session (review of rc.5)."""
+
+    def shown(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(200, json=_session("active"))
+        return httpx.Response(404, json=_refusal("not_found", "Session not found."))
+
+    def start(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(201, json=_created("active"))
+        return httpx.Response(
+            404, json=_refusal("service_account_no_session", "A service account has no sessions.")
+        )
+
+    def mint(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201, json={"token": "bk_st_first", "token_type": "bearer", "expires_at": _later()}
+            )
+        return httpx.Response(404, json=_refusal("not_found", "Session not found."))
+
+    respx.get(f"{API}/v1/sessions/{SID}").mock(side_effect=shown)
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=mint)
+    starts = respx.post(f"{API}/v1/sessions").mock(side_effect=start)
+    deleted = _delete()
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert scope_session.terminal_session_id() == SID
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    result = _rm()
+    assert result.exit_code == 0, result.output
+    assert _bearer(deleted) == "Bearer bk_live_service_account_key"
+    assert scope_session.terminal_session_id() == SID  # record and token kept
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    assert _rm().exit_code == 0
+    assert _bearer(deleted) == "Bearer bk_st_first"
+    assert starts.call_count == 2  # the person's once, the key's once
+    # The key asked for a token of its own and was refused one (404): it never took
+    # the person's.
+    assert minted.call_count == 1 and _bearer(minted) == "Bearer bk_live_service_account_key"
 
 
 @respx.mock

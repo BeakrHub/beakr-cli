@@ -31,11 +31,12 @@ How the write runs (:data:`WRITE_COMMANDS`):
   approves its own files). Checked like ``checked``, then sent with the person's
   own credential and without ``X-Beakr-Session``, so it is joined to no session.
 
-No session is asked for where none can be held: an installation without sessions
-(``404`` on ``POST /v1/sessions``, as ``beakr mcp`` treats it), a service account
-or other non-person credential (the API refuses it a session), or a credential
-that is itself a session token. A hook (``beakr compound --hook``) never asks or
-waits (:func:`_run_hook`).
+No session is asked for where none can be held: sessions off for the
+organization (``404 session_scopes_disabled``, as ``beakr mcp`` treats it), a
+service account or other non-person credential (the API refuses it a session:
+``404 service_account_no_session``, or a 403), or a credential that is itself a
+session token. Any other 404 to the start fails the write closed. A hook
+(``beakr compound --hook``) never asks or waits (:func:`_run_hook`).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
-from beakr_sdk.errors import BeakrError, NotFoundError, PermissionDeniedError
+from beakr_sdk.errors import BeakrError, NotFoundError, NotProvidedError, PermissionDeniedError
 
 from beakr_cli import scope_session
 from beakr_cli.scope_session import SessionScopeError
@@ -544,11 +545,24 @@ def _kept(person: Any) -> Held | None:
     session_id = scope_session.terminal_session_id()
     if session_id is None:
         return None
+    if scope_session.kept_for_another_credential() and (
+        scope_session.own_record(scope_session.terminal_key()) is None
+    ):
+        # Kept with another credential: this one writes in it only on a token minted
+        # for it (another of the person's keys: the engine narrows the session to
+        # that key, or refuses, which raises); never another principal's session (a
+        # service account's key), which stays theirs. One that has ended is
+        # forgotten, and a new one starts for this key.
+        return None
     try:
         session = person.request("GET", f"/v1/sessions/{session_id}")
     except NotFoundError as missing:
         if not scope_session.gone(missing):
             raise
+        if scope_session.kept_for_another_credential():
+            # Kept for another credential (the person's, while a service account's key
+            # runs this write): not this one's session, nor this one's to forget.
+            return None
         session = {"status": "ended"}
     if session.get("status") == "ended":
         scope_session.forget_terminal()
@@ -564,18 +578,44 @@ def _start(person: Any, command: str) -> Held | None:
     # At a terminal the picker shows the remembered choice; elsewhere it is used as is.
     lists = remembered if remembered and not _interactive() else None
     try:
-        # In an agent conversation: its session (beakr mcp's), joined or started.
-        session, state = scope_session.create_session(
-            person,
-            client_name="beakr-cli",
-            label=f"beakr {command} in {Path(folder).name}",
-            folder=folder,
-            read=lists[0] if lists else None,
-            write=lists[1] if lists else None,
-            agent=scope_session.agent_session_id(),
-        )
-    except NotFoundError:
-        return None  # an installation without sessions: as before
+        while True:
+            try:
+                # In an agent conversation: its session (beakr mcp's), joined or started.
+                session, state = scope_session.create_session(
+                    person,
+                    client_name="beakr-cli",
+                    label=f"beakr {command} in {Path(folder).name}",
+                    folder=folder,
+                    read=lists[0] if lists else None,
+                    write=lists[1] if lists else None,
+                    agent=scope_session.agent_session_id(),
+                )
+                break
+            except NotFoundError as exc:
+                if scope_session.runs_without_a_session(exc):
+                    # Sessions off here, or a credential that holds none (a service
+                    # account's key): as before.
+                    return None
+                if lists:
+                    # A project the folder remembered is gone: start without the
+                    # remembered lists (pending, or the organization's mode).
+                    lists = None
+                    continue
+                if isinstance(exc, NotProvidedError):
+                    raise scope_session.no_session_route() from exc
+                # Any other 404 fails closed: never the write without its session.
+                raise SessionScopeError(
+                    f"Beakr could not start this write's session: {exc.message}",
+                    code="session_unavailable",
+                    fix="Retry shortly. Nothing was written.",
+                ) from exc
+            except PermissionDeniedError as exc:
+                if lists and exc.code == "insufficient_scope":
+                    # The key cannot reach a project the folder remembered: start
+                    # without the remembered lists, never write without a session.
+                    lists = None
+                    continue
+                raise
     except PermissionDeniedError as exc:
         # A service account, external user or end-user token cannot hold a session;
         # a session token cannot start one (it is already in one).

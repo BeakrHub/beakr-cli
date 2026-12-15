@@ -213,14 +213,55 @@ def test_beakr_mcp_still_ends_a_session_no_conversation_can_join_again(tmp_path,
     assert ended.called
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # Sessions off for the organization (Full 1.0.12 rc.5 on), and as an engine
+        # before the code said it.
+        {
+            "error": {
+                "code": "session_scopes_disabled",
+                "message": "Session project scopes are not enabled for this organization.",
+            }
+        },
+        {
+            "error": {
+                "code": "not_found",
+                "message": "Session project scopes are not enabled for this organization.",
+            }
+        },
+        # A credential that holds no session (a service account's key).
+        {"error": {"code": "service_account_no_session", "message": "No sessions."}},
+    ],
+)
 @respx.mock
-def test_without_sessions_on_the_installation_beakr_mcp_runs_as_before():
-    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+def test_without_sessions_on_the_installation_beakr_mcp_runs_as_before(answer):
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
     assert asyncio.run(scope_session.start_for_mcp()) is None
     assert scope_session.ACTIVE is None
     from beakr_cli.sdk import get_async_sdk
 
     assert get_async_sdk()._explicit_api_key is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        # The router's own 404: a proxy's page, a misrouted host, an engine
+        # without sessions. Said plainly, never "retry".
+        ({"detail": "Not Found"}, "no session route at this API URL"),
+        ({"error": {"code": "not_found", "message": "Unknown project(s): x."}}, "could not start"),
+    ],
+)
+@respx.mock
+def test_any_other_404_never_runs_beakr_mcp_without_its_session(answer, said):
+    """Only "sessions are off" or "this credential holds none" means run as before:
+    a gone project or a proxy's 404 fails closed, never the person's whole reach
+    (review of rc.5: the first start took any 404 for "no sessions here")."""
+    respx.post(f"{API}/v1/sessions").respond(404, json=answer)
+    session = asyncio.run(scope_session.start_for_mcp())
+    assert session is not None and not session.no_session
+    assert session.state is None and said in (session.start_error or "")
 
 
 def test_sessions_can_be_turned_off_for_the_server(monkeypatch):
@@ -341,7 +382,11 @@ def test_a_deleted_session_is_replaced_too():
     from beakr_cli.mcp_errors import call_api
 
     held = _active(_session())
-    _ended_on_the_web(lookup=httpx.Response(404, json={"detail": "Session not found."}))
+    _ended_on_the_web(
+        lookup=httpx.Response(
+            404, json={"error": {"code": "not_found", "message": "Session not found."}}
+        )
+    )
     respx.get(f"{API}/v1/me").respond(401, json=_TOKEN_REFUSED)
 
     with pytest.raises(SessionScopeError):
@@ -1039,3 +1084,116 @@ def test_session_edit_write_all_and_the_limit(monkeypatch):
     assert "201 projects" in result.output and "at most 200" in result.output
     assert f"https://app.test/sessions/{SID}" in result.output
     assert patched.call_count == 1
+
+
+@respx.mock
+def test_a_gone_remembered_project_starts_without_the_remembered_lists(monkeypatch):
+    """A project the folder remembered is gone (404 not_found): the start drops the
+    remembered lists and starts as any other (pending, or the organization's mode),
+    never runs without a session (review of rc.5)."""
+    monkeypatch.setattr(scope_session, "remembered_selection", lambda folder: (["gone"], ["gone"]))
+    bodies: list[dict] = []
+
+    def answer(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("read_project_ids"):
+            return httpx.Response(
+                404, json={"error": {"code": "not_found", "message": "Unknown project(s): gone."}}
+            )
+        return httpx.Response(201, json=_created())
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    session = asyncio.run(scope_session.start_for_mcp())
+    assert session is not None and session.state is not None and not session.no_session
+    assert bodies[0].get("read_project_ids") == ["gone"]
+    assert "read_project_ids" not in bodies[1] or not bodies[1]["read_project_ids"]
+
+
+@respx.mock
+def test_a_server_started_without_a_credential_holds_a_session_once_one_appears(monkeypatch):
+    """No credential at the first start (``beakr mcp`` before ``beakr auth login``,
+    the usual first setup, or a locked keychain): the server runs as before; once a
+    credential appears, the next gated call holds a session again, started as a
+    first start is, never serving the new key without it (review of rc.5)."""
+    monkeypatch.delenv("BEAKR_API_KEY", raising=False)
+    assert asyncio.run(scope_session.start_for_mcp()) is None
+    assert scope_session.ACTIVE is None
+    assert scope_session.revive_after_sign_in() is False  # still none
+    started = respx.post(f"{API}/v1/sessions").respond(201, json=_created())
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_signed_in_later")
+    # What every gated tool call does first (mcp_session.gate).
+    assert scope_session.revive_after_sign_in() is True
+    session = scope_session.ACTIVE
+    assert session is not None
+    asyncio.run(session.ensure_started())
+    assert session is not None and started.called
+    assert session.state is not None and not session.no_session
+    assert scope_session.credential_switch_refusal() is None
+
+
+@respx.mock
+def test_a_revived_start_without_a_usable_credential_lets_go_and_tries_again(monkeypatch):
+    """A key that appears before the deployment's URL is set (``beakr auth login``
+    half done): the revived start fails as "no sign-in" and the server lets go of
+    that session, so the next call after the URL is set holds one; never a
+    sessionless server serving the key for good (review of rc.5)."""
+    from beakr_cli import deployment
+
+    monkeypatch.delenv("BEAKR_API_KEY", raising=False)
+    assert asyncio.run(scope_session.start_for_mcp()) is None
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_signed_in_later")
+    configured = deployment.configured_base_url
+    monkeypatch.setattr(deployment, "configured_base_url", lambda explicit=None: None)
+    # A gated tool call: the start fails before any request, and the tool runs
+    # (it fails the same way, with the URL hint).
+    assert asyncio.run(mcp_session.gate(None, "list_projects", None)) is None
+    assert scope_session.ACTIVE is None
+    assert scope_session._HOLDS_NO_SESSION == scope_session._NO_CREDENTIAL
+
+    monkeypatch.setattr(deployment, "configured_base_url", configured)
+    started = respx.post(f"{API}/v1/sessions").respond(201, json=_created())
+    assert scope_session.revive_after_sign_in() is True
+    session = scope_session.ACTIVE
+    assert session is not None
+    asyncio.run(session.ensure_started())
+    assert started.called and session.state is not None and not session.no_session
+
+
+def test_a_revive_replaces_a_session_that_found_none_to_hold(monkeypatch):
+    """Belt and braces: a server still holding a session that found none to hold
+    never keeps it once a credential appears."""
+    stale = McpSession(folder=None)
+    stale.no_session = True
+    monkeypatch.setattr(scope_session, "ACTIVE", stale)
+    monkeypatch.setattr(scope_session, "_HOLDS_NO_SESSION", scope_session._NO_CREDENTIAL)
+    assert scope_session.revive_after_sign_in() is True
+    assert scope_session.ACTIVE is not stale and not scope_session.ACTIVE.no_session
+
+
+@respx.mock
+def test_sessions_off_after_starts_that_could_not_connect_runs_as_before():
+    """Sessions off for the organization, and ``beakr mcp``'s first start could not
+    connect: the next start's answer runs the server as before (no session was ever
+    held), never "this installation no longer offers sessions" (review of rc.5)."""
+    reachable = False
+
+    def answer(request):
+        if not reachable:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "code": "session_scopes_disabled",
+                    "message": scope_session.SESSIONS_OFF_MESSAGE,
+                }
+            },
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    session = asyncio.run(scope_session.start_for_mcp())
+    assert session is not None and session.state is None and not session.no_session
+    reachable = True
+    asyncio.run(session.ensure_started())
+    assert session.no_session and scope_session.ACTIVE is None

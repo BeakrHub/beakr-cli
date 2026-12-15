@@ -1291,3 +1291,440 @@ def test_a_notice_is_escaped_with_the_result_as_the_hosted_server_does():
     text = asyncio.run(mcp.call_tool("list_projects", {})).content[0].text
 
     assert "\u0007" not in text and text.startswith("Session: Locked")
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_conversations_commands_with_a_key_that_holds_no_session_run_as_before(conversation):
+    """A service account's key from BEAKR_API_KEY (not its own file) in an agent
+    conversation where sessions start automatic: the API answers 404
+    service_account_no_session, and the commands run with the key, as the remote
+    MCP server serves it, asking once (session_parity, rc.5)."""
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    joined = respx.post(f"{API}/v1/sessions").respond(
+        404,
+        json={
+            "error": {
+                "code": "service_account_no_session",
+                "message": "A service account has no sessions.",
+            }
+        },
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with get_sdk() as sdk:
+        sdk.me.get()
+    with get_sdk() as sdk:
+        sdk.me.get()
+
+    assert _bearer(me) == f"Bearer {PERSON_KEY}"
+    # Nothing kept for the conversation: each command asks (one request).
+    assert joined.call_count == 2
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_conversations_command_still_fails_on_any_other_404(conversation):
+    """Only the service-account answer means "no session": any other 404 (a proxy, an
+    unknown project) fails the command as before, never running it unscoped."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    respx.post(f"{API}/v1/sessions").respond(404, json={"detail": "Not Found"})
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with pytest.raises(NotFoundError), get_sdk() as sdk:
+        sdk.me.get()
+    assert not me.called
+
+
+#: Another of the person's keys (a rotated key, another folder's).
+PERSONS_OTHER_KEY = "bk_live_person_other_key"
+
+
+def _minted_for_the_person(request):
+    """``POST /v1/sessions/{id}/tokens``: a token for the session's owner only (the
+    engine moves the session to that key); 404 for anyone else."""
+    if request.headers.get("authorization") in (
+        f"Bearer {PERSON_KEY}",
+        f"Bearer {PERSONS_OTHER_KEY}",
+    ):
+        return httpx.Response(
+            201, json={"token": "bk_st_minted", "token_type": "bearer", "expires_at": _later()}
+        )
+    return httpx.Response(
+        404, json={"error": {"code": "not_found", "message": "Session not found."}}
+    )
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_service_account_key_never_runs_in_the_persons_conversation_session(
+    conversation, monkeypatch
+):
+    """The person's conversation session is kept for their key: a command run with
+    a service account's key in the same conversation asks for itself (and runs
+    with the key), never with the person's session token (review of rc.5)."""
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_p"
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_live_service_account_key"
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_p"
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        httpx.Response(403, json={"error": {"code": "forbidden", "message": "Not now."}}),
+        # A 404 that is not the route's absence (a proxy, a restarting engine).
+        httpx.Response(404, json={"error": {"code": "not_found", "message": "Not found."}}),
+    ],
+)
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_an_isolation_read_that_fails_is_not_kept(conversation, refusal):
+    """The organization's settings could not be read (a 403, a 404 other than the
+    router's own; a 5xx or no connection after the SDK's retries the same): this
+    command runs as before, but nothing is kept, so the next one reads them and
+    joins its session."""
+    from beakr_cli.sdk import get_sdk
+
+    isolation = respx.get(ISOLATION).mock(
+        side_effect=[
+            refusal,
+            httpx.Response(
+                200,
+                json={
+                    "session_mode": "automatic",
+                    "available": {"server_agent_sessions": True, "project_boundaries": True},
+                },
+            ),
+        ]
+    )
+    respx.post(f"{API}/v1/sessions").respond(
+        201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_cli")
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == f"Bearer {PERSON_KEY}"
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_cli" and isolation.call_count == 2
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_another_credentials_command_keeps_the_persons_record(conversation, monkeypatch):
+    """A service account's key in the person's conversation asks for itself and
+    keeps nothing: the person's record (their session, declared or not) stays;
+    and a moment with no readable credential runs in the kept session, as before."""
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    joins = respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
+    respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    before = scope_session._terminal_record(key)
+    assert before and before.get("session_id") and before.get("credential")
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert scope_session._terminal_record(key) == before
+    calls = joins.call_count
+    # No credential readable now (a locked keychain): the kept session's token, as
+    # before, with nothing asked or written.
+    monkeypatch.setattr(scope_session, "_credential_token", lambda: None)
+    assert scope_session.conversation_token() == "bk_st_p"
+    assert joins.call_count == calls and scope_session._terminal_record(key) == before
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_another_of_the_persons_keys_runs_only_on_a_token_minted_for_it(conversation, monkeypatch):
+    """Another of the person's keys in the same conversation (a rotated key, another
+    folder's BEAKR_API_KEY limited to one project and read-only) never runs on the
+    token minted for the first key. It mints its own (POST /v1/sessions/{id}/tokens),
+    so the engine moves the session to that key, narrowed to what it reaches and
+    grants (engine test_a_narrower_key_takes_the_session_at_its_own_reach), and the
+    record is kept for it. A refusal (403 session_opened_by_another_key) fails the
+    command, never running it with the key alone (delta review of rc.5, Medium)."""
+    from beakr_sdk.errors import PermissionDeniedError
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    joins = respx.post(f"{API}/v1/sessions").respond(
+        201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p")
+    )
+    minted = respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        201, json={"token": "bk_st_narrowed", "token_type": "bearer", "expires_at": _later()}
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    before = scope_session._terminal_record(key)
+    assert before and before.get("credential") and not minted.called
+    assert _bearer(me) == "Bearer bk_st_p"
+
+    restricted = "bk_live_person_one_project_read_only"
+    monkeypatch.setenv("BEAKR_API_KEY", restricted)
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(minted) == f"Bearer {restricted}"
+    assert _bearer(me) == "Bearer bk_st_narrowed" and joins.call_count == 1
+    after = scope_session._terminal_record(key)
+    assert after["session_id"] == before["session_id"] and after.get("mode") == before.get("mode")
+    assert after["credential"] not in (None, before["credential"])
+    assert scope_session.load_state(SID).token == "bk_st_narrowed"
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert minted.call_count == 1  # kept for this key now: not minted again
+    assert "Bearer bk_st_p" not in [c.request.headers["authorization"] for c in me.calls[1:]]
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_person_wider_key")
+    minted.respond(
+        403,
+        json={
+            "error": {
+                "code": "session_opened_by_another_key",
+                "message": "This session was opened with another of your API keys.",
+            }
+        },
+    )
+    calls = me.call_count
+    with pytest.raises(PermissionDeniedError), get_sdk() as sdk:
+        sdk.me.get()
+    assert me.call_count == calls and joins.call_count == 1
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_a_record_from_before_fingerprints_counts_as_another_credentials(conversation, monkeypatch):
+    """A conversation record that names no credential (written by a CLI before rc.5):
+    a service account's key never runs on its session (the engine mints it nothing),
+    while the person's key takes it on a token minted for it and keeps it named."""
+    from beakr_sdk.credentials import write_private_file
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    legacy = {k: v for k, v in scope_session._terminal_record(key).items() if k != "credential"}
+    write_private_file(scope_session._terminal_path(key), json.dumps(legacy))
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_live_service_account_key"
+    assert scope_session._terminal_record(key) == legacy
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSON_KEY)
+    with get_sdk() as sdk:
+        sdk.me.get()
+    assert _bearer(me) == "Bearer bk_st_minted"
+    assert scope_session._terminal_record(key).get("credential")
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_an_installation_without_project_isolation_is_kept_as_before(conversation):
+    """The router's own 404 for the settings (an engine without project isolation):
+    the conversation's commands run as before, and that is kept (read once)."""
+    from beakr_cli.sdk import get_sdk
+
+    isolation = respx.get(ISOLATION).respond(404, json={"detail": "Not Found"})
+    joins = respx.post(f"{API}/v1/sessions")
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    for _ in range(2):
+        with get_sdk() as sdk:
+            sdk.me.get()
+    assert _bearer(me) == f"Bearer {PERSON_KEY}"
+    assert isolation.call_count == 1 and not joins.called
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_beakr_session_reads_never_take_the_persons_session_for_another_key(
+    conversation, monkeypatch
+):
+    """``beakr session`` inside the person's conversation with a service account's
+    key: the person's kept session is not its own (the API shows it no such
+    session), so neither its id nor its token is used; the person's other key
+    still finds it, on a token minted for that key (review of rc.5)."""
+    from beakr_sdk.errors import NotFoundError
+
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+
+    def answer(request):
+        if request.headers.get("authorization") == f"Bearer {PERSON_KEY}":
+            return httpx.Response(
+                201,
+                json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p"),
+            )
+        return httpx.Response(
+            404,
+            json={"error": {"code": "service_account_no_session", "message": "No sessions."}},
+        )
+
+    respx.post(f"{API}/v1/sessions").mock(side_effect=answer)
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").mock(side_effect=_minted_for_the_person)
+    listed = respx.get(url__regex=rf"{API}/v1/sessions(\?.*)?$").respond(
+        json={"data": [], "has_more": False}
+    )
+    respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    key = f"agent:{CONVERSATION}"
+    before = scope_session._terminal_record(key)
+    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_p"
+
+    monkeypatch.setenv("BEAKR_API_KEY", "bk_live_service_account_key")
+    assert scope_session.conversation_session_id(CONVERSATION) is None
+    assert _bearer(listed) == "Bearer bk_live_service_account_key"
+    with pytest.raises(NotFoundError):
+        scope_session.conversation_state(CONVERSATION)
+    assert scope_session._terminal_record(key) == before
+
+    monkeypatch.setenv("BEAKR_API_KEY", PERSONS_OTHER_KEY)
+    assert scope_session.conversation_session_id(CONVERSATION) == SID
+    after = scope_session._terminal_record(key)
+    assert after["session_id"] == SID and after["credential"] != before["credential"]
+    # A token minted for that key (the engine narrows the session to it).
+    assert scope_session.conversation_state(CONVERSATION).token == "bk_st_minted"
+
+
+@pytest.mark.real_conversation_sessions
+@respx.mock
+def test_an_ended_conversation_session_kept_with_another_key_says_what_to_do(
+    conversation, monkeypatch
+):
+    """The conversation's session, kept with another of the person's keys, has ended
+    (409 session_ended to the token minted for this key): the command fails, saying to
+    start a new conversation, and the record is forgotten (final review of rc.5)."""
+    from beakr_cli.scope_session import SessionScopeError
+    from beakr_cli.sdk import get_sdk
+
+    respx.get(ISOLATION).respond(
+        json={
+            "session_mode": "automatic",
+            "available": {"server_agent_sessions": True, "project_boundaries": True},
+        }
+    )
+    respx.post(f"{API}/v1/sessions").respond(
+        201, json=_created(_session("automatic", agent_session=CONVERSATION), token="bk_st_p")
+    )
+    respx.post(f"{API}/v1/sessions/{SID}/tokens").respond(
+        409, json={"error": {"code": "session_ended", "message": "This session has ended."}}
+    )
+    me = respx.get(f"{API}/v1/me").respond(json={"user": {}})
+    with get_sdk() as sdk:
+        sdk.me.get()
+    monkeypatch.setenv("BEAKR_API_KEY", PERSONS_OTHER_KEY)
+    calls = me.call_count
+    with pytest.raises(SessionScopeError) as ended, get_sdk() as sdk:
+        sdk.me.get()
+    assert ended.value.code == scope_session.SESSION_ENDED
+    assert ended.value.fix == scope_session.NEW_CONVERSATION_FIX
+    assert me.call_count == calls
+    assert scope_session._terminal_record(f"agent:{CONVERSATION}") is None
