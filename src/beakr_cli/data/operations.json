@@ -6720,6 +6720,12 @@
       "type": "string"
      },
      {
+      "description": "Set when this request retries a turn that ended without an answer: the id of that turn's run. If the run is still being resumed, it is returned and no new run starts. Retrying the same run again returns the run the first retry started.",
+      "name": "retry_of_run_id",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "Unified scope selection for /ask and workflows. The scope is organized into three independent \"lanes\": 1. Artifacts lane: projects, labels, artifacts (internal documents) 2. Integrations lane: external integrations (GDrive, Dropbox, etc.) 3. Databases lane: public API databases (PubMed, OpenAlex, etc.) Each lane operates independently - selecting/deselecting items in one lane does not affect the others. The resolver handles defaults per lane based on context.",
       "name": "scope",
       "required": false,
