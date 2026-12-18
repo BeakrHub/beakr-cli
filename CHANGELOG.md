@@ -4,16 +4,23 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.14.0 (2026-12-14)
+## beakr-cli 0.14.0 (2026-12-18)
 
 ### Changes
 
+- `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
+  each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
+  output or an agent's document), so it can be told apart from primary
+  material. Absent otherwise.
 - `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
   when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
 - `GET /v1/threads/{thread_id}` returns `stopped` on each `Message`: true on the assistant reply that ends a
   turn stopped before its answer finished (the run was cancelled), null
   otherwise. A reply whose answer had finished before the stop landed is not
   marked.
+- `GET /v1/interview/sendables` includes nullable `draft_payload` on each
+  interview. Unfinished drafts retain working interview fields, a revision,
+  and uploaded evidence references; finalized interviews return null.
 - An upload can link the record it was made from in another system.
   `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
   `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
@@ -53,21 +60,6 @@ Each release lists the public API changes it supports, taken from the API change
   reports its `project` id with `project_name` null. Needs the `usage:read`
   scope. Page views count each page once per person, key and UTC day; reads
   are counted from this release on.
-
-- An interview drafted from a project's review flags
-  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
-  from the flags an answer would settle rather than the newest ones. Where it
-  is turned on for your organization, Beakr reads more open flags than the
-  interview can ask about and keeps the ones worth a person's time. New
-  response field `triage` (`judged_by`, `considered`, `asked`), null when the
-  judgment did not run; each question carries `triage_reason`, one line on what
-  an answer to it would settle; and `skipped[]` has two new reasons,
-  `not_worth_asking` and `same_dispute_as_another` (another question already
-  covers that disagreement), each with the new `note` saying why. Naming flags
-  in `proposal_ids` asks about them whatever the judgment would say, and
-  `max_questions` still caps the questions. Clients that ignore the new fields
-  are unaffected.
-
 - **Changed: an interview link to a member is theirs by default.** When the
   participant of `POST /v1/projects/{project_id}/interviews/from-reviews` or the
   recipient of `POST /v1/interview/links` is an active member of your
@@ -107,6 +99,19 @@ Each release lists the public API changes it supports, taken from the API change
     name that member in `answered_by` and carry their `answered_by_user_id`; on
     a link anyone can open, `answered_by` stays the link's label and
     `answered_by_user_id` is null.
+- An interview drafted from a project's review flags
+  (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
+  from the flags an answer would settle rather than the newest ones. Where it
+  is turned on for your organization, Beakr reads more open flags than the
+  interview can ask about and keeps the ones worth a person's time. New
+  response field `triage` (`judged_by`, `considered`, `asked`), null when the
+  judgment did not run; each question carries `triage_reason`, one line on what
+  an answer to it would settle; and `skipped[]` has two new reasons,
+  `not_worth_asking` and `same_dispute_as_another` (another question already
+  covers that disagreement), each with the new `note` saying why. Naming flags
+  in `proposal_ids` asks about them whatever the judgment would say, and
+  `max_questions` still caps the questions. Clients that ignore the new fields
+  are unaffected.
 
 ### Commands
 
