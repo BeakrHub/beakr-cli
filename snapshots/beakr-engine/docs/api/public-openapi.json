@@ -18428,6 +18428,19 @@
         "additionalProperties": true,
         "description": "What a citation quotes from its source.",
         "properties": {
+          "by_agent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "True when the words of a `person` excerpt came from an agent or another program (an MCP client, the CLI, an SDK or an API call), not from a person in Beakr. Absent otherwise.",
+            "title": "By Agent"
+          },
           "context_excerpt": {
             "anyOf": [
               {
@@ -18469,7 +18482,7 @@
               }
             ],
             "default": null,
-            "description": "Whose words `excerpt` is. `quote`: the source's own words, the only kind to show in quotation marks. `description`: Beakr's own wording, such as a description of a figure or a computed value, and words that were not found in the source as written. `person`: a person's attribution, or the words its writer gave for a record in a system outside Beakr. Present whenever `excerpt` is.",
+            "description": "Whose words `excerpt` is. `quote`: the source's own words, the only kind to show in quotation marks. `description`: Beakr's own wording, such as a description of a figure or a computed value, and words that were not found in the source as written. `person`: words a person or an agent supplied with the citation, such as what was said in a conversation or the words given for a web page or a record in a system outside Beakr; `by_agent` is true when an agent supplied them. Present whenever `excerpt` is.",
             "title": "Excerpt Kind"
           },
           "locator": {
@@ -18506,6 +18519,19 @@
         "additionalProperties": true,
         "description": "One cited passage of a compact record's document.",
         "properties": {
+          "by_agent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "True when an agent, not a person, supplied a `person` passage (see `evidence.by_agent`). Absent otherwise.",
+            "title": "By Agent"
+          },
           "citation_key": {
             "anyOf": [
               {
@@ -18581,7 +18607,7 @@
       },
       "SourceFiledBy": {
         "additionalProperties": true,
-        "description": "Who wrote an inline `conversation`, `agent_note` or `user_note` citation.",
+        "description": "Who wrote a citation whose words an API caller supplied.",
         "properties": {
           "agent": {
             "anyOf": [
@@ -19109,7 +19135,7 @@
               }
             ],
             "default": null,
-            "description": "On an inline citation of a caller's own conversation: the person, agent, client, run and session that wrote it."
+            "description": "On a citation whose words an API caller supplied (its own conversation, a web page, an outside record, or a file or item cited in words that were not located in it): the person, agent, client, run and session that wrote the citation."
           },
           "filename": {
             "anyOf": [
