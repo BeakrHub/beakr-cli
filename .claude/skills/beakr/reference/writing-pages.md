@@ -4,7 +4,7 @@ Use this workflow when the user wants to create or update a page. Every change g
 
 ## Before writing
 
-1. **Check for duplicates.** Search with `knowledge_base` command `sections` (and `grep` for exact names). If a page exists on this topic, read it with `cat` and update it instead of creating a new one.
+1. **Check for duplicates.** Search with `knowledge_base` command `search` (and `grep` for exact names). If a page exists on this topic, read it with `cat` and update it instead of creating a new one.
 
 2. **Pick the project.** Use `list_projects` and pass the project's name or ID as `scope`. Never guess: a page title or filename is not a scope.
 

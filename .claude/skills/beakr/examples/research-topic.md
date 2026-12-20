@@ -7,13 +7,13 @@
 
 ### Step 1: Broad search (in parallel)
 ```
-knowledge_base(command="sections", arguments={"query": "API redesign"})
-knowledge_base(command="sections", arguments={"query": "API architecture changes"})
+knowledge_base(command="search", arguments={"queries": ["what the API redesign changes", "why the API is being redesigned", "API architecture changes"]})
 knowledge_base(command="grep", arguments={"query": "v2 migration"})
 ```
 
 ### Step 2: Read top hits (in parallel, narrowest read first)
 ```
+knowledge_base(command="cat", arguments={"page": "2ea42e2f:31, 7c01aa9e:12"})
 knowledge_base(command="cat", arguments={"page": "API Redesign Decision"})
 knowledge_base(command="cat", arguments={"page": "API Architecture", "section_id": "sec_current_state"})
 knowledge_base(command="cat", arguments={"page": "V2 Migration Plan", "outline": true})
@@ -42,7 +42,7 @@ Present findings by theme:
 - **Gap**: No page covers the data migration strategy
 
 ## Key points
-- Use multiple phrasings to cast a wide net; `sections` for meaning, `grep` for exact terms
+- Use multiple phrasings to cast a wide net; `search` for meaning, `grep` for exact terms
 - Read in parallel, and read sections rather than whole pages when a hit points at one
 - Check provenance to surface contradictions
 - Organize findings by theme, not by page

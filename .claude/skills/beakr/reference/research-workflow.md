@@ -10,7 +10,7 @@ Call `list_projects` to understand the org structure, and `wiki_stats` (with `pr
 
 ### 2. Broad wiki search
 
-Run `knowledge_base` command `sections` with 2-3 phrasings -- it is semantic, so natural language works. Each hit is Knowledge's own text and names the documents it cites: read the section or its source before quoting. Use `grep` for exact names, IDs, or phrases; if a literal `grep` misses, the wording may differ, so retry with `sections` rather than concluding the knowledge base lacks it. For "every X", counts and superlatives, list the population with `ls` (by `page_type`) or `rows` instead of extracting and grepping the documents.
+Run `knowledge_base` command `search` with every need you have, in plain words, in one call (`queries`, up to 8). Each line is one fact or finding with its card, date and source; open the ones you will rely on by their addresses (`cat {page: "2ea42e2f:31, 7c01aa9e:12"}`), which returns those rows whole with their evidence. Use `grep` for exact names, IDs, or phrases; if a literal `grep` misses, the wording may differ, so retry with `search` rather than concluding the knowledge base lacks it. For "every X", counts and superlatives, list the population with `ls` (by `page_type`) or `rows` instead of extracting and grepping the documents.
 
 ### 3. Ask the researcher (optional)
 
@@ -18,7 +18,7 @@ Your own reads come first: they are faster and show the rows and passages themse
 
 ### 4. Deep read
 
-Read the top hits with `cat`, narrowest first: `section_id` from the hit, or `outline: true` to see a page's sections. Read whole pages only when you need material the hit did not point at. Pay attention to:
+Read with `cat`, narrowest first: a search result's address, a `section_id`, or `outline: true` to see a page's sections. Read whole pages only when you need material the hit did not point at. Pay attention to:
 - `[[links]]`, Path, Children, and "Linked from" in the output -- follow those edges
 - Page type (`decision` pages carry different weight than `research_note`)
 

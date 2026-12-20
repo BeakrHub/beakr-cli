@@ -166,7 +166,7 @@ beakr auth login                   # browser sign-in; works with SSO and MFA
 beakr init --create "Research"     # bind this directory to a new project
 beakr upload docs/ notes.pdf       # folders keep their structure
 beakr research "what did we decide about the launch date?"   # quick; --deep for the full researcher
-beakr kb sections "launch date"    # find the card
+beakr kb search "launch date"      # the facts that answer, and their cards
 beakr kb cat "Launch Plan"
 ```
 
@@ -536,7 +536,7 @@ beakr kb review interview -P Research --for "Dana Reyes" --email dana@example.co
 Project-map cards hold Facts, Connections and dated Findings. Knowledge reads
 four ways, and they combine: as a file system (`kb ls`, `kb cat`, `kb grep`), a
 graph (links, hover, timeline), a database (`kb rows`) or by meaning (`kb
-sections`). `kb rows` is every card's rows as one table; each row shows its
+search`). `kb rows` is every card's rows as one table; each row shows its
 entity (card title), entity_type (page type), the field, the value (or to),
 When and sources, and the header names the table. `--match exact|similar|meaning`
 sets how `--attribute` finds a field. Without `--match`, a field with exactly
@@ -861,7 +861,9 @@ beakr kb ls --roots              # top-level pages only
 beakr kb ls --parent "My Page"   # children of a page
 beakr kb cat "Page Title"
 beakr kb search "authentication flow" "who owns sign-in"   # the facts that answer, several needs at once
-beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # open the cards behind them
+beakr kb cat 2ea42e2f:31 7c01aa9e:12                       # open two of those results in full, with their evidence
+beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # the same, piped
+beakr kb search --json "authentication flow"               # one JSON object per result, with its full text
 beakr kb cat "Sign-in" --for "session length"              # only the lines of one card that answer
 beakr kb search --pages "authentication flow"              # a list of pages instead
 beakr documents search "who covers losses from defects"   # the original files, by meaning
