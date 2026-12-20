@@ -9550,6 +9550,39 @@
         "title": "KnowledgeFailedFilePage",
         "type": "object"
       },
+      "KnowledgeOtherValue": {
+        "properties": {
+          "address": {
+            "description": "`cat` with `row` opens it.",
+            "title": "Address",
+            "type": "string"
+          },
+          "value": {
+            "description": "What the card records for the same field in this other row.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it holds: a date or a period.",
+            "title": "When"
+          }
+        },
+        "required": [
+          "address",
+          "value"
+        ],
+        "title": "KnowledgeOtherValue",
+        "type": "object"
+      },
       "KnowledgeProfileOrganization": {
         "additionalProperties": false,
         "description": "An organization Knowledge should recognize and follow in this project.",
@@ -9999,6 +10032,110 @@
           "project_ids"
         ],
         "title": "KnowledgeScope",
+        "type": "object"
+      },
+      "KnowledgeSearchResult": {
+        "properties": {
+          "address": {
+            "description": "`cat` with `row` opens this row with its evidence.",
+            "title": "Address",
+            "type": "string"
+          },
+          "also_recorded": {
+            "description": "Other values the same card records for the field.",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeOtherValue"
+            },
+            "title": "Also Recorded",
+            "type": "array"
+          },
+          "disputed": {
+            "description": "Whether another source contradicts it.",
+            "title": "Disputed",
+            "type": "boolean"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The field a table row states; none for text.",
+            "title": "Field"
+          },
+          "need": {
+            "description": "The need it answers, as sent in `queries` or `query`.",
+            "title": "Need",
+            "type": "string"
+          },
+          "page_id": {
+            "description": "Id of the page.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          },
+          "page_type": {
+            "description": "The Knowledge page type.",
+            "title": "Page Type",
+            "type": "string"
+          },
+          "section_id": {
+            "description": "Id of the page section.",
+            "title": "Section Id",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The places it cites, as the text names them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "description": "Title of the knowledge search.",
+            "title": "Title",
+            "type": "string"
+          },
+          "value": {
+            "description": "The whole value, also where the text prints it cut.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it holds: a date or a period.",
+            "title": "When"
+          }
+        },
+        "required": [
+          "need",
+          "address",
+          "page_id",
+          "title",
+          "page_type",
+          "section_id",
+          "value",
+          "sources",
+          "disputed",
+          "also_recorded"
+        ],
+        "title": "KnowledgeSearchResult",
         "type": "object"
       },
       "LabelCreate": {
@@ -21597,6 +21734,18 @@
             ],
             "title": "Next Cursor"
           },
+          "not_included": {
+            "description": "What this scope never counts, whether or not there is any. `self` leaves out `other_people` (everyone else's usage) and `beakr_upkeep` (work Beakr does on its own to keep Knowledge tidy, credited to no person). Empty for `org`, which counts both.",
+            "items": {
+              "enum": [
+                "other_people",
+                "beakr_upkeep"
+              ],
+              "type": "string"
+            },
+            "title": "Not Included",
+            "type": "array"
+          },
           "scope": {
             "description": "`self`: the caller's own usage. `org`: everyone's in the organization.",
             "enum": [
@@ -21622,6 +21771,7 @@
           "from",
           "to",
           "scope",
+          "not_included",
           "data",
           "has_more",
           "total"
@@ -22052,6 +22202,22 @@
             ],
             "default": null,
             "description": "`query` only: the spec that ran and the window as columns and rows."
+          },
+          "results": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/KnowledgeSearchResult"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`search` only, where the organization has its fuller replies: the lines the text prints as data, in order, each with its full value.",
+            "title": "Results"
           },
           "sources": {
             "default": [],
@@ -25603,6 +25769,18 @@
             "description": "Extra details, as key-value pairs.",
             "title": "Meta",
             "type": "object"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exact words of the source the claim relies on. For an API key or token citing a file, Beakr looks for them at the place `reference` names and stores them as located there, or refuses the write and says why. From a person in the web app they are stored as that person's.",
+            "title": "Quote"
           },
           "reference": {
             "anyOf": [
@@ -30718,7 +30896,7 @@
     },
     "/v1/knowledge/wiki/command": {
       "post": {
-        "description": "Run one `knowledge_base` read command (`search`, `cat`, `grep`, `rows` and the rest) over HTTP, with the same results Beakr's own agents get. The body is the command's arguments, for example `{\"command\": \"cat\", \"page\": \"...\"}`. Without `scope` the read covers everything the caller can see; pass `scope` (a project name or id) to narrow it. Start with `search` for anything you can put in words: `queries` takes several needs, and each result starts with an address that `cat` opens. Use `grep` for an exact name or phrase and `rows` for one field across cards. `find` is `search` by its first name.",
+        "description": "Run one `knowledge_base` read command (`search`, `cat`, `grep`, `rows` and the rest) over HTTP, with the same results Beakr's own agents get. The body is the command's arguments, for example `{\"command\": \"cat\", \"page\": \"...\"}`. Without `scope` the read covers everything the caller can see; pass `scope` (a project name or id) to narrow it. Start with `search` for anything you can put in words: `queries` takes several needs, and each result that is cut gives the address `cat` opens it by. Use `grep` for an exact name or phrase and `rows` for one field across cards. `find` is `search` by its first name.",
         "operationId": "run_wiki_command_v1_knowledge_wiki_command_post",
         "requestBody": {
           "content": {
@@ -30952,16 +31130,8 @@
                     "description": "cat only. Return the page's section list (ids, titles, sizes, citation counts) without any prose. Use this to find which section to read or edit.",
                     "type": "boolean"
                   },
-                  "output": {
-                    "description": "search: `json` prints one JSON object per result, with the full text, for a program to read (default `lines`).",
-                    "enum": [
-                      "lines",
-                      "json"
-                    ],
-                    "type": "string"
-                  },
                   "page": {
-                    "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key). cat: also the address a search line starts with (2ea42e2f:31), or several separated by commas, to open just those rows with their evidence.",
+                    "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key).",
                     "type": "string"
                   },
                   "page_type": {
@@ -31011,6 +31181,10 @@
                   "rev2": {
                     "description": "Second revision number (for diff end). Defaults to current.",
                     "type": "integer"
+                  },
+                  "row": {
+                    "description": "cat: the address a search reply gives to open a line, or several separated by commas: just those rows, whole, with their evidence. Instead of `page`.",
+                    "type": "string"
                   },
                   "run": {
                     "description": "log, proposals: a run, exactly.",
@@ -42798,7 +42972,7 @@
     },
     "/v1/usage": {
       "get": {
-        "description": "Usage by person, project, model, day or key.\n\nEach row is one combination of the `group_by` dimensions: the people active in\nit, their reads (searches, page views, research runs), their Knowledge writes\n(proposals, facts added, accepts, edits) and the model calls, tokens and cost\ncredited to them. A credential limited to projects sees usage in those\nprojects only. A project the caller can't open has no `project_name`. The\nwindow is whole UTC days. Rows come newest day first when `day` is grouped,\nthen by the other dimensions in `group_by` order (people and projects by\nname), in the same order on every page and in the CSV. They come a page at\na time; `total` is the whole window's, and every page of one report reads\nthe window its first page did. Usage recorded while you page can repeat a\nrow on the next page: tell rows apart by their dimension values.",
+        "description": "Usage by person, project, model, day or key.\n\nEach row is one combination of the `group_by` dimensions: the people active in\nit, their reads (searches, page views, research runs), their Knowledge writes\n(proposals, facts added, accepts, edits) and the model calls, tokens and cost\ncredited to them. `scope=self` counts the caller's own usage and nothing\nelse, with `project_id` too: `not_included` names what it leaves out.\nA credential limited to projects sees usage in those projects only. A project the caller can't open has no `project_name`. The\nwindow is whole UTC days. Rows come newest day first when `day` is grouped,\nthen by the other dimensions in `group_by` order (people and projects by\nname), in the same order on every page and in the CSV. They come a page at\na time; `total` is the whole window's, and every page of one report reads\nthe window its first page did. Usage recorded while you page can repeat a\nrow on the next page: tell rows apart by their dimension values.",
         "operationId": "get_usage_v1_usage_get",
         "parameters": [
           {

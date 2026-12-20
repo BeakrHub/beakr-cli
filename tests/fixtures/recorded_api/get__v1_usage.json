@@ -11,6 +11,10 @@
     "from": "2026-09-01T12:00:00Z",
     "to": "2026-10-01T12:00:00Z",
     "scope": "self",
+    "not_included": [
+      "other_people",
+      "beakr_upkeep"
+    ],
     "data": [
       {
         "day": "2026-09-29",

@@ -4086,17 +4086,7 @@
       "type": "boolean"
      },
      {
-      "description": "search: `json` prints one JSON object per result, with the full text, for a program to read (default `lines`).",
-      "enum": [
-       "lines",
-       "json"
-      ],
-      "name": "output",
-      "required": false,
-      "type": "string"
-     },
-     {
-      "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key). cat: also the address a search line starts with (2ea42e2f:31), or several separated by commas, to open just those rows with their evidence.",
+      "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key).",
       "name": "page",
       "required": false,
       "type": "string"
@@ -4167,6 +4157,12 @@
       "name": "rev2",
       "required": false,
       "type": "integer"
+     },
+     {
+      "description": "cat: the address a search reply gives to open a line, or several separated by commas: just those rows, whole, with their evidence. Instead of `page`.",
+      "name": "row",
+      "required": false,
+      "type": "string"
      },
      {
       "description": "log, proposals: a run, exactly.",
