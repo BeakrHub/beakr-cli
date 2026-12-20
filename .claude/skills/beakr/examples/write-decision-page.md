@@ -7,7 +7,7 @@
 
 ### Step 1: Check for duplicates
 ```
-knowledge_base(command="sections", arguments={"query": "REST to GraphQL decision internal API"})
+knowledge_base(command="search", arguments={"query": "REST to GraphQL decision internal API"})
 ```
 No existing page found.
 

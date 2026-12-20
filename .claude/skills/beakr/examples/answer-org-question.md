@@ -18,7 +18,7 @@ No row is not "no owner": it means no card states it under that name. Try the ex
 
 ```
 knowledge_base(command="grep", arguments={"query": "onboarding"})
-knowledge_base(command="sections", arguments={"query": "who owns the onboarding flow"})
+knowledge_base(command="search", arguments={"queries": ["who owns the onboarding flow"]})
 ```
 
 ### Step 2: Read the section when you need more
@@ -30,7 +30,7 @@ knowledge_base(command="cat", arguments={"page": "Onboarding Architecture", "sec
 "Sarah Chen owns the onboarding flow (Onboarding › Facts). She took ownership in Q1 2026 as part of the platform team reorganization (Team Structure › Changes)."
 
 ## Key points
-- A lookup (an owner, a status, a value, a count) is a Knowledge read: `rows`, then `grep`, then `sections`. It is faster than `research` and shows the row itself
+- A lookup (an owner, a status, a value, a count) is a Knowledge read: `rows`, then `grep`, then `search`. It is faster than `research` and shows the row itself
 - `research` is for an answer composed from several sources, not for a lookup
 - Cite with the readable reference the read printed
-- If the answer involves people, check for a `person` page with `sections {query, page_type: "person"}`
+- If the answer involves people, check for a `person` page with `search {query, page_type: "person"}`

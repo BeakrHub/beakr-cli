@@ -59,7 +59,7 @@ You are not just a read interface. Writing back is half of the job. When the wor
 
 | Tool | When to use |
 |------|-------------|
-| `knowledge_base` | Every read over the wiki, chosen by `command`: `sections`, `grep`, `ls`, `cat`, `hover`, `links`, `references`, `timeline`, `rows` (every map card's Facts, Connections or Findings as one table), `provenance`, `blame`, `sources`, `log`, `diff`, `show`, `ontology`, `suggest_parent`, `diagnostics`, `completions`, `proposals`. `log`, `proposals` and `ls` filter by who wrote a change and through which agent, e.g. `log {by: "Ali Chen", via: "codex", since: "2026-11-09"}`. |
+| `knowledge_base` | Every read over the wiki, chosen by `command`: `search`, `grep`, `rows`, `cat`, `sections`, `ls`, `hover`, `links`, `references`, `timeline`, `provenance`, `blame`, `sources`, `log`, `diff`, `show`, `ontology`, `suggest_parent`, `diagnostics`, `completions`, `proposals`. `log`, `proposals` and `ls` filter by who wrote a change and through which agent, e.g. `log {by: "Ali Chen", via: "codex", since: "2026-11-09"}`. |
 | `knowledge_base_write` | Every change, chosen by `action`: `edit_section`, `add_fact`, `add_connection`, `add_finding`, `edit_rows`, `sort_table`, `new`, `edit`, `find_replace`, `mv`, `archive`, `merge`, `copy`, `page_type`. Stages a proposal, with two exceptions that apply at once: `sort_table` only reorders a table, and a project or org `page_type` the verifier accepts is active at once; a global one is refused. On a project-map card use the three `add_*` actions to add one row or one dated finding, and `edit_rows` to change, merge or delete rows (Facts, Connections or Findings). A card's table rows change only through these actions: an `edit_section` or `edit` that would change one is refused, and `find_replace` changes the text around the rows and reports the row matches it left for `edit_rows`. A write to one section or row prints its proposal's id and `content_hash`. |
 | `documents` | Where available: `grep` and `read` over the original documents themselves, for exact wording a page does not carry. |
 | `read_file` | The original document a citation points at. Pass the citation's readable reference (`memo.pdf › p. 7`), the `path › place` from a Sources line (`deals/acme/memo.pdf › p. 7`), the line's `source_ref`, or the file id. It reads files and canvases only: a connected item (a meeting note, an email, a Slack thread) is re-read with the `integrations` call its Sources line prints (`read with integrations command='call' tool='granola_get_note' arguments={...}`); make that call as printed. Its url is for a person to open, and its id is not the one the read tool takes. Long files come back in pieces (`offset`). |
@@ -77,16 +77,27 @@ Every tool is listed from the start; call it directly. Only a server started wit
 Both `knowledge_base` tools take a `command`/`action`, a flat `arguments` object, and an optional `scope`:
 
 ```
-knowledge_base(command="sections", arguments={"query": "who owns billing"})
-knowledge_base(command="cat", arguments={"page": "Billing", "section_id": "sec_owner"})
+knowledge_base(command="search", arguments={"queries": ["who owns billing", "when billing moved to the new ledger"]})
+knowledge_base(command="cat", arguments={"row": "2ea42e2f:9c41d07be2, 7c01aa9e:b51e88a0f3"})
 knowledge_base_write(action="edit_section", scope="Team Wiki", arguments={...})
 ```
 
-There is no `search` command. Use `sections` (semantic, start here) or `grep` (literal text).
+Start with `search`: several needs in plain words, one call. `cat` with `row` opens the rows at the addresses it gives. A server that says it has no `search` command has it as `find`.
 
 ## Reading evidence
 
-- **Start with the narrowest read.** `rows` for a fact, a count or a comparison; `grep` for an exact name or id; `sections` when you can only describe it. A `sections` hit is Knowledge's own text and names the documents it cites: read the section (`cat {page, section_id}`) or its source before you quote.
+- **Which read.**
+
+  | You have | Command |
+  | --- | --- |
+  | Anything you can put in words | `search {queries: ["one need", "another need"]}`: the facts and findings that answer, best first, each with its card, date, source and any dispute |
+  | A line of it that is cut, or that you will rely on | `cat {row: "2ea42e2f:9c41d07be2"}`: just that row, whole, with its evidence (several addresses, separated by commas) |
+  | An exact name, id or phrase | `grep {query}` |
+  | One field across every card, a count, the latest or largest, a comparison | `rows {table, page_type, attribute}` |
+  | A page, or one section of it | `cat {page, section_id}` |
+  | A topic to read around | `sections {query}`: whole passages, from their start |
+
+  Put every need you have in one `search` call, and say each the way you would to a colleague. Scripts use `beakr kb search --json`: one object per result, with the full text.
 - **Four ways to read, combined as the task needs.**
 
   | Mode | Commands | Use it for | It cannot |
@@ -94,17 +105,17 @@ There is no `search` command. Use `sections` (semantic, start here) or `grep` (l
   | File system | `ls`, `cat`, `grep`; `documents` grep and read for originals | browsing, reading a page, exact names and ids, the original document | rank or count by a fact's value |
   | Graph | `links`, `hover`, `references`, `timeline` | a record's parties, instruments and documents, a chain, the order of events | "every" across records it does not reach |
   | Database | `rows` (`beakr kb rows`); `query` (`beakr kb query`, where enabled: one SQL `SELECT`, or a JSON spec) for what rows cannot express | every, how many, latest, largest, compare, as-of, what connects to X; multi-step joins, custom aggregates, X and not Y | see what was never structured into a card's tables: confirm a count with `ls` or `grep` |
-  | Meaning | `sections`; `query` with `semantic` (`rank_fields_by`) for field names | something you can describe but cannot name | count or enumerate: it ranks and stops |
+  | Meaning | `search`; `sections` for whole passages; `query` with `semantic` (`rank_fields_by`) for field names | something you can describe but cannot name | count or enumerate: it ranks and stops |
 
   Find by meaning or in the database, walk the graph, confirm in the original. Do not extract the documents and grep them; every document, its date and matter are already indexed.
 - **`rows` as a database.** Every row carries its entity (the card's title), entity_type (page type), the table, the field (attribute or relation), the value (or `to`), When and its sources. Filter (`table`, `page_type`, `entity` (one title, or several as a list, `a|b|c` or `^(a|b)$`; the reply names any title that matched no card), `to` for every connection involving a page, `connected_to` for cards linked to a page either way, `attribute`, `query`, `regex: true` for patterns, dates, `current_only`, `as_of` for each card's value on a date), sort (`order_by` any column, or `amount` and `date` for typed values; `descending`) and aggregate (`group_by` entity, entity_type, year or a column: counts, sums, min, max; `group_by: value` groups a category field's consolidated values and any other value by its text). `match` sets how `attribute` finds a field: `exact` (the name or an alias), `similar` (also names holding its words) or `meaning` (the default: also the closest name by meaning, where the rows index is on); the reply says which field it used. `view: fields` lists the field names cards actually use, and `field_id` picks one.
-- **0 rows is not absence.** It means no scanned card states the fact under that name. Retry with the names the reply suggests or `view: fields`, then `sections` and the cited documents; never conclude a fact does not exist from an empty `rows`.
+- **0 rows is not absence.** It means no scanned card states the fact under that name. Retry with the names the reply suggests or `view: fields`, then `search` and the cited documents; never conclude a fact does not exist from an empty `rows`.
 - **Results stay under about 6k tokens.** When `next` appears, page with it rather than re-querying.
 - **Exact wording:** `sources {page}` lists every cited passage; `read_file` with a citation's reference, a `source_ref`, a file id or a path opens the original.
 
 ## Find, then verify in the file
 
-1. **Find** with the knowledge base (`sections`, `rows`, `cat`). Each citation reads as the document and the place in it, in parentheses, naming the file by its drive path when it is known: `Base rent is $48,000 per year (deals/acme/memo.pdf › p. 7).` A cited message, email, event or comment is dated by its own time, and its url opens that item when the connector gives one. Each Sources line names where a cited document lives, every place cited in it and its `source_ref`: `- deals/acme/memo.pdf › p. 7, p. 9 · source_ref <ref>`. `read_file` takes that `source_ref` (or the `path › place`). `sources: "full"` on the read adds each document's excerpt, url and file id (`read_file <id>`). A connected item's line ends with the `integrations` call that re-reads it.
+1. **Find** with the knowledge base (`search`, `rows`, `cat`). Each citation reads as the document and the place in it, in parentheses, naming the file by its drive path when it is known: `Base rent is $48,000 per year (deals/acme/memo.pdf › p. 7).` A cited message, email, event or comment is dated by its own time, and its url opens that item when the connector gives one. Each Sources line names where a cited document lives, every place cited in it and its `source_ref`: `- deals/acme/memo.pdf › p. 7, p. 9 · source_ref <ref>`. `read_file` takes that `source_ref` (or the `path › place`). `sources: "full"` on the read adds each document's excerpt, url and file id (`read_file <id>`). A connected item's line ends with the `integrations` call that re-reads it.
 2. **Follow** that `path › place` with `read_file` (`deals/acme/memo.pdf › p. 7`, `book.xlsx › sheet 2, B4:D9`); it returns the text around that place. When the files are on your local disk, open the path there directly. Where the `documents` tool is available, its `read` of a path in the wrong subfolder opens the one file of that name in the same record folder and says which path it opened, and a spreadsheet read ends with the first 50 rows of each sheet.
 3. **Verify** every decisive value (an amount, date, count, name) in the file before you rely on it. When the file and a card disagree, the file wins: say so, and cite the file by its reference.
 - **Codex:** print only the result's text, and make one Knowledge call per exec cell.
@@ -116,7 +127,7 @@ User asks for a fact, a status, an owner or a value
   → knowledge_base rows {table: facts, entity or attribute}; grep {query} for an exact name or id
 
 User asks something you can only describe
-  → knowledge_base sections {query}; then cat {page, section_id} on the best hit (a hit is Knowledge's own text: quote from the section or its source, not from the hit)
+  → knowledge_base search {queries}, every need in one call; then cat the addresses of the lines you will rely on
 
 User wants an answer composed from several sources, and research is available
   → research(query=..., project=...)   (project: the one whose list_projects description names the subject; leave it out only for a question across projects. Quick by default; quick=false only for questions about connected services)

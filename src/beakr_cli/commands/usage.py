@@ -97,6 +97,20 @@ def _label(row: dict[str, Any], dim: str, *, shared_names: frozenset[str] = froz
     return str(value) if value is not None else "(none)"
 
 
+def _left_out(data: dict[str, Any], *, project: str | None) -> str | None:
+    """One line saying what a self report never counts, or None for a whole-org one.
+
+    True of every self report, so it says nothing about whether there is any.
+    """
+    if data.get("scope") != "self":
+        return None
+    where = " in this project" if project else ""
+    return (
+        f"This is your own usage{where}. It never counts other people's usage or the work "
+        "Beakr does on its own to keep Knowledge tidy; an organization admin sees both with --org."
+    )
+
+
 def usage(
     group_by: str = typer.Option(
         "day",
@@ -223,6 +237,8 @@ def usage(
             highlight=False,
             markup=False,
         )
+        if note := _left_out(data, project=project):
+            console.print(note, highlight=False, markup=False)
 
     emit(report, json_out=json_out, render=render)
 

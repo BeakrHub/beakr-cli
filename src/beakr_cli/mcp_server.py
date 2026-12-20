@@ -16,6 +16,7 @@ from pydantic import Field
 from beakr_cli import __version__, mcp_render, request_logs, tool_surface
 
 # Underscored: every public coroutine in this module is read as an MCP tool.
+from beakr_cli.knowledge_door import ask_async as _ask_async
 from beakr_cli.mcp_errors import call_api as _call_api
 from beakr_cli.mcp_knowledge_status import knowledge_notice
 from beakr_cli.mcp_render import (
@@ -47,13 +48,16 @@ _INSTRUCTIONS_TEMPLATE = (
     "answer or act on anything "
     "about the organization, and write back what you learn so the next person or agent "
     "starts from it.\n\n"
-    "READ with knowledge_base, narrowest read first, and cite what you use. A fact, a "
+    "READ with knowledge_base, and cite what you use. Anything you can put in words: "
+    "command='search' with queries=[...], several needs in one call: the facts and findings "
+    "that answer, best first, each with its card, date, source and any dispute. Open a cut "
+    "line in full, with its evidence, by the call it ends with (cat {row}) before you rely "
+    "on it. One field across every card, a "
     "count, the latest or largest, a comparison: command='rows' (every card's Facts, "
     "Connections and Findings as one table, each row with its entity, entity_type, table, "
     "field, value, When and sources; filter by page_type, entity and table; view='census' "
     "for one field across every card). An exact name, id or phrase: command='grep'. "
-    "Something you can only describe: command='sections', a ranked selection of sections, "
-    "not a census; each hit is Knowledge's own text with the documents it cites. Read one "
+    "Whole passages about a topic: command='sections'. Read one "
     "section with cat {page, section_id}; walk a record with links, hover and timeline "
     "(its parties, documents and events) rather than searching again. Open the "
     "source when a deciding detail is missing. "
@@ -807,18 +811,21 @@ async def knowledge_base(
     """Read the knowledge base: the same commands Beakr's in-product agents use.
 
     Pass the command name as ``command`` and its options as a flat ``arguments``
-    object. There is no ``search`` command: use ``sections`` or ``grep``.
+    object. ``search`` (first called ``find``) is the first read for a need in words.
 
     Start with orient: a project's map (card types, what a card holds, hubs, read
     limits); without scope, the projects you can read.
 
     Find pages:
-      sections   {query, page_type?, limit?}  Semantic section search. START HERE.
+      search     {queries, page?, page_type?, limit?, per_card?}  START HERE.
+                 The facts and findings that answer each need, one per line.
+      sections   {query, page_type?, limit?}  Whole passages about a topic.
       grep       {query, mode?, context_lines?, matches_per_page?, limit?}
                  mode: text (default, literal substring), regex, semantic, history.
       ls         {parent?, page_type?, sort_by?, limit?}  sort_by: title|updated_at|created_at.
     Read:
       cat        {page, section_id?, lines?, outline?, rev?}  Prefer section_id from a hit.
+                 {row}: just the rows at these search addresses, whole, with evidence.
       hover      {page}  Type, summary, revision, counts. Cheap triage before cat.
     Graph:
       links      {page}  Backlinks.     references {page}  Links plus prose mentions.
@@ -877,12 +884,14 @@ async def knowledge_base(
         # ``include_sources: false`` and gives the hits the room; the hosted
         # server sends the same field.
         arguments = {**(arguments or {}), "include_sources": False}
+
     # check=False: a refusal the door reports in ``outcome`` is shown to the agent.
-    result = _wiki_result(
-        await _call_api(
-            lambda sdk: sdk.knowledge.relay_command(command, arguments, scope=scope, check=False)
+    async def send(name: str, given: dict[str, Any]) -> Any:
+        return await _call_api(
+            lambda sdk: sdk.knowledge.relay_command(name, given, scope=scope, check=False)
         )
-    )
+
+    result = _wiki_result(await _ask_async(send, command, arguments or {}))
     return {**result, SOURCE_MODE_KEY: sources}
 
 

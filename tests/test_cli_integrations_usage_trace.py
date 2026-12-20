@@ -173,6 +173,25 @@ def test_usage_groups_by_person_and_project_and_follows_the_cursor(rendered):
 
 
 @respx.mock
+def test_usage_says_what_your_own_report_leaves_out(rendered):
+    # `usage -P <project>` showed part of a project's cost with no word that other
+    # people and Beakr's own upkeep were not counted.
+    page = _usage_page([_usage_row("Ada", "Assays", 3)])
+    respx.get(f"{API}/v1/usage").mock(
+        side_effect=[
+            httpx.Response(200, json={**page, "scope": "self"}),
+            httpx.Response(200, json={**page, "scope": "org"}),
+        ]
+    )
+    mine = runner.invoke(app, ["usage"])
+    everyone = runner.invoke(app, ["usage", "--org"])
+    text = " ".join(mine.output.split())
+    assert "This is your own usage. It never counts other people's usage" in text
+    assert "--org" in text
+    assert "your own usage" not in everyone.output
+
+
+@respx.mock
 def test_usage_csv_writes_the_export(tmp_path):
     body = "user,user_name\r\nu-Ada,Ada\r\n"
     route = respx.get(f"{API}/v1/usage").respond(

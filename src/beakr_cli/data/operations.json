@@ -3892,6 +3892,7 @@
        "help",
        "query",
        "orient",
+       "search",
        "find"
       ],
       "name": "command",
@@ -4116,7 +4117,7 @@
       "type": "string"
      },
      {
-      "description": "find: the most facts from one card per need (default 3, at most 12).",
+      "description": "search: the most lines one card may give a need (default 3, max 12).",
       "name": "per_card",
       "required": false,
       "type": "integer"
@@ -4128,7 +4129,7 @@
       "type": "string"
      },
      {
-      "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+      "description": "search: up to 8 needs in plain words, answered one after another. `query` takes one.",
       "multiple": true,
       "name": "queries",
       "required": false,
@@ -4163,6 +4164,12 @@
       "name": "rev2",
       "required": false,
       "type": "integer"
+     },
+     {
+      "description": "cat: the address a search reply gives to open a line, or several separated by commas: just those rows, whole, with their evidence. Instead of `page`.",
+      "name": "row",
+      "required": false,
+      "type": "string"
      },
      {
       "description": "log, proposals: a run, exactly.",

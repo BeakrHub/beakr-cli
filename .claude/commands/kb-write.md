@@ -2,7 +2,7 @@ Create or update a knowledge base page about: $ARGUMENTS
 
 Follow this procedure:
 
-1. **Check for duplicates.** Search with `knowledge_base` command `sections` and `{"query": ...}` across all accessible projects (also `grep` for exact names). If a page already exists on this topic, read it with command `cat` and update it rather than creating a new one.
+1. **Check for duplicates.** Search with `knowledge_base` command `search` and `{"query": ...}` across all accessible projects (also `grep` for exact names). If a page already exists on this topic, read it with command `cat` and update it rather than creating a new one.
 
 2. **Pick the project.** Call `list_projects` and pass the target project's name or ID as `scope` on every call below. The personal project is listed with type `personal`. Never guess a scope.
 

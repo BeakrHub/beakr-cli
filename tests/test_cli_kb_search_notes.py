@@ -3,8 +3,8 @@
 Root cause (Octant pilot, 2026-11-02): piped, `kb search` printed 0 bytes and
 exited 0 for a query with no keyword match. ``machine_output`` handled the empty
 list first, so "No results found." (terminal only) never ran, and an agent
-concluded the knowledge base was empty while `kb sections` answered the same
-query with weak matches.
+concluded the knowledge base was empty while a search by meaning answered the same
+query with weak matches. The page list (`--pages`) names `kb search` for that.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def _answer(data: list[dict], **extra) -> None:
 
 
 @respx.mock
-def test_a_piped_empty_search_names_kb_sections(monkeypatch):
+def test_a_piped_empty_page_list_names_the_fact_search(monkeypatch):
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: True)
     _answer([])
 
@@ -47,24 +47,23 @@ def test_a_piped_empty_search_names_kb_sections(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert result.stdout == (
-        "note: No strong matches. Weaker matches may exist: try "
-        "`beakr kb sections 'titre drift'`.\n"
+        "note: No strong matches. Weaker matches may exist: try `beakr kb search 'titre drift'`.\n"
     )
 
 
 @respx.mock
-def test_an_empty_search_under_json_is_an_empty_list_with_the_hint_on_stderr():
+def test_an_empty_page_list_under_json_is_an_empty_list_with_the_hint_on_stderr():
     _answer([])
 
-    result = runner.invoke(app, ["kb", "search", "titre", "--json"])
+    result = runner.invoke(app, ["kb", "search", "titre", "--pages", "--json"])
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == []
-    assert "Weaker matches may exist: try `beakr kb sections titre`." in result.stderr
+    assert "Weaker matches may exist: try `beakr kb search titre`." in result.stderr
 
 
 @respx.mock
-def test_an_empty_search_in_a_terminal_names_kb_sections(monkeypatch):
+def test_an_empty_page_list_in_a_terminal_names_the_fact_search(monkeypatch):
     monkeypatch.setattr("beakr_cli.output.is_piped", lambda: False)
     _answer([])
 
@@ -72,7 +71,7 @@ def test_an_empty_search_in_a_terminal_names_kb_sections(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "No strong matches." in result.stderr
-    assert "beakr kb sections titre" in result.stderr
+    assert "beakr kb search titre" in result.stderr
 
 
 @respx.mock
