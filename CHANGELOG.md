@@ -4,29 +4,24 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## Unreleased
-
-### Commands
-
-- `beakr kb search` is the first read for a need in words, under the name every
-  door now uses: the Knowledge door's `find` is also `search`, on the MCP
-  servers too. A server without the new name is asked for `find`, as before.
-- **Changed:** `beakr kb search --json` prints the results, one JSON object per
-  line with the full text of each (`need`, `address`, `page_id`, `title`,
-  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
-  `also_recorded`). It printed a list of pages; `--pages --json` still does.
-- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
-  evidence, not the whole card; several addresses are separated by commas.
-  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
-  takes as a page is unchanged.
-- A search line the server cut ends with the `beakr kb cat` command that opens
-  it in full.
-- `beakr kb --help` starts with which command to use for what you have.
-
-## beakr-cli 0.14.0 (2026-12-18)
+## beakr-cli 0.14.0 (2026-12-20)
 
 ### Changes
 
+- `POST /v1/knowledge/wiki/command` takes `search`: the facts and findings that
+  answer a need stated in words, one line each, best first. `find` is the same
+  command and keeps working. `queries` takes up to 8 needs in one call.
+- `POST /v1/knowledge/wiki/command` `cat` takes `row`: the address a `search` reply
+  gives to open a line, or several separated by commas. It returns just those rows,
+  with their column names, date, dispute and sources.
+- `POST /v1/knowledge/wiki/command`: for organizations where it is enabled,
+  `search` returns whole table rows, bullets and paragraphs, each with every
+  source it cites, a long one cut with the call that opens it; says how many
+  lines matched and how many are shown; and returns the same lines as data in
+  `results`, each with its full value; `sections` shows the rows
+  of a Facts, Findings or Connections section that match your query and says how
+  many it left out; and `help` opens with the command to use for each need
+  (`topic: "all"` returns the whole guide).
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary
@@ -134,6 +129,20 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Commands
 
+- `beakr kb search` is the first read for a need in words, under the name every
+  door now uses: the Knowledge door's `find` is also `search`, on the MCP
+  servers too. A server without the new name is asked for `find`, as before.
+- **Changed:** `beakr kb search --json` prints the results, one JSON object per
+  line with the full text of each (`need`, `address`, `page_id`, `title`,
+  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
+  `also_recorded`). It printed a list of pages; `--pages --json` still does.
+- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
+  evidence, not the whole card; several addresses are separated by commas.
+  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
+  takes as a page is unchanged.
+- A search line the server cut ends with the `beakr kb cat` command that opens
+  it in full.
+- `beakr kb --help` starts with which command to use for what you have.
 - `beakr upload FILE --origin-url URL [--origin-title TEXT]` links the record
   one file was made from in another system (an http or https link, checked
   before anything is sent); citations of the file link that record too. `beakr
