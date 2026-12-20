@@ -119,11 +119,12 @@ def readable_snippet(text: str) -> str:
     return " ".join(text.split())
 
 
-def search_notes(page: Any, query: str) -> list[str]:
+def search_notes(page: Any, query: str, *, instead: str = "search") -> list[str]:
     """What a person or agent must be told alongside a page of search results.
 
-    An empty answer says weaker matches may exist and names ``kb sections``,
-    which ranks every section by meaning; a meaning-ranked answer whose best
+    An empty answer says weaker matches may exist and names ``kb search``,
+    which ranks the facts of every card by meaning too (``instead``: the command
+    to name where the server has no such search); a meaning-ranked answer whose best
     match is weak carries the engine's own WEAK warning (``note``, the wording
     ``kb sections`` uses). Nothing for a good answer.
     """
@@ -132,7 +133,7 @@ def search_notes(page: Any, query: str) -> list[str]:
     if not page_rows(page):
         return [
             "No strong matches. Weaker matches may exist: try "
-            f"`beakr kb sections {shlex.quote(query)}`."
+            f"`beakr kb {instead} {shlex.quote(query)}`."
         ]
     note = page.get("note") if isinstance(page, dict) else None
     return [str(note)] if note else []

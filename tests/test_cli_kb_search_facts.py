@@ -9,16 +9,20 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 import respx
 from typer.testing import CliRunner
 
-from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards, short_id
+from beakr_cli import mcp_server, tool_surface
+from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_refs, reads_of, short_id
+from beakr_cli.kb_search_results import result_fields
 from beakr_cli.main import app
 
 API = "https://api.test"
 DOOR = f"{API}/v1/knowledge/wiki/command"
 runner = CliRunner()
+PROJECT = "11111111-2222-4333-8444-555555555555"
 REPLY = (
     "== rent  (2 cards; one fact per line, best first)\n"
     "[aaaaaaaa:4] Harbor lease › Annual rent: $5\n"
@@ -35,14 +39,36 @@ def authenticated(monkeypatch):
     monkeypatch.setenv("BEAKR_API_KEY", "bk_live_test")
 
 
-def _door(text: str = REPLY, code: str | None = None):
-    return respx.post(DOOR).respond(
-        json={
-            "content": [{"type": "text", "text": text}],
-            "outcome": {"status": "error" if code else "success", "error_code": code},
-            "sources": [],
-        }
-    )
+def _reply(text: str = REPLY, code: str | None = None, **extra) -> dict:
+    return {
+        "content": [{"type": "text", "text": text}],
+        "outcome": {"status": "error" if code else "success", "error_code": code},
+        "sources": [],
+        **extra,
+    }
+
+
+def _door(text: str = REPLY, code: str | None = None, **extra):
+    return respx.post(DOOR).respond(json=_reply(text, code, **extra))
+
+
+def _older_door(text: str = REPLY):
+    """A server from before ``search`` and before ``cat`` took an address."""
+
+    def answer(request):
+        sent = json.loads(request.content)
+        if sent["command"] == "search":
+            return httpx.Response(200, json=_reply("Unknown command: search.", "unknown_command"))
+        if sent["command"] == "cat" and ":" in sent["page"]:
+            return httpx.Response(200, json=_reply("Page not found", "page_not_found"))
+        shown = f"{sent['page']} line {sent['lines']}" if sent["command"] == "cat" else text
+        return httpx.Response(200, json=_reply(shown))
+
+    return respx.post(DOOR).mock(side_effect=answer)
+
+
+def _commands(route) -> list[dict]:
+    return [json.loads(call.request.content) for call in route.calls]
 
 
 def _sent(route) -> dict:
@@ -58,7 +84,7 @@ def test_search_asks_for_several_needs_in_one_call_and_prints_facts():
     assert result.exit_code == 0, result.output
     assert len(route.calls) == 1
     sent = _sent(route)
-    assert sent["command"] == "find"
+    assert sent["command"] == "search"
     assert sent["queries"] == ["annual rent", "deposit"] and sent["limit"] == 5
     assert "[aaaaaaaa:4] Harbor lease › Annual rent: $5" in result.stdout
 
@@ -70,6 +96,114 @@ def test_search_ids_alternate_between_needs():
     result = runner.invoke(app, ["kb", "search", "--ids", "rent", "deposit"])
 
     assert result.stdout.split() == ["aaaaaaaa:4", "aaaaaaaa:6", "bbbbbbbb:9"]
+
+
+@respx.mock
+def test_a_server_that_calls_it_find_is_asked_by_that_name():
+    route = _older_door()
+
+    result = runner.invoke(app, ["kb", "search", "annual rent", "-n", "5"])
+
+    assert result.exit_code == 0, result.output
+    assert [sent["command"] for sent in _commands(route)] == ["search", "find"]
+    assert _sent(route)["queries"] == ["annual rent"] and _sent(route)["limit"] == 5
+    assert "[aaaaaaaa:4] Harbor lease › Annual rent: $5" in result.stdout
+
+
+@respx.mock
+def test_a_cut_line_names_the_command_that_opens_it():
+    # ROOT CAUSE (agents' runs, 2026-12-19): a value was cut without saying so, and the way
+    # to read the rest was the whole card, about twenty times the size of the row.
+    cut = (
+        "== rent  (1 of 9 matching lines in the 3 closest cards, best first; more: raise "
+        "limit, or name a page)\n[aaaaaaaa:4] Harbor lease › Findings: … [cut: cat {page: "
+        '"aaaaaaaa:4"}]'
+    )
+    _door(cut)
+
+    plain = runner.invoke(app, ["kb", "search", "rent"])
+    scoped = runner.invoke(app, ["kb", "search", "rent", "-P", PROJECT])
+
+    assert "[cut: beakr kb cat aaaaaaaa:4]" in plain.stdout
+    assert "raise --limit, or name one card with --card)" in plain.stdout
+    assert f"[cut: beakr kb cat aaaaaaaa:4 --project {PROJECT}]" in scoped.stdout
+
+
+@respx.mock
+def test_an_empty_search_names_commands_that_run():
+    _door(
+        "== tide table\nNo line matched. Say it in other words, look for an exact name or id with "
+        'grep {query: "tide table"}, or see which fields cards record with '
+        'rows {view: "fields", query: "tide table"}.'
+    )
+
+    result = runner.invoke(app, ["kb", "search", "tide table"])
+
+    assert "`beakr kb grep 'tide table'`" in result.stdout
+    assert "`beakr kb rows --view fields --query 'tide table'`" in result.stdout
+
+
+@respx.mock
+def test_search_json_prints_one_whole_result_per_line():
+    values = {"need": "rent", "address": "aaaaaaaa:4", "value": 'five "dollars"\u202e ' * 200}
+    records = [{**dict.fromkeys(result_fields()), **values}]
+    route = _door(
+        "\n".join(json.dumps(record) for record in records), coverage={"total": 9, "returned": 1}
+    )
+
+    result = runner.invoke(app, ["kb", "search", "rent", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert _sent(route)["output"] == "json"
+    assert [json.loads(line) for line in result.stdout.splitlines()] == records
+    assert "1 of 9 matching lines" in result.stderr
+
+
+@respx.mock
+def test_search_json_from_an_older_server_has_the_same_fields():
+    _older_door()
+
+    result = runner.invoke(app, ["kb", "search", "rent", "deposit", "--json"])
+
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [list(row) for row in rows] == [result_fields()] * 3
+    assert rows[0]["need"] == "rent" and rows[2]["need"] == "deposit"
+    assert rows[0]["value"] == "Harbor lease › Annual rent: $5"
+    assert "may be cut" in result.stderr
+
+
+@respx.mock
+def test_search_json_with_no_result_prints_nothing_to_stdout():
+    _door("== tide table\nNo line matched. Say it in other words.")
+
+    result = runner.invoke(app, ["kb", "search", "tide table", "--json"])
+
+    assert result.exit_code == 0 and result.stdout == ""
+    assert "No line matched" in result.stderr
+
+
+@respx.mock
+def test_search_options_are_the_ones_every_door_takes():
+    """The contract the engine, the MCP servers and Ask share, vendored with the tools."""
+    route = _door()
+    contract = tool_surface.document()["knowledge_search"]
+
+    result = runner.invoke(
+        app,
+        ["kb", "search", "rent", "--card", "Harbor lease", "--type", "contract"]
+        + ["--limit", "5", "--per-card", "2", "--json"],
+    )
+
+    assert result.exit_code == 0, result.output
+    sent = _sent(route)
+    assert sent.pop("command") == contract["command"]
+    assert set(sent) == set(contract["arguments"]) - {"query"}
+    assert sent["output"] in contract["arguments"]["output"]["enum"]
+    help_text = runner.invoke(app, ["kb", "search", "--help"]).stdout
+    help_text = " ".join(help_text.replace("│", " ").split())
+    for option in ("limit", "per_card"):
+        spec = contract["arguments"][option]
+        assert f"default {spec['default']}, at most {spec['max']}" in help_text
 
 
 @respx.mock
@@ -87,12 +221,12 @@ def test_a_server_without_find_still_answers_with_pages(monkeypatch):
 
 
 @respx.mock
-def test_search_json_keeps_the_page_list_scripts_read():
+def test_the_page_list_is_still_there_as_json():
     respx.get(f"{API}/v1/knowledge/wiki/search").respond(
         json={"data": [{"id": "p1", "title": "Helios"}], "next_cursor": None, "has_more": False}
     )
 
-    result = runner.invoke(app, ["kb", "search", "Helios", "--json"])
+    result = runner.invoke(app, ["kb", "search", "Helios", "--pages", "--json"])
 
     assert [row["id"] for row in json.loads(result.stdout)] == ["p1"]
 
@@ -118,14 +252,59 @@ def test_grep_takes_the_flags_and_patterns_agents_type(arguments, query, mode):
 
 
 @respx.mock
-def test_cat_reads_the_cards_another_command_printed():
-    route = _door("card text")
+def test_cat_reads_the_rows_another_command_printed():
+    route = _door("the rows")
 
     result = runner.invoke(app, ["kb", "cat", "-"], input=REPLY)
 
     assert result.exit_code == 0, result.output
-    pages = [json.loads(call.request.content)["page"] for call in route.calls]
-    assert pages == ["aaaaaaaa", "bbbbbbbb"]
+    assert [sent["page"] for sent in _commands(route)] == ["aaaaaaaa:4, bbbbbbbb:9, aaaaaaaa:6"]
+
+
+@respx.mock
+def test_cat_opens_just_the_rows_at_the_addresses_given():
+    # ROOT CAUSE (agents' runs, 2026-12-19): an address lost its line and opened the card.
+    route = _door("the rows")
+
+    one = runner.invoke(app, ["kb", "cat", "aaaaaaaa:4"])
+    several = runner.invoke(app, ["kb", "cat", "aaaaaaaa:4", "[bbbbbbbb:9]", "Harbor lease"])
+
+    assert one.exit_code == several.exit_code == 0, several.output
+    pages = [sent["page"] for sent in _commands(route)]
+    assert pages == ["aaaaaaaa:4", "aaaaaaaa:4, bbbbbbbb:9", "Harbor lease"]
+
+
+@respx.mock
+def test_an_older_server_is_asked_for_the_line():
+    route = _older_door()
+
+    result = runner.invoke(app, ["kb", "cat", "aaaaaaaa:4", "bbbbbbbb:9"])
+
+    assert result.exit_code == 0, result.output
+    assert [(sent["page"], sent.get("lines")) for sent in _commands(route)][1:] == [
+        ("aaaaaaaa", "4"),
+        ("bbbbbbbb", "9"),
+    ]
+    assert "aaaaaaaa line 4" in result.stdout and "bbbbbbbb line 9" in result.stdout
+
+
+def test_a_long_pipe_is_read_in_batches_and_says_what_it_left():
+    reads, left = reads_of([f"aaaaaaaa:{line}" for line in range(1, 71)])
+    assert [read.count(":") for read in reads] == [12, 12, 12, 12, 12] and left == 10
+    reads, left = reads_of([f"Card {n}" for n in range(11)])
+    assert len(reads) == 10 and left == 1
+
+
+@respx.mock
+async def test_the_mcp_server_asks_an_older_server_too(monkeypatch):
+    route = _older_door()
+
+    found = await mcp_server.knowledge_base("search", {"queries": ["rent"], "output": "json"})
+    row = await mcp_server.knowledge_base("cat", {"page": "aaaaaaaa:4"})
+
+    assert "Harbor lease" in str(found) and "aaaaaaaa line 4" in str(row)
+    assert [sent["command"] for sent in _commands(route)] == ["search", "find", "cat", "cat"]
+    assert "output" not in _commands(route)[1]
 
 
 @respx.mock
@@ -136,11 +315,11 @@ def test_cat_for_a_need_reads_only_that_card():
 
     assert result.exit_code == 0, result.output
     sent = _sent(route)
-    assert (sent["command"], sent["page"], sent["query"]) == ("find", "aaaaaaaa", "annual rent")
+    assert (sent["command"], sent["page"], sent["query"]) == ("search", "aaaaaaaa", "annual rent")
 
 
 @respx.mock
-def test_cat_opens_the_card_an_address_names():
+def test_an_option_for_part_of_a_page_reads_the_card_of_an_address():
     route = _door("card text")
 
     result = runner.invoke(app, ["kb", "cat", "aaaaaaaa:4", "--outline"])
@@ -197,7 +376,7 @@ def test_addresses_and_patterns():
         assert short_id(written) == "aaaaaaaa"
     assert short_id("Harbor lease") is None and short_id("aaaaaaaab") is None
     uuid = "aaaaaaaa-1111-2222-3333-444444444444"
-    assert piped_cards([f"{uuid}\tHarbor lease\ttype=contract", "Pier survey", ""]) == [
+    assert piped_refs([f"{uuid}\tHarbor lease\ttype=contract", "Pier survey", ""]) == [
         uuid,
         "Pier survey",
     ]

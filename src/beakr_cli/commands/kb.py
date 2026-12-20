@@ -24,8 +24,18 @@ from beakr_cli.cited_answer import print_research_result, research_lines
 from beakr_cli.commands import kb_author_filters as author
 from beakr_cli.compact import cell, next_page_hint, print_compact
 from beakr_cli.errors import EXIT_ERROR, EXIT_USAGE, exit_code_for
-from beakr_cli.kb_fact_lines import any_of, card_of, fact_addresses, piped_cards, short_id
+from beakr_cli.kb_fact_lines import (
+    any_of,
+    card_of,
+    fact_addresses,
+    piped_refs,
+    reads_of,
+    row_addresses,
+    short_id,
+)
+from beakr_cli.kb_search_results import print_records, shell_result
 from beakr_cli.kb_shell_hints import DoorCall, next_lines, shell_acknowledgement, shell_reply
+from beakr_cli.knowledge_door import SEARCH, ask, error_code
 from beakr_cli.output import (
     console,
     err_console,
@@ -55,7 +65,19 @@ from beakr_cli.sdk import get_sdk
 from beakr_cli.source_records import with_read_call
 from beakr_cli.terminal_text import visible
 
-app = typer.Typer(help="Interact with your Beakr knowledge base.")
+app = typer.Typer(
+    help="""Read and write your organization's Knowledge.
+
+    \b
+    What you have            Command
+    a need in words          beakr kb search "who signs" "renewal date"
+    a search result, cut     beakr kb cat 2ea42e2f:31
+    an exact name or id      beakr kb grep "INV-2041"
+    one field, every card    beakr kb rows --attribute Status
+    a page                   beakr kb cat "Launch Plan"
+    nothing yet              beakr kb ls --type decision
+    """
+)
 propose_app = typer.Typer(help="Create user-approved wiki write proposals.")
 proposals_app = typer.Typer(help="Review and apply wiki write proposals.")
 app.add_typer(propose_app, name="propose")
@@ -353,8 +375,11 @@ def _incomplete_listing_notice(shown: int, continue_with: str | None) -> str:
 
 @app.command()
 def cat(
-    page: str = typer.Argument(
-        help="Page title, UUID, or a fact's address (2ea42e2f:31). `-` reads several from stdin."
+    page: list[str] = typer.Argument(
+        help=(
+            "Page title, UUID, or a search result's address (2ea42e2f:31), which opens just "
+            "that row. Takes several; `-` reads them from stdin."
+        )
     ),
     need: str | None = typer.Option(
         None, "--for", help="What you need from the card: only its lines that answer, best first."
@@ -403,10 +428,12 @@ def cat(
     project: str | None = _project_opt,
     mine: bool = _mine_opt,
 ) -> None:
-    """Read a knowledge base page's content, with its citations as readable references.
+    """Read a page, or just the rows at the addresses `kb search` prints, with their citations.
 
-    --for "a need" prints only the lines of a long card that answer it. `-` reads
-    pages or addresses from stdin, one per line, up to 10 cards:
+    beakr kb cat 2ea42e2f:31 7c01aa9e:12 opens those two rows in full with their
+    evidence, not their cards. --for "a need" prints only the lines of a long
+    card that answer it. `-` reads what another command printed, one per line,
+    up to 60 addresses or 10 cards:
     beakr kb search --ids "a need" | head -5 | beakr kb cat -
 
     The text is the Knowledge door's `cat`, as the MCP tool shows it: each
@@ -425,13 +452,23 @@ def cat(
     whole = not (
         rev is not None or section_id or lines or outline or full or ledger or raw or json_out
     )
-    if page == "-" or need is not None:
+    several = len(page) > 1 or page == ["-"]
+    rows = not several and bool(row_addresses(page[0]))
+    if several or need is not None:
         if not whole:
-            err_console.print("`-` and --for read the card's text: drop the other options.")
+            err_console.print(
+                "Several pages, `-` and --for read the text: drop the other options, or read "
+                "one page."
+            )
             raise typer.Exit(EXIT_USAGE)
         _cat_many(page, need, project=project, mine=mine)
         return
-    card = short_id(page)
+    if rows and not (rev is not None or section_id or lines or outline or full or ledger or raw):
+        _door_read("cat", project=project, mine=mine, json_out=json_out, page=page[0])
+        return
+    # With an option that names another part of the page, an address is its card.
+    reference = page[0]
+    card = short_id(reference)
     if raw and (
         rev is not None or section_id is not None or lines is not None or outline or full or ledger
     ):
@@ -442,7 +479,7 @@ def cat(
         raise typer.Exit(EXIT_USAGE)
     # The door resolves a short id itself; --raw reads the stored page, by its full id.
     page_data = (
-        {"id": card} if card and not raw else _resolve_page(page, project=project, mine=mine)
+        {"id": card} if card and not raw else _resolve_page(reference, project=project, mine=mine)
     )
     if not page_data:
         return
@@ -471,21 +508,31 @@ def cat(
     )
 
 
-def _cat_many(page: str, need: str | None, *, project: str | None, mine: bool) -> None:
-    """``cat -`` (pages from stdin) and ``cat --for`` (the lines that answer a need)."""
-    refs = piped_cards(sys.stdin) if page == "-" else [card_of(page)]
+def _cat_many(pages: list[str], need: str | None, *, project: str | None, mine: bool) -> None:
+    """``cat`` of several pages or addresses, ``cat -`` (those another command printed) and
+    ``cat --for`` (the lines that answer a need)."""
+    refs = piped_refs(sys.stdin) if pages == ["-"] else pages
     if not refs:
         err_console.print(
             "Nothing came in on stdin: pipe page titles, ids or addresses, one a line."
         )
         raise typer.Exit(EXIT_USAGE)
-    for place, ref in enumerate(refs):
+    if need is not None:
+        refs = list(dict.fromkeys(card_of(ref) for ref in refs))
+    reads, left_out = reads_of(refs)
+    for place, ref in enumerate(reads):
         if place:
             sys.stdout.write("\n")
         if need is not None:
-            _door_read("find", project=project, mine=mine, json_out=False, query=need, page=ref)
+            _door_read(SEARCH, project=project, mine=mine, json_out=False, query=need, page=ref)
         else:
             _door_read("cat", project=project, mine=mine, json_out=False, page=ref)
+    if left_out:
+        err_console.print(
+            f"note: {left_out} more not read: one call opens up to 60 addresses or 10 cards.",
+            markup=False,
+            highlight=False,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -602,7 +649,11 @@ def _door_print(
     (``none``, ``brief`` or ``full``; None: as the command always printed it).
     """
     with get_sdk() as sdk:
-        result = sdk.knowledge.command(command, scope=scope, check=False, **arguments)
+        result = ask(
+            lambda name, given: sdk.knowledge.command(name, scope=scope, check=False, **given),
+            command,
+            arguments,
+        )
     _print_door_result(
         command,
         result,
@@ -702,10 +753,11 @@ def sections(
     project: str | None = _project_opt,
     mine: bool = _mine_opt,
 ) -> None:
-    """Find the sections that answer a question, with the passages they cite. START HERE.
+    """Read whole passages about a topic, with the documents they cite.
 
-    Semantic search over sections; each hit carries the verbatim document
-    passage it rests on, so you can quote it without opening the file. Each cited
+    Semantic search over sections, for reading around a topic. For the facts
+    that answer a need, start with `beakr kb search`: several needs in one
+    call, one fact per line. Each cited
     document is listed with where it lives and where each passage sits
     (path › p. 7); --sources none drops that list and brief shortens it. The
     same command as the MCP tool's `knowledge_base sections`.
@@ -757,37 +809,48 @@ def search(
         help="The cited documents closing the reply, each with the command that opens it.",
     ),
     json_out: bool = typer.Option(
-        False, "--json", "-j", help="The matching pages as JSON (one query), as before."
+        False,
+        "--json",
+        "-j",
+        help="One JSON object per result, with its full text. With --pages: the page list.",
     ),
     project: str | None = _project_opt,
     mine: bool = _mine_opt,
 ) -> None:
-    """Find the facts that answer, one per line, best first, across every card.
+    """Find the facts and findings that answer, best first, from every card. START HERE.
 
     Ask for several things at once: beakr kb search "first need" "second need".
     Each line is [card:line], the card, the field and its value, with its date
     and source, whether a source disputes it, and any other value on record. The
     reply ends with the cited sources and the command that opens each one.
 
-    Ranked by meaning and by words together, so ask in plain words; use
-    `beakr kb grep` for an exact id or phrase and `beakr kb sections` for a whole
-    passage. An address opens its card: beakr kb cat 2ea42e2f:31. Pipe them with
-    --ids: beakr kb search --ids "a need" | head -5 | beakr kb cat -
+    A line marked [cut: ...] names the command that opens it in full, with its
+    evidence: beakr kb cat 2ea42e2f:31 (several at once: beakr kb cat A:1 B:2).
+    Open it before you rely on it.
 
-    --pages and --json list pages instead: a page matches when its title or text
-    holds every word of the query, or by meaning when no page does.
+    Ranked by meaning and by words together, so ask in plain words; use
+    `beakr kb grep` for an exact id or phrase, `beakr kb rows` for one field
+    across every card and `beakr kb sections` for a whole passage.
+
+    --json prints one object per line and never cuts a value: need, address,
+    title, field, value, when, sources, disputed, also_recorded. --ids prints
+    addresses only: beakr kb search --ids "a need" | head -5 | beakr kb cat -
+    --pages lists pages instead: a page matches when its title or text holds
+    every word of the query, or by meaning when no page does.
     """
-    if pages or json_out:
+    if pages:
         if card or page_type or per_card is not None or ids or sources:
             err_console.print(
-                "--pages and --json list pages: drop --card, --type, --per-card, --ids "
-                "and --sources."
+                "--pages lists pages: drop --card, --type, --per-card, --ids and --sources."
             )
             raise typer.Exit(EXIT_USAGE)
         _search_pages(
             " ".join(query), limit=limit or 10, json_out=json_out, project=project, mine=mine
         )
         return
+    if json_out and (ids or sources):
+        err_console.print("--json carries each address and source: drop --ids and --sources.")
+        raise typer.Exit(EXIT_USAGE)
     scope = _project_id(project=project, mine=mine)
     arguments = {
         "queries": query,
@@ -795,36 +858,67 @@ def search(
         "page_type": page_type,
         "limit": limit,
         "per_card": per_card,
+        "output": "json" if json_out else None,
     }
     with get_sdk() as sdk:
-        result = sdk.knowledge.command("find", scope=scope, check=False, **arguments)
-    outcome = result.get("outcome") if isinstance(result.get("outcome"), dict) else {}
-    if outcome.get("error_code") == "unknown_command":
-        # A server that does not serve `find` yet: the page listing it does serve.
-        if card or ids:
-            err_console.print("This Beakr server does not support --card or --ids on search yet.")
+        result = ask(
+            lambda name, given: sdk.knowledge.command(name, scope=scope, check=False, **given),
+            SEARCH,
+            arguments,
+        )
+    refused = error_code(result)
+    if refused == "unknown_command":
+        # A server from before `find`: the page listing is what it serves.
+        if card or ids or json_out:
+            err_console.print(
+                "This Beakr server does not support --card, --ids or --json on search yet. "
+                "`--pages --json` lists pages."
+            )
             raise typer.Exit(EXIT_ERROR)
         _search_pages(
-            " ".join(query), limit=limit or 10, json_out=False, project=project, mine=mine
+            " ".join(query),
+            limit=limit or 10,
+            json_out=False,
+            project=project,
+            mine=mine,
+            instead="sections",
         )
         return
-    if ids and outcome.get("status") != "error":
+    if json_out and not refused:
+        print_records(result)
+        return
+    if ids and not refused:
         for address in fact_addresses(result_text(result)):
             sys.stdout.write(address + "\n")
         return
-    _print_door_result("find", result, arguments, scope=scope, source_mode=sources)
+    # Opening a result reads the project this search was pointed at; a directory's own
+    # binding applies to the next command by itself.
+    within = scope if project or mine else None
+    _print_door_result(
+        SEARCH,
+        shell_result(result, project=within),
+        arguments,
+        scope=scope,
+        source_mode=sources,
+    )
 
 
 def _search_pages(
-    query: str, *, limit: int, json_out: bool, project: str | None, mine: bool
+    query: str,
+    *,
+    limit: int,
+    json_out: bool,
+    project: str | None,
+    mine: bool,
+    instead: str = "search",
 ) -> None:
-    """The page listing: ``kb search --pages`` and ``--json``, and the answer of a server
-    that does not serve ``find``."""
+    """The page listing: ``kb search --pages``, and the answer of a server that does not
+    serve ``find``."""
     project_id = _project_id(project=project, mine=mine)
     with get_sdk() as sdk:
         data = sdk.knowledge.pages.search(query, project_id=project_id, limit=limit)
     results = page_rows(data)
-    notes = search_notes(data, query)
+    notes = search_notes(data, query, instead=instead)
 
     # A piped run used to print nothing for an empty answer (Octant pilot,
     # 2026-11-02: an agent got 0 bytes and concluded Knowledge was empty). Compact

@@ -70,7 +70,7 @@ def test_every_tool_call_in_the_assets_exists() -> None:
 
 
 def test_every_command_and_action_in_the_assets_is_documented_on_the_tool() -> None:
-    assert "search" not in READ_COMMANDS, "there is no `search` read command"
+    assert "search" in READ_COMMANDS, "`search` is the first read for a need in words"
     offenders = set()
     for path in ASSET_FILES:
         text = path.read_text()

@@ -4,6 +4,26 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## Unreleased
+
+### Commands
+
+- `beakr kb search` is the first read for a need in words, under the name every
+  door now uses: the Knowledge door's `find` is also `search`, on the MCP
+  servers too. A server without the new name is asked for `find`, as before.
+- **Changed:** `beakr kb search --json` prints the results, one JSON object per
+  line with the full text of each (`need`, `address`, `page_id`, `title`,
+  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
+  `also_recorded`). It printed a list of pages; `--pages --json` still does.
+- `beakr kb cat 2ea42e2f:31` opens the row at that address with its evidence,
+  not the whole card, and `kb cat` takes several pages or addresses at once.
+  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. With an
+  option that names another part of the page (`--outline`, `--section-id`), an
+  address is still its card.
+- A search line the server cut ends with the `beakr kb cat` command that opens
+  it in full.
+- `beakr kb --help` starts with which command to use for what you have.
+
 ## beakr-cli 0.14.0 (2026-12-18)
 
 ### Changes

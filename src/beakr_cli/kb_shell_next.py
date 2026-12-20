@@ -612,7 +612,7 @@ def next_block(steps: list[NextStep]) -> list[str]:
 #: ``tests/test_cli_next_calls_engine.py`` holds the two to the same verdict on
 #: every step the engine's tables write.
 _COMMANDS = (
-    "ls|cat|grep|sections|log|blame|diff|show|sources|provenance|links|timeline|rows|"
+    "ls|cat|grep|search|sections|log|blame|diff|show|sources|provenance|links|timeline|rows|"
     "ontology|hover|references|diagnostics|completions|proposals|suggest_parent|help"
 )
 _NAMES_A_CALL = re.compile(

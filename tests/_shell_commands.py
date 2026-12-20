@@ -49,4 +49,7 @@ def parse_command(command: str) -> tuple[str, dict[str, Any]]:
     node.parse_args(context, list(arguments))
     assert not context.args, f"{command}: unparsed {context.args}"
     given = {key: value for key, value in context.params.items() if value not in (None, (), False)}
+    if path == ["kb", "cat"] and len(given.get("page", ())) == 1:
+        # `kb cat` takes several pages; a hint's command names the door's one.
+        given["page"] = given["page"][0]
     return " ".join(path), given

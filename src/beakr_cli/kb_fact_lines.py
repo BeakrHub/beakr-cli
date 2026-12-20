@@ -12,8 +12,13 @@ from itertools import zip_longest
 
 #: Cards one ``cat -`` reads: a page list piped in whole would print a whole project.
 MAX_PIPED_CARDS = 10
+#: Rows one ``cat`` opens: a row is about a thousand characters, a card twenty times that.
+MAX_ROWS = 60
+#: Addresses the server opens in one call.
+ROWS_PER_CALL = 12
 
 _ADDRESS = re.compile(r"^\[?([0-9a-f]{8}):(\d+)\]?(?=\s|$)")
+_ONE_ADDRESS = re.compile(r"\[?(?:wiki:)?([0-9a-f]{8}):(\d{1,7})\]?")
 _SHORT_ID = re.compile(r"(?:\{\{|\[)?(?:wiki:)?([0-9a-f]{8})(?::\d+)?(?:\}\}|\])?")
 _UUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=\s|$)")
 
@@ -50,23 +55,67 @@ def short_id(ref: str) -> str | None:
     return match[1] if match else None
 
 
-def piped_cards(lines: Iterable[str]) -> list[str]:
-    """The cards named by lines another command printed: addresses, ids or titles.
+def row_addresses(ref: object) -> list[tuple[str, str]]:
+    """``(card, line)`` for each address ``ref`` is made of, or none when any part is not one."""
+    parts = [part for part in re.split(r"[\s,;]+", str(ref or "").strip()) if part]
+    found = [_ONE_ADDRESS.fullmatch(part) for part in parts]
+    if not found or not all(found):
+        return []
+    return list(dict.fromkeys((match[1], match[2]) for match in found if match))
 
-    A fact line or a listing row counts by the id it opens with. Each card once, in order.
+
+def piped_refs(lines: Iterable[str]) -> list[str]:
+    """What the lines another command printed name, for ``cat -``: an address for a fact
+    line, an id or a title for a listing row. Each once, in order.
+
+    Root cause (agents' runs, 2026-12-19): ``search --ids | cat -`` dropped the line from
+    every address and printed the whole card, twenty times what the fact takes.
     """
-    cards = []
+    refs = []
     for line in lines:
         text = line.strip()
         if not text or text.startswith(("== ", "-- ", "note: ", "next: ")):
             continue
         if match := _ADDRESS.match(text):
-            cards.append(match[1])
+            refs.append(f"{match[1]}:{match[2]}")
         elif match := _UUID.match(text):
-            cards.append(match[0])
+            refs.append(match[0])
         else:
-            cards.append(text.split("\t")[0])
-    return list(dict.fromkeys(cards))[:MAX_PIPED_CARDS]
+            refs.append(text.split("\t")[0])
+    return list(dict.fromkeys(refs))
+
+
+def reads_of(refs: Iterable[str]) -> tuple[list[str], int]:
+    """The ``page`` of each ``cat`` call that opens ``refs`` in order, and how many were left out.
+
+    Addresses that follow one another open together; a card is a call of its own.
+    """
+    pages: list[str] = []
+    batch: list[str] = []
+    rows = cards = left_out = 0
+    for ref in refs:
+        addresses = [f"{card}:{line}" for card, line in row_addresses(ref)]
+        if addresses:
+            kept = addresses[: max(MAX_ROWS - rows, 0)]
+            rows += len(kept)
+            left_out += len(addresses) - len(kept)
+            for address in kept:
+                batch.append(address)
+                if len(batch) == ROWS_PER_CALL:
+                    pages.append(", ".join(batch))
+                    batch = []
+            continue
+        if cards == MAX_PIPED_CARDS:
+            left_out += 1
+            continue
+        if batch:
+            pages.append(", ".join(batch))
+            batch = []
+        pages.append(card_of(ref))
+        cards += 1
+    if batch:
+        pages.append(", ".join(batch))
+    return pages, left_out
 
 
 def any_of(pattern: str) -> str | None:
