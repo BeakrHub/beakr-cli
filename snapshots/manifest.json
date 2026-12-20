@@ -2,12 +2,12 @@
   "sources": {
     "beakr-engine": {
       "repository": "BeakrHub/beakr-engine",
-      "commit": "f38f751c54953ce3e158a5794ed9bcc2cdcf5652",
+      "commit": "01a1e3fe2b9e15cc2f71c80771aa39710cfcbf5e",
       "uncommitted_changes": false,
       "files": {
         "beakr/api/mcp_remote/document_listing.py": "sha256:375389207c8e84b6d0f2a45075ede6d52a50cc5cd3fae64d9a54dc0712e2486e",
         "beakr/api/mcp_remote/formatting.py": "sha256:0097d5518ba8b31f4ba40b313611fd784ab33c14f441417b81c7328fdbbd1595",
-        "beakr/api/mcp_remote/integration_results.py": "sha256:71f3c68523a39b00569d436e6aff1c8dcea0529c444c623eb9b11e92deacdc20",
+        "beakr/api/mcp_remote/integration_results.py": "sha256:faec8607e06f3653c55e59960f6045bbb73ca1150a6898e3e4a8c28f88fa2ba6",
         "beakr/api/mcp_remote/knowledge_status.py": "sha256:2e5c56d818dfe185b6b02055b6551f53e8e4ad3b1507fc1953c14bb448d14563",
         "beakr/api/mcp_remote/render.py": "sha256:3208f7be98f6b93d647c562b92343cbb261046770efc6aee8825117224501d81",
         "beakr/api/mcp_remote/review_text.py": "sha256:fc96be6bb18463c1f497edbbd0f71e866b368b49cc2ea97cdecee08051de0e8c",
