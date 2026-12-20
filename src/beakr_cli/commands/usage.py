@@ -97,6 +97,32 @@ def _label(row: dict[str, Any], dim: str, *, shared_names: frozenset[str] = froz
     return str(value) if value is not None else "(none)"
 
 
+#: How the report names what its scope never counts (``not_included``).
+_NOT_INCLUDED = {
+    "other_people": "other people's usage",
+    "beakr_upkeep": "the work Beakr does on its own to keep Knowledge tidy",
+}
+
+
+def _left_out(data: dict[str, Any], *, project: str | None) -> str | None:
+    """One line saying what a self report does not count, or None for a whole-org one.
+
+    True of every self report, so it says nothing about whether there is any.
+    A server that predates ``not_included`` is read by its ``scope``.
+    """
+    names = data.get("not_included")
+    if names is None:
+        names = list(_NOT_INCLUDED) if data.get("scope") == "self" else []
+    known = [_NOT_INCLUDED[name] for name in names if name in _NOT_INCLUDED]
+    if not known:
+        return None
+    where = " in this project" if project else ""
+    return (
+        f"This is your own usage{where}. It never counts {' or '.join(known)}; "
+        "an organization admin sees both with --org."
+    )
+
+
 def usage(
     group_by: str = typer.Option(
         "day",
@@ -223,6 +249,8 @@ def usage(
             highlight=False,
             markup=False,
         )
+        if note := _left_out(data, project=project):
+            console.print(note, highlight=False, markup=False)
 
     emit(report, json_out=json_out, render=render)
 
