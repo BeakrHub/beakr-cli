@@ -1,8 +1,8 @@
 """``beakr kb search`` replies for a terminal and for a script.
 
 A reader sees the server's lines, with the call a cut line names spelled as the command that
-makes it. A script (``--json``) gets one JSON object per result, the same fields the MCP
-tool's ``output: json`` gives, with the full text in ``value``.
+makes it. A script (``--json``) gets one JSON object per result, from the reply's ``results``,
+with the full text in ``value``.
 """
 
 from __future__ import annotations
@@ -16,16 +16,25 @@ from typing import Any
 from beakr_sdk.resources.knowledge import result_text
 
 from beakr_cli import tool_surface
+from beakr_cli.kb_fact_lines import ROW_OR_LINE
 from beakr_cli.kb_shell_commands import shell_word
 from beakr_cli.kb_shell_hints import shell_hint
 from beakr_cli.output import err_console
 from beakr_cli.terminal_text import visible
 
-#: ``[cut: cat {page: "2ea42e2f:31"}]``, where the server cut a line. Only an address is
-#: read out of it: the line also quotes the organization's own text.
-_CUT = re.compile(r'\[cut: cat \{page: "(?P<address>[0-9a-f]{8}:\d{1,7})"\}\]')
+#: The calls a reply of rows closes a cut with: ``[cut: cat {row: "2ea42e2f:9c41d07be2"}]``
+#: after a line, the rows that did not fit, and how to read on in a row too long for a reply.
+#: Only addresses are read out of them: the reply also quotes the organization's own text.
+_ROW = r"[0-9a-f]{8}:[0-9a-f]{10}"
+_OPENS = re.compile(
+    rf'(?P<said>\[(?:cut|\d+ more did not fit): )cat \{{row: "(?P<rows>{_ROW}(?:, {_ROW})*)"\}}\]'
+)
+_READS_ON = re.compile(
+    r'(?P<said>\[\d+ more characters of this row: )search \{queries: \["<words>"\], '
+    r'page: "(?P<card>[0-9a-f]{8})"\}'
+)
 _NEED = re.compile(r"^== (?P<need>.*?)(?:  \([^()]*\))?$")
-_LINE = re.compile(r"^\[(?P<address>[0-9a-f]{8}:\d{1,7})\] (?P<text>.+)$")
+_LINE = re.compile(rf"^\[(?P<address>[0-9a-f]{{8}}:{ROW_OR_LINE})\] (?P<text>.+)$")
 _SHELL_TERMS = (
     ("raise limit", "raise --limit"),
     ("name a page", "name one card with --card"),
@@ -39,7 +48,16 @@ def shell_lines(text: str, *, project: str | None = None) -> str:
     out = []
     for line in text.split("\n"):
         if line.startswith("["):
-            line = _CUT.sub(lambda cut: f"[cut: beakr kb cat {cut['address']}{within}]", line)
+            line = _OPENS.sub(
+                lambda cut: (
+                    f"{cut['said']}beakr kb cat --row {cut['rows'].replace(' ', '')}{within}]"
+                ),
+                line,
+            )
+            line = _READS_ON.sub(
+                lambda cut: f"{cut['said']}beakr kb search '<words>' --card {cut['card']}{within}",
+                line,
+            )
         elif line.startswith("No line matched."):
             # The commands to try, holding the words this search was given.
             line = shell_hint(line)
@@ -62,7 +80,10 @@ def print_records(result: dict[str, Any]) -> None:
     """The results on stdout, one JSON object per line; anything else on stderr, so what a
     script reads is only results."""
     text = result_text(result)
-    records, as_data = result_records(text)
+    records = result.get("results")
+    as_data = isinstance(records, list)
+    if not as_data:
+        records = list(_from_lines(text))
     for record in records:
         sys.stdout.write(json.dumps(record, ensure_ascii=False) + "\n")
     notes = []
@@ -71,7 +92,7 @@ def print_records(result: dict[str, Any]) -> None:
     elif not as_data:
         notes.append(
             "note: this Beakr server sends lines, not data: each value is the line as it "
-            "printed it, which may be cut. Open one with beakr kb cat <address>."
+            "printed it, which may be cut. Open one with beakr kb cat --row <address>."
         )
     coverage = result.get("coverage")
     total = coverage.get("total") if isinstance(coverage, dict) else None
@@ -86,31 +107,9 @@ def result_fields() -> list[str]:
     return list(tool_surface.document()["knowledge_search"]["result_fields"])
 
 
-def result_records(text: str) -> tuple[list[dict[str, Any]], bool]:
-    """The results in a reply, and whether the server sent them as data.
-
-    An older server sends lines only: each becomes a record with its address and, as the
-    value, the line as printed, which that server may have cut without saying so.
-    """
-    records = list(_as_data(text))
-    if records:
-        return records, True
-    return list(_from_lines(text)), False
-
-
-def _as_data(text: str) -> Iterator[dict[str, Any]]:
-    for line in text.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict) and "address" in record:
-            yield record
-
-
 def _from_lines(text: str) -> Iterator[dict[str, Any]]:
+    """The records of a server that sends lines only: each line's address and, as the value,
+    the line as printed, which that server may have cut without saying so."""
     need = None
     blank = dict.fromkeys(result_fields())
     for line in text.splitlines():
@@ -120,4 +119,4 @@ def _from_lines(text: str) -> Iterator[dict[str, Any]]:
             yield {**blank, "need": need, "address": fact["address"], "value": fact["text"]}
 
 
-__all__ = ["print_records", "result_fields", "result_records", "shell_lines", "shell_result"]
+__all__ = ["print_records", "result_fields", "shell_lines", "shell_result"]

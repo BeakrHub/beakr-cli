@@ -6,7 +6,7 @@ Follow this procedure:
 
 2. **Search broadly.** Run `knowledge_base` with command `search` and `arguments: {"queries": [...]}`: every need, in plain words, in one call. Each line is one fact or finding with its card, date and source. For exact names, IDs, or phrases, also run command `grep` with `{"query": ...}`.
 
-3. **Read the top hits.** Open the lines you will rely on by the addresses they start with: command `cat` with `{"page": "2ea42e2f:31, 7c01aa9e:12"}` returns those rows whole, with their evidence. Read a section (`{"page": ..., "section_id": ...}`) or the whole page only when you need what is around them.
+3. **Read the top hits.** Open the lines you will rely on by their addresses: command `cat` with `{"row": "2ea42e2f:9c41d07be2, 7c01aa9e:b51e88a0f3"}` returns those rows whole, with their evidence. Read a section (`{"page": ..., "section_id": ...}`) or the whole page only when you need what is around them.
 
 4. **Follow links.** If the pages contain `[[links]]` to other relevant pages, read those too. Use command `links` with `{"page": ...}` to find pages that reference a key page.
 

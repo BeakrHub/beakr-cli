@@ -861,7 +861,7 @@ beakr kb ls --roots              # top-level pages only
 beakr kb ls --parent "My Page"   # children of a page
 beakr kb cat "Page Title"
 beakr kb search "authentication flow" "who owns sign-in"   # the facts that answer, several needs at once
-beakr kb cat 2ea42e2f:31 7c01aa9e:12                       # open two of those results in full, with their evidence
+beakr kb cat --row 2ea42e2f:9c41d07be2,7c01aa9e:b51e88a0f3   # open two of those results in full, with their evidence
 beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # the same, piped
 beakr kb search --json "authentication flow"               # one JSON object per result, with its full text
 beakr kb cat "Sign-in" --for "session length"              # only the lines of one card that answer

@@ -15,11 +15,10 @@ Each release lists the public API changes it supports, taken from the API change
   line with the full text of each (`need`, `address`, `page_id`, `title`,
   `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
   `also_recorded`). It printed a list of pages; `--pages --json` still does.
-- `beakr kb cat 2ea42e2f:31` opens the row at that address with its evidence,
-  not the whole card, and `kb cat` takes several pages or addresses at once.
-  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. With an
-  option that names another part of the page (`--outline`, `--section-id`), an
-  address is still its card.
+- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
+  evidence, not the whole card; several addresses are separated by commas.
+  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
+  takes as a page is unchanged.
 - A search line the server cut ends with the `beakr kb cat` command that opens
   it in full.
 - `beakr kb --help` starts with which command to use for what you have.

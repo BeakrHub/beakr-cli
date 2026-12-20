@@ -78,11 +78,11 @@ Both `knowledge_base` tools take a `command`/`action`, a flat `arguments` object
 
 ```
 knowledge_base(command="search", arguments={"queries": ["who owns billing", "when billing moved to the new ledger"]})
-knowledge_base(command="cat", arguments={"page": "2ea42e2f:31, 7c01aa9e:12"})
+knowledge_base(command="cat", arguments={"row": "2ea42e2f:9c41d07be2, 7c01aa9e:b51e88a0f3"})
 knowledge_base_write(action="edit_section", scope="Team Wiki", arguments={...})
 ```
 
-Start with `search`: several needs in plain words, one call. `cat` opens the rows at the addresses its lines start with. A server that says it has no `search` command has it as `find`.
+Start with `search`: several needs in plain words, one call. `cat` with `row` opens the rows at the addresses it gives. A server that says it has no `search` command has it as `find`.
 
 ## Reading evidence
 
@@ -91,13 +91,13 @@ Start with `search`: several needs in plain words, one call. `cat` opens the row
   | You have | Command |
   | --- | --- |
   | Anything you can put in words | `search {queries: ["one need", "another need"]}`: the facts and findings that answer, best first, each with its card, date, source and any dispute |
-  | A line of it that is cut, or that you will rely on | `cat {page: "2ea42e2f:31"}`: just that row, whole, with its evidence (several addresses, separated by commas) |
+  | A line of it that is cut, or that you will rely on | `cat {row: "2ea42e2f:9c41d07be2"}`: just that row, whole, with its evidence (several addresses, separated by commas) |
   | An exact name, id or phrase | `grep {query}` |
   | One field across every card, a count, the latest or largest, a comparison | `rows {table, page_type, attribute}` |
   | A page, or one section of it | `cat {page, section_id}` |
   | A topic to read around | `sections {query}`: whole passages, from their start |
 
-  Put every need you have in one `search` call, and say each the way you would to a colleague. Scripts read `search` with `output: "json"`: one object per result, with the full text.
+  Put every need you have in one `search` call, and say each the way you would to a colleague. Scripts use `beakr kb search --json`: one object per result, with the full text.
 - **Four ways to read, combined as the task needs.**
 
   | Mode | Commands | Use it for | It cannot |

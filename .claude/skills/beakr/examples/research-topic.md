@@ -13,7 +13,7 @@ knowledge_base(command="grep", arguments={"query": "v2 migration"})
 
 ### Step 2: Read top hits (in parallel, narrowest read first)
 ```
-knowledge_base(command="cat", arguments={"page": "2ea42e2f:31, 7c01aa9e:12"})
+knowledge_base(command="cat", arguments={"row": "2ea42e2f:9c41d07be2, 7c01aa9e:b51e88a0f3"})
 knowledge_base(command="cat", arguments={"page": "API Redesign Decision"})
 knowledge_base(command="cat", arguments={"page": "API Architecture", "section_id": "sec_current_state"})
 knowledge_base(command="cat", arguments={"page": "V2 Migration Plan", "outline": true})

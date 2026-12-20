@@ -147,8 +147,9 @@ _SEARCH = _Spec(
         "limit": "--limit",
         "per_card": "--per-card",
     },
-    switches={("output", "json"): "--json", ("output", "lines"): ""},
 )
+#: ``cat`` by a result's address, which names its card: no page goes with it.
+_CAT_ROW = _Spec("kb cat", options={"row": "--row"})
 
 #: Every door command ``beakr kb`` has a command for, with the door arguments
 #: that command has a flag for. A call with any other argument is spelled as the
@@ -373,7 +374,7 @@ def shell_command(
     given = {key: value for key, value in (arguments or {}).items() if value is not None}
     if unprintable(command) or unprintable(given):
         raise Unprintable(command)
-    spec = COMMANDS.get(command)
+    spec = _CAT_ROW if command == "cat" and "row" in given else COMMANDS.get(command)
     if spec is None or not spec.fits(given):
         return _generic(command, given)
     words = [f"beakr {spec.path}"]

@@ -51,8 +51,8 @@ _INSTRUCTIONS_TEMPLATE = (
     "READ with knowledge_base, and cite what you use. Anything you can put in words: "
     "command='search' with queries=[...], several needs in one call: the facts and findings "
     "that answer, best first, each with its card, date, source and any dispute. Open a cut "
-    "line in full, with its evidence, by the address it starts with (cat {page: "
-    "'<card>:<line>'}) before you rely on it. One field across every card, a "
+    "line in full, with its evidence, by the call it ends with (cat {row}) before you rely "
+    "on it. One field across every card, a "
     "count, the latest or largest, a comparison: command='rows' (every card's Facts, "
     "Connections and Findings as one table, each row with its entity, entity_type, table, "
     "field, value, When and sources; filter by page_type, entity and table; view='census' "
@@ -817,15 +817,15 @@ async def knowledge_base(
     limits); without scope, the projects you can read.
 
     Find pages:
-      search     {queries, page?, page_type?, limit?, per_card?, output?}  START HERE.
+      search     {queries, page?, page_type?, limit?, per_card?}  START HERE.
                  The facts and findings that answer each need, one per line.
       sections   {query, page_type?, limit?}  Whole passages about a topic.
       grep       {query, mode?, context_lines?, matches_per_page?, limit?}
                  mode: text (default, literal substring), regex, semantic, history.
       ls         {parent?, page_type?, sort_by?, limit?}  sort_by: title|updated_at|created_at.
     Read:
-      cat        {page, section_id?, lines?, outline?, rev?}  page also takes a search
-                 result's address (2ea42e2f:31), which opens just that row.
+      cat        {page, section_id?, lines?, outline?, rev?}  Prefer section_id from a hit.
+                 {row}: just the rows at these search addresses, whole, with evidence.
       hover      {page}  Type, summary, revision, counts. Cheap triage before cat.
     Graph:
       links      {page}  Backlinks.     references {page}  Links plus prose mentions.

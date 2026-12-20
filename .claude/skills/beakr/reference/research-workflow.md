@@ -10,7 +10,7 @@ Call `list_projects` to understand the org structure, and `wiki_stats` (with `pr
 
 ### 2. Broad wiki search
 
-Run `knowledge_base` command `search` with every need you have, in plain words, in one call (`queries`, up to 8). Each line is one fact or finding with its card, date and source; open the ones you will rely on by their addresses (`cat {page: "2ea42e2f:31, 7c01aa9e:12"}`), which returns those rows whole with their evidence. Use `grep` for exact names, IDs, or phrases; if a literal `grep` misses, the wording may differ, so retry with `search` rather than concluding the knowledge base lacks it. For "every X", counts and superlatives, list the population with `ls` (by `page_type`) or `rows` instead of extracting and grepping the documents.
+Run `knowledge_base` command `search` with every need you have, in plain words, in one call (`queries`, up to 8). Each line is one fact or finding with its card, date and source; open the ones you will rely on by their addresses (`cat {row: "2ea42e2f:9c41d07be2, 7c01aa9e:b51e88a0f3"}`), which returns those rows whole with their evidence. Use `grep` for exact names, IDs, or phrases; if a literal `grep` misses, the wording may differ, so retry with `search` rather than concluding the knowledge base lacks it. For "every X", counts and superlatives, list the population with `ls` (by `page_type`) or `rows` instead of extracting and grepping the documents.
 
 ### 3. Ask the researcher (optional)
 

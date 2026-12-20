@@ -47,8 +47,7 @@ def test_a_piped_empty_page_list_names_the_fact_search(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert result.stdout == (
-        "note: No strong matches. Weaker matches may exist: try "
-        "`beakr kb search 'titre drift'`.\n"
+        "note: No strong matches. Weaker matches may exist: try `beakr kb search 'titre drift'`.\n"
     )
 
 

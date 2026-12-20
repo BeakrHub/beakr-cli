@@ -33,7 +33,7 @@ from beakr_cli.kb_fact_lines import (
     row_addresses,
     short_id,
 )
-from beakr_cli.kb_search_results import print_records, shell_result
+from beakr_cli.kb_search_results import print_records, shell_lines, shell_result
 from beakr_cli.kb_shell_hints import DoorCall, next_lines, shell_acknowledgement, shell_reply
 from beakr_cli.knowledge_door import SEARCH, ask, error_code
 from beakr_cli.output import (
@@ -71,7 +71,7 @@ app = typer.Typer(
     \b
     What you have            Command
     a need in words          beakr kb search "who signs" "renewal date"
-    a search result, cut     beakr kb cat 2ea42e2f:31
+    a search result, cut     beakr kb cat --row 2ea42e2f:9c41d07be2
     an exact name or id      beakr kb grep "INV-2041"
     one field, every card    beakr kb rows --attribute Status
     a page                   beakr kb cat "Launch Plan"
@@ -375,11 +375,16 @@ def _incomplete_listing_notice(shown: int, continue_with: str | None) -> str:
 
 @app.command()
 def cat(
-    page: list[str] = typer.Argument(
+    page: str | None = typer.Argument(
+        None, help="Page title or UUID. `-` reads pages and addresses from stdin."
+    ),
+    row: list[str] = typer.Option(
+        [],
+        "--row",
         help=(
-            "Page title, UUID, or a search result's address (2ea42e2f:31), which opens just "
-            "that row. Takes several; `-` reads them from stdin."
-        )
+            "Open just the rows at these addresses (2ea42e2f:9c41d07be2) from `kb search`, "
+            "whole, with their evidence. Several: separate them with commas."
+        ),
     ),
     need: str | None = typer.Option(
         None, "--for", help="What you need from the card: only its lines that answer, best first."
@@ -430,8 +435,8 @@ def cat(
 ) -> None:
     """Read a page, or just the rows at the addresses `kb search` prints, with their citations.
 
-    beakr kb cat 2ea42e2f:31 7c01aa9e:12 opens those two rows in full with their
-    evidence, not their cards. --for "a need" prints only the lines of a long
+    beakr kb cat --row 2ea42e2f:9c41d07be2,7c01aa9e:b51e88a0f3 opens those two rows
+    in full with their evidence, not their cards. --for "a need" prints only the lines of a long
     card that answer it. `-` reads what another command printed, one per line,
     up to 60 addresses or 10 cards:
     beakr kb search --ids "a need" | head -5 | beakr kb cat -
@@ -452,23 +457,43 @@ def cat(
     whole = not (
         rev is not None or section_id or lines or outline or full or ledger or raw or json_out
     )
-    several = len(page) > 1 or page == ["-"]
-    rows = not several and bool(row_addresses(page[0]))
-    if several or need is not None:
-        if not whole:
+    if row:
+        if page is not None or need is not None or not (whole or json_out):
             err_console.print(
-                "Several pages, `-` and --for read the text: drop the other options, or read "
-                "one page."
+                "--row opens rows by their addresses: drop the page and the other options."
             )
             raise typer.Exit(EXIT_USAGE)
-        _cat_many(page, need, project=project, mine=mine)
+        addresses = row_addresses(" ".join(row))
+        if not addresses:
+            err_console.print(
+                "--row takes the addresses `beakr kb search` prints, like 2ea42e2f:9c41d07be2."
+            )
+            raise typer.Exit(EXIT_USAGE)
+        if json_out:
+            _door_read("cat", project=project, mine=mine, json_out=True, row=", ".join(addresses))
+        else:
+            _cat_reads(addresses, None, project=project, mine=mine)
         return
-    if rows and not (rev is not None or section_id or lines or outline or full or ledger or raw):
-        _door_read("cat", project=project, mine=mine, json_out=json_out, page=page[0])
+    if page is None:
+        err_console.print("Name a page, or open rows of a search with --row.")
+        raise typer.Exit(EXIT_USAGE)
+    if page == "-" or need is not None:
+        if not whole:
+            err_console.print("`-` and --for read the card's text: drop the other options.")
+            raise typer.Exit(EXIT_USAGE)
+        if page == "-":
+            _cat_piped(need, project=project, mine=mine)
+        else:
+            _door_read(
+                SEARCH,
+                project=project,
+                mine=mine,
+                json_out=False,
+                query=need,
+                page=card_of(page),
+            )
         return
-    # With an option that names another part of the page, an address is its card.
-    reference = page[0]
-    card = short_id(reference)
+    card = short_id(page)
     if raw and (
         rev is not None or section_id is not None or lines is not None or outline or full or ledger
     ):
@@ -479,7 +504,7 @@ def cat(
         raise typer.Exit(EXIT_USAGE)
     # The door resolves a short id itself; --raw reads the stored page, by its full id.
     page_data = (
-        {"id": card} if card and not raw else _resolve_page(reference, project=project, mine=mine)
+        {"id": card} if card and not raw else _resolve_page(page, project=project, mine=mine)
     )
     if not page_data:
         return
@@ -508,25 +533,30 @@ def cat(
     )
 
 
-def _cat_many(pages: list[str], need: str | None, *, project: str | None, mine: bool) -> None:
-    """``cat`` of several pages or addresses, ``cat -`` (those another command printed) and
-    ``cat --for`` (the lines that answer a need)."""
-    refs = piped_refs(sys.stdin) if pages == ["-"] else pages
+def _cat_piped(need: str | None, *, project: str | None, mine: bool) -> None:
+    """``cat -``: the pages and rows another command printed, or with ``--for`` the lines of
+    those cards that answer a need."""
+    refs = piped_refs(sys.stdin)
     if not refs:
         err_console.print(
             "Nothing came in on stdin: pipe page titles, ids or addresses, one a line."
         )
         raise typer.Exit(EXIT_USAGE)
     if need is not None:
-        refs = list(dict.fromkeys(card_of(ref) for ref in refs))
+        # An address's card: the need is asked of the cards, not of the rows.
+        refs = list(dict.fromkeys(ref[:8] if row_addresses(ref) else ref for ref in refs))
+    _cat_reads(refs, need, project=project, mine=mine)
+
+
+def _cat_reads(refs: list[str], need: str | None, *, project: str | None, mine: bool) -> None:
     reads, left_out = reads_of(refs)
-    for place, ref in enumerate(reads):
+    for place, arguments in enumerate(reads):
         if place:
             sys.stdout.write("\n")
         if need is not None:
-            _door_read(SEARCH, project=project, mine=mine, json_out=False, query=need, page=ref)
+            _door_read(SEARCH, project=project, mine=mine, json_out=False, query=need, **arguments)
         else:
-            _door_read("cat", project=project, mine=mine, json_out=False, page=ref)
+            _door_read("cat", project=project, mine=mine, json_out=False, **arguments)
     if left_out:
         err_console.print(
             f"note: {left_out} more not read: one call opens up to 60 addresses or 10 cards.",
@@ -692,6 +722,8 @@ def _print_door_result(
         from beakr_cli.mcp_render import _page_named_in
 
         content = result_text(result)
+        if command == "cat" and arguments.get("row"):
+            content = shell_lines(content, project=scope)
         if outline and not isinstance(result.get("outline"), dict):
             # An engine that answers with the outline as JSON text; a current one
             # sends it as text in `content`, which is printed as it is.
@@ -820,13 +852,13 @@ def search(
     """Find the facts and findings that answer, best first, from every card. START HERE.
 
     Ask for several things at once: beakr kb search "first need" "second need".
-    Each line is [card:line], the card, the field and its value, with its date
+    Each line is its address, the card, the field and its value, with its date
     and source, whether a source disputes it, and any other value on record. The
     reply ends with the cited sources and the command that opens each one.
 
     A line marked [cut: ...] names the command that opens it in full, with its
-    evidence: beakr kb cat 2ea42e2f:31 (several at once: beakr kb cat A:1 B:2).
-    Open it before you rely on it.
+    evidence: beakr kb cat --row 2ea42e2f:9c41d07be2 (several at once, separated by
+    commas). Open it before you rely on it.
 
     Ranked by meaning and by words together, so ask in plain words; use
     `beakr kb grep` for an exact id or phrase, `beakr kb rows` for one field
@@ -858,7 +890,6 @@ def search(
         "page_type": page_type,
         "limit": limit,
         "per_card": per_card,
-        "output": "json" if json_out else None,
     }
     with get_sdk() as sdk:
         result = ask(
@@ -2537,6 +2568,11 @@ def _resolve_page(
                     return data
 
     # Not found (exit 4), the code every other missing object gets.
+    if rows := row_addresses(ref):
+        raise NotFoundError(
+            f"Page not found: {ref}",
+            fix=f"To open a search result by its address: `beakr kb cat --row {','.join(rows)}`.",
+        )
     if suggestions:
         raise NotFoundError(
             f"Page not found: {ref}",
