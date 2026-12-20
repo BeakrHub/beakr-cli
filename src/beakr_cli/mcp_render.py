@@ -637,22 +637,30 @@ def _document_lines(entry: dict[str, Any]) -> list[str]:
 _QUOTE = "quote"
 _DESCRIPTION = "description"
 _PERSON = "person"
+_AGENT = "agent"
 #: The words before an excerpt that is not the source's own: who wrote it. The
 #: values of ``beakr.services.evidence.display.EXCERPT_LABELS``, restated because
 #: this module loads standalone and imports nothing from beakr
-#: (``tests/services/evidence/test_excerpt_display.py`` pins them equal).
-EXCERPT_LABELS = {_DESCRIPTION: "Described by Beakr", _PERSON: "Added by a person"}
+#: (``tests/engines/tools/graph/test_citation_origin_labels.py`` pins them equal).
+EXCERPT_LABELS = {
+    _DESCRIPTION: "Described by Beakr",
+    _PERSON: "Added by a person",
+    _AGENT: "Added by an agent",
+}
 
 
 def _excerpt_kind(evidence: dict[str, Any], outside_record: bool = False) -> str:
-    """Whose words an excerpt is: the source's (``quote``), Beakr's or a person's.
+    """Whose words an excerpt is: the source's (``quote``), Beakr's, a person's or an agent's.
 
-    The engine says so in ``excerpt_kind`` and sends no excerpt it would not
+    The engine says so in ``excerpt_kind`` (an agent's words are a ``person``
+    excerpt with ``by_agent``) and sends no excerpt it would not
     show. The rest reads a record from an engine released before that field:
     an outside record's words are its writer's, and ``authored`` (or the origin
     and kind it stood for) marks Beakr's own wording.
     """
     kind = str(evidence.get("excerpt_kind") or "").strip().lower()
+    if kind == _PERSON and evidence.get("by_agent") is True:
+        return _AGENT
     if kind in (_QUOTE, _DESCRIPTION, _PERSON):
         return kind
     if outside_record:

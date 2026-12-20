@@ -11,7 +11,7 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=1dcc04b203861d9f988ffe24817a9a0d9c4fa8bcbc46ad84870290ee8116ee05 changelog sha256=21f8d7eaef3d617855373cde5c875967296e4f382dd15bf44e4938e86f4d0d1a -->
+<!-- contract-stamp: public-openapi sha256=77d07eaa329d1d90bdcdbc4f998a121893e6e89f07c05e103a1ed7fc4662abdb changelog sha256=153dc8b13f99382a6e63e23fb63fc33042010d2601ba19755d06607399899473 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
@@ -38,6 +38,13 @@ The first public version.
   of a Facts, Findings or Connections section that match your query and says how
   many it left out; and `help` opens with the command to use for each need
   (`topic: "all"` returns the whole guide).
+- Source records say when an agent supplied a cited passage. In `sources[]` of
+  `POST /v1/knowledge/wiki/command` and of research answers, `evidence` and each
+  `excerpts[]` item carry `by_agent: true` beside `excerpt_kind: person` when the
+  words came from an agent or another program (an MCP client, the CLI, an SDK or
+  an API call) rather than from a person in Beakr. Absent otherwise.
+  `excerpt_kind` keeps its three values. A citation of a file or connected item
+  in words that were not located in it now carries `filed_by` too.
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary

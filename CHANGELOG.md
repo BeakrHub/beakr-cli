@@ -8,6 +8,13 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
+- Source records say when an agent supplied a cited passage. In `sources[]` of
+  `POST /v1/knowledge/wiki/command` and of research answers, `evidence` and each
+  `excerpts[]` item carry `by_agent: true` beside `excerpt_kind: person` when the
+  words came from an agent or another program (an MCP client, the CLI, an SDK or
+  an API call) rather than from a person in Beakr. Absent otherwise.
+  `excerpt_kind` keeps its three values. A citation of a file or connected item
+  in words that were not located in it now carries `filed_by` too.
 - `POST /v1/knowledge/wiki/command` takes `search`: the facts and findings that
   answer a need stated in words, one line each, best first. `find` is the same
   command and keeps working. `queries` takes up to 8 needs in one call.
