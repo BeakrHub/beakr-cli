@@ -174,27 +174,20 @@ def test_usage_groups_by_person_and_project_and_follows_the_cursor(rendered):
 
 @respx.mock
 def test_usage_says_what_your_own_report_leaves_out(rendered):
-    # `usage -P <project>` showed $32.02 of a project's $60.56 with no word that
-    # other people and Beakr's own upkeep were not counted.
+    # `usage -P <project>` showed part of a project's cost with no word that other
+    # people and Beakr's own upkeep were not counted.
     page = _usage_page([_usage_row("Ada", "Assays", 3)])
     respx.get(f"{API}/v1/usage").mock(
         side_effect=[
-            httpx.Response(
-                200,
-                json={**page, "scope": "self", "not_included": ["other_people", "beakr_upkeep"]},
-            ),
-            # A server from before the field.
             httpx.Response(200, json={**page, "scope": "self"}),
-            httpx.Response(200, json={**page, "scope": "org", "not_included": []}),
+            httpx.Response(200, json={**page, "scope": "org"}),
         ]
     )
     mine = runner.invoke(app, ["usage"])
-    older = runner.invoke(app, ["usage"])
     everyone = runner.invoke(app, ["usage", "--org"])
-    for result in (mine, older):
-        text = " ".join(result.output.split())
-        assert "This is your own usage. It never counts other people's usage" in text
-        assert "--org" in text
+    text = " ".join(mine.output.split())
+    assert "This is your own usage. It never counts other people's usage" in text
+    assert "--org" in text
     assert "your own usage" not in everyone.output
 
 

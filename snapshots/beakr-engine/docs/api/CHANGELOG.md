@@ -11,7 +11,7 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=df2b3697b6c7df764d2cddd896758036a5f6e3747710d58ddbdf950a3bfa49a4 changelog sha256=8772144e8ebf5004781e4cee52ef7c1925723074d27f941ea31a1792979b660b -->
+<!-- contract-stamp: public-openapi sha256=3e8174de589215b2729c9c4051c94d9681d09ebf5b66fe7682bac8559544db8f changelog sha256=84abe4fd4c9063252b6a68d3d6461a935ce8cf22c061f597955cd24bed0aea3b -->
 ## 1.0.0 (unreleased)
 
 The first public version.
@@ -23,32 +23,13 @@ The first public version.
   gives to open a line, or several separated by commas. It returns just those rows,
   with their column names, date, dispute and sources.
 - `POST /v1/knowledge/wiki/command`: for organizations where it is enabled,
-  `search` prints a long value whole, or cut with the call that opens it,
-  says how many lines matched and how many are shown, and returns the same lines
-  as data in `results`, each with its full value; `sections` shows the rows
+  `search` returns whole table rows, bullets and paragraphs, each with every
+  source it cites, a long one cut with the call that opens it; says how many
+  lines matched and how many are shown; and returns the same lines as data in
+  `results`, each with its full value; `sections` shows the rows
   of a Facts, Findings or Connections section that match your query and says how
   many it left out; and `help` opens with the command to use for each need
   (`topic: "all"` returns the whole guide).
-- `GET /v1/usage` returns `not_included`: what the report's `scope` never
-  counts. `self` leaves out `other_people` and `beakr_upkeep` (work Beakr does
-  on its own), also when `project_id` is set; for `org` it is empty.
-- `POST /v1/knowledge/wiki/write` stores the exact passage a citation names.
-  A reference may add the lines a `documents` read printed (`memo.pdf › p. 7,
-  lines 12-14`), or come with the words themselves (`quote`, or `meta.excerpt`);
-  Beakr finds them in the file and stores them as its own quote, or answers
-  `citation_not_citeable` when they are not there. A page named alone is cited
-  as the page, with no passage; before, it took the first passage Knowledge
-  already cited there. A connected item named as a whole is cited as the item.
-  A quote may differ from the source in spacing, line breaks and typography, never
-  in a word, number, sign or comparison. It is looked for only at the place
-  named (lines, paragraph, sheet or page) and wins over the passage a `key`
-  already names. Words that cannot be checked (a file with no text yet) are
-  refused: cite the file without them.
-  `edit_rows` can correct a kept row's passage by giving the exact words from
-  the same file. Adding a row that was deleted from the card, on the evidence it
-  had, now says so and how to bring it back.
-- `POST /v1/knowledge/wiki/proposals` takes `quote` on each citation of
-  `sections`, checked by the same rules. Before, the field was ignored.
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary
