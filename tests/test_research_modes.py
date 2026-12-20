@@ -265,3 +265,63 @@ def test_a_claim_check_prints_the_quote_behind_each_row() -> None:
     assert not lines[start + 5].startswith("against: NW-217")
     assert "Not checked: Only Facts rows were judged; no source document was opened." in lines
     assert "Disputed values and review flags on the rows:" not in lines
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_web_is_sent_without_quick_and_only_when_asked(api, command) -> None:
+    # The API refuses web_search beside quick, so the quick default must not go with it.
+    result = CliRunner().invoke(app, [*command, "Which dose?", "--web", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(api.calls.last.request.content) == {
+        "query": "Which dose?",
+        "web_search": True,
+    }
+    assert api.calls.last.request.extensions["timeout"]["read"] >= 150
+
+    CliRunner().invoke(app, [*command, "Which dose?", "--json"])
+    assert json.loads(api.calls.last.request.content) == {"query": "Which dose?", "quick": True}
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_web_with_a_mode_fails_before_any_request(api, command) -> None:
+    result = CliRunner().invoke(app, [*command, "Which leads?", "--web", "--mode", "list"])
+
+    assert result.exit_code == 2, result.output
+    assert "--web and --mode cannot be used together" in " ".join(
+        result.output.replace("│", " ").split()
+    )
+    assert not api.called
+
+
+def test_an_sdk_that_takes_web_search_is_called_with_it() -> None:
+    calls: list[dict] = []
+
+    def research(query, *, project_id=None, quick=True, web_search=False):
+        calls.append({"query": query, "project_id": project_id, "web_search": web_search})
+        return {"text": "ok"}
+
+    sdk = SimpleNamespace(knowledge=SimpleNamespace(research=research))
+
+    research_modes.run_web(sdk, "q", project_id="p")
+
+    assert calls == [{"query": "q", "project_id": "p", "web_search": True}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("arguments", "sent"),
+    [
+        ({}, {}),
+        ({"quick": True}, {}),
+        # Left to the API, which answers web_search_needs_full_research with its fix.
+        ({"mode": "list"}, {"mode": "list"}),
+    ],
+)
+async def test_the_stdio_research_tool_passes_web_search(api, arguments, sent) -> None:
+    from beakr_cli import mcp_server
+
+    await mcp_server.research("Which dose?", web_search=True, **arguments)
+
+    request = api.calls.last.request
+    assert json.loads(request.content) == {"query": "Which dose?", "web_search": True, **sent}
+    assert request.extensions["timeout"]["read"] >= 150

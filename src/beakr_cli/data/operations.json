@@ -3570,6 +3570,13 @@
       "name": "research_set_id",
       "required": false,
       "type": "string"
+     },
+     {
+      "default": false,
+      "description": "Also search and read the public web, with each page used cited by its address. Off by default, because the searches are sent to a web search provider outside your organization. Only the full researcher has it: sent with `quick: true` or a `mode`, the request is refused with `web_search_needs_full_research`.",
+      "name": "web_search",
+      "required": false,
+      "type": "boolean"
      }
     ],
     "media": "json",

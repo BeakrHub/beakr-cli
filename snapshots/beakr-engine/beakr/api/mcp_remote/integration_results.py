@@ -223,6 +223,7 @@ SERVICE_NAMES: dict[str, str] = {
     "jira": "Jira",
     "zotero": "Zotero",
     "overleaf": "Overleaf",
+    "maximo": "IBM Maximo",
     "smartsheet": "Smartsheet",
     "box": "Box",
     "labguru": "LabGuru",
