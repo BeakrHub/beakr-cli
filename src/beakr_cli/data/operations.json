@@ -3885,6 +3885,7 @@
        "help",
        "query",
        "orient",
+       "search",
        "find"
       ],
       "name": "command",
@@ -4085,7 +4086,17 @@
       "type": "boolean"
      },
      {
-      "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key).",
+      "description": "search: `json` prints one JSON object per result, with the full text, for a program to read (default `lines`).",
+      "enum": [
+       "lines",
+       "json"
+      ],
+      "name": "output",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key). cat: also the address a search line starts with (2ea42e2f:31), or several separated by commas, to open just those rows with their evidence.",
       "name": "page",
       "required": false,
       "type": "string"
@@ -4109,7 +4120,7 @@
       "type": "string"
      },
      {
-      "description": "find: the most facts from one card per need (default 3, at most 12).",
+      "description": "search: the most lines one card may give a need (default 3, max 12).",
       "name": "per_card",
       "required": false,
       "type": "integer"
@@ -4121,7 +4132,7 @@
       "type": "string"
      },
      {
-      "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+      "description": "search: up to 8 needs in plain words, answered one after another. `query` takes one.",
       "multiple": true,
       "name": "queries",
       "required": false,

@@ -21525,7 +21525,7 @@
             "type": "integer"
           },
           "searches": {
-            "description": "Knowledge searches: `knowledge_base` `sections`, `grep`, `rows`, `query`, `find` and `completions` calls, from Ask and from agents.",
+            "description": "Knowledge searches: `knowledge_base` `sections`, `grep`, `rows`, `query`, `search` (or `find`) and `completions` calls, from Ask and from agents.",
             "title": "Searches",
             "type": "integer"
           }
@@ -30718,7 +30718,7 @@
     },
     "/v1/knowledge/wiki/command": {
       "post": {
-        "description": "Run one `knowledge_base` read command (`ls`, `cat`, `grep`, `sections` and the rest) over HTTP, with the same results Beakr's own agents get. The body is the command's arguments, for example `{\"command\": \"cat\", \"page\": \"...\"}`. Without `scope` the read covers everything the caller can see; pass `scope` (a project name or id) to narrow it.",
+        "description": "Run one `knowledge_base` read command (`search`, `cat`, `grep`, `rows` and the rest) over HTTP, with the same results Beakr's own agents get. The body is the command's arguments, for example `{\"command\": \"cat\", \"page\": \"...\"}`. Without `scope` the read covers everything the caller can see; pass `scope` (a project name or id) to narrow it. Start with `search` for anything you can put in words: `queries` takes several needs, and each result starts with an address that `cat` opens. Use `grep` for an exact name or phrase and `rows` for one field across cards. `find` is `search` by its first name.",
         "operationId": "run_wiki_command_v1_knowledge_wiki_command_post",
         "requestBody": {
           "content": {
@@ -30812,6 +30812,7 @@
                       "help",
                       "query",
                       "orient",
+                      "search",
                       "find"
                     ],
                     "type": "string"
@@ -30951,8 +30952,16 @@
                     "description": "cat only. Return the page's section list (ids, titles, sizes, citation counts) without any prose. Use this to find which section to read or edit.",
                     "type": "boolean"
                   },
+                  "output": {
+                    "description": "search: `json` prints one JSON object per result, with the full text, for a program to read (default `lines`).",
+                    "enum": [
+                      "lines",
+                      "json"
+                    ],
+                    "type": "string"
+                  },
                   "page": {
-                    "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key).",
+                    "description": "Page reference: slug, title, UUID, or a wiki citation key emitted by ls (wiki:8f3a0c21, {{wiki:8f3a0c21}}, or its bare 8-character hex key). cat: also the address a search line starts with (2ea42e2f:31), or several separated by commas, to open just those rows with their evidence.",
                     "type": "string"
                   },
                   "page_type": {
@@ -30968,7 +30977,7 @@
                     "type": "string"
                   },
                   "per_card": {
-                    "description": "find: the most facts from one card per need (default 3, at most 12).",
+                    "description": "search: the most lines one card may give a need (default 3, max 12).",
                     "type": "integer"
                   },
                   "prefix": {
@@ -30976,7 +30985,7 @@
                     "type": "string"
                   },
                   "queries": {
-                    "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+                    "description": "search: up to 8 needs in plain words, answered one after another. `query` takes one.",
                     "items": {
                       "type": "string"
                     },

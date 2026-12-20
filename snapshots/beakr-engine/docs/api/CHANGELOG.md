@@ -11,11 +11,27 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=b803ac37af46ac92ea090e11079815abe46c192c1d9bb731d19a1aae9febb4e8 changelog sha256=b64e54b43db09e377ca268cf4a0187579c2ab776098cd7e1181004bdbe33f6ea -->
+<!-- contract-stamp: public-openapi sha256=67a397442976bf059ba84d136d483c5fc04fa58266190d7cccc5b5b2da56c787 changelog sha256=12cb157cf39418af0d5734873729c9a822175db10d2fc50b3f5e82885240a554 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `POST /v1/knowledge/wiki/command` takes `search`: the facts and findings that
+  answer a need stated in words, one line each, best first. `find` is the same
+  command and keeps working. `queries` takes up to 8 needs in one call, and the
+  new `output: "json"` returns one JSON object per result in `content`, with the
+  full text (`need`, `address`, `page_id`, `title`, `page_type`, `section_id`,
+  `field`, `value`, `when`, `sources`, `disputed`, `also_recorded`).
+- `POST /v1/knowledge/wiki/command` `cat` takes a result's address as `page`
+  (`2ea42e2f:31`, or several separated by commas) and returns just those rows
+  with their column names, date, dispute and sources. It used to answer that no
+  such page exists.
+- `POST /v1/knowledge/wiki/command`: for organizations where it is enabled,
+  `search` prints a long value whole, or cut with the call that opens it, and
+  says how many lines matched and how many are shown; `sections` shows the rows
+  of a Facts, Findings or Connections section that match your query and says how
+  many it left out; and `help` opens with the command to use for each need
+  (`topic: "all"` returns the whole guide).
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary
