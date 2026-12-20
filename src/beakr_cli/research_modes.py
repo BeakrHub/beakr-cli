@@ -12,8 +12,11 @@ combination fails before a request is sent: ``mode`` takes the place of
 ``quick`` (the two are never sent together), and ``have`` is only read with
 ``mode``.
 
+``web_search`` (``--web``) lets the full researcher use the public web as well.
+It takes the place of ``quick`` and is refused beside ``mode``.
+
 A mode can run for up to 150 seconds, longer than the CLI's 60 second client,
-so a mode call uses a client that waits as long as ``--deep`` does.
+so a mode or web call uses a client that waits as long as ``--deep`` does.
 """
 
 from __future__ import annotations
@@ -42,6 +45,11 @@ MODE_HELP = (
     "value as the card writes it) and it returns the Facts rows that state the claim and "
     "the ones that state otherwise, newest first, and does not decide between them."
 )
+WEB_HELP = (
+    "Also search and read the public web, and cite each page by its address. Runs the full "
+    "researcher (up to 150 seconds). Off by default: search queries go to an outside search "
+    "provider. Cannot be combined with --mode."
+)
 HAVE_HELP = (
     "With --mode: a card title, card id or source file name you already hold; rows for "
     "it are left out, so the call returns what you have not seen. Repeat for each."
@@ -53,7 +61,7 @@ class ResearchOptionsError(ValueError):
 
 
 def checked_options(
-    *, mode: str | None, have: list[str] | None, quick: bool
+    *, mode: str | None, have: list[str] | None, quick: bool, web_search: bool = False
 ) -> tuple[str | None, list[str]]:
     """``mode`` and ``have`` as they will be sent, or the reason they cannot be.
 
@@ -73,6 +81,11 @@ def checked_options(
             "--mode must be one of: " + ", ".join(MODES) + ". Pass --mode list for the cards "
             "that could fit the question, --mode evidence for a source-checked row per "
             "source, --mode challenge for the rows for and against a claim, or leave it out."
+        )
+    if web_search:
+        raise ResearchOptionsError(
+            "--web and --mode cannot be used together: the modes do not search the web. Pass "
+            "--web alone for an answer that uses the public web, or --mode alone."
         )
     if not quick:
         raise ResearchOptionsError(
@@ -111,6 +124,22 @@ def run_mode(sdk: Any, query: str, *, project_id: str | None, mode: str, have: l
     return sdk.request("POST", RESEARCH_PATH, json=body)
 
 
+def run_web(sdk: Any, query: str, *, project_id: str | None) -> Any:
+    """One full research call that may use the public web.
+
+    Like :func:`run_mode`: ``quick`` is not sent, and an SDK whose
+    ``knowledge.research`` has no ``web_search`` gets the same body through
+    ``sdk.request``, on a client that must wait at least :data:`MODE_TIMEOUT`.
+    """
+    research = sdk.knowledge.research
+    if "web_search" in inspect.signature(research).parameters:
+        return research(query, project_id=project_id, web_search=True)
+    body: dict[str, Any] = {"query": query, "web_search": True}
+    if project_id:
+        body["project_id"] = project_id
+    return sdk.request("POST", RESEARCH_PATH, json=body)
+
+
 def tool_research(
     sdk: Any,
     query: str,
@@ -119,6 +148,7 @@ def tool_research(
     quick: bool,
     mode: str | None,
     have: list[str] | None,
+    web_search: bool = False,
 ) -> Any:
     """The `research` tool's call: as it always was, or with ``mode`` and ``have``.
 
@@ -129,6 +159,15 @@ def tool_research(
     ``mode``.
     """
     names = [name for name in (have or []) if isinstance(name, str) and name.strip()]
+    if web_search:
+        if not mode and not names:
+            return run_web(sdk, query, project_id=project_id)
+        # Left to the API, whose refusal says why the two do not go together.
+        refused: dict[str, Any] = {"query": query, "web_search": True}
+        refused |= {"mode": mode} if mode else {}
+        refused |= {"have": names} if names else {}
+        refused |= {"project_id": project_id} if project_id else {}
+        return sdk.request("POST", RESEARCH_PATH, json=refused)
     if not mode and not names:
         return sdk.knowledge.research(query, project_id=project_id, quick=quick)
     if mode:
@@ -146,8 +185,9 @@ def researched(
     quick: bool,
     mode: str | None,
     have: list[str] | None,
+    web_search: bool = False,
 ) -> Any:
-    """The answer `beakr research` prints: quick, deep, or one of the modes.
+    """The answer `beakr research` prints: quick, deep, with the web, or one of the modes.
 
     A combination the API refuses is a usage error here, before any request.
     """
@@ -156,9 +196,12 @@ def researched(
     from beakr_cli.sdk import get_sdk
 
     try:
-        mode, names = checked_options(mode=mode, have=have, quick=quick)
+        mode, names = checked_options(mode=mode, have=have, quick=quick, web_search=web_search)
     except ResearchOptionsError as error:
         raise typer.BadParameter(str(error)) from error
+    if web_search:
+        with get_sdk(timeout=MODE_TIMEOUT) as sdk:
+            return run_web(sdk, query, project_id=project_id)
     if mode is None:
         with get_sdk() as sdk:
             return sdk.knowledge.research(query, project_id=project_id, quick=quick)
