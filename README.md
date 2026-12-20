@@ -880,6 +880,9 @@ beakr kb log --parent-session current --view sessions   # a swarm's workers
 
 # Ask a question
 beakr research "what's our deploy process?"
+# Let it use the public web as well (the full researcher, up to 150 seconds). Off by
+# default: search queries go to an outside search provider
+beakr research "what does the current label say about our lead's dose?" --web
 # A question whose answer is a list of items: rows instead of prose. `list` returns
 # the cards that could fit (about 75 seconds); `evidence` also reads each source and
 # returns a checked quote per row (up to 150 seconds). Each says what it covered, and

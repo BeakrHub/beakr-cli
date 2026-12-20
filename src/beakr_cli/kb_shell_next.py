@@ -254,7 +254,7 @@ _PROPOSALS = {
 _RESEARCH = _Spec(
     "research",
     "query",
-    options={"mode": "--mode", "have": "--have"},
+    options={"mode": "--mode", "have": "--have", "web_search": "--web"},
     switches={("quick", False): "--deep", ("quick", True): ""},
     repeated=frozenset({"have"}),
 )

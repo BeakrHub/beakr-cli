@@ -1020,6 +1020,15 @@ async def research(
             "what you have not seen."
         ),
     ] = None,
+    web_search: Annotated[
+        bool,
+        Field(
+            description="Default false: research reads only the organization's own sources. "
+            "true also searches and reads the public web and cites each page by its address. "
+            "It runs the full researcher (up to 150 seconds) whatever quick says, and cannot "
+            "be combined with mode."
+        ),
+    ] = False,
 ) -> dict:
     """Ask a question and get a cited answer from the organization's knowledge
     base and documents.
@@ -1074,7 +1083,13 @@ async def research(
     try:
         data = await _call_api(
             lambda sdk: tool_research(
-                sdk, query, project_id=scoped, quick=quick, mode=mode or None, have=have
+                sdk,
+                query,
+                project_id=scoped,
+                quick=quick,
+                mode=mode or None,
+                have=have,
+                web_search=web_search,
             )
         )
     except (Exception, asyncio.CancelledError) as exc:

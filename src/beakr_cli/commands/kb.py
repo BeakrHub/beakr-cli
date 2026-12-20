@@ -58,7 +58,7 @@ from beakr_cli.proposal_accept import ReviewRequired, accept_reviewed, checked_h
 from beakr_cli.proposal_ids import resolve_proposal_id
 from beakr_cli.proposal_view import filed_by_line, payload_lines
 from beakr_cli.research_metadata import public_research
-from beakr_cli.research_modes import HAVE_HELP, MODE_HELP, researched
+from beakr_cli.research_modes import HAVE_HELP, MODE_HELP, WEB_HELP, researched
 from beakr_cli.revision_view import revision_writer
 from beakr_cli.scope import get_personal_project_id, scope_params
 from beakr_cli.sdk import get_sdk
@@ -1612,11 +1612,12 @@ def research(
     ),
     mode: str | None = typer.Option(None, "--mode", help=MODE_HELP),
     have: list[str] | None = typer.Option(None, "--have", help=HAVE_HELP),
+    web: bool = typer.Option(False, "--web", help=WEB_HELP),
 ) -> None:
     """Ask a question and get a researched answer with citations."""
     project_id = _project_id(project=project, mine=mine)
     data = public_research(
-        researched(query, project_id=project_id, quick=quick, mode=mode, have=have)
+        researched(query, project_id=project_id, quick=quick, mode=mode, have=have, web_search=web)
     )
 
     if machine_output(

@@ -11,17 +11,25 @@ Each release lists the public API changes it supports, taken from the API change
 - `POST /v1/knowledge/wiki/command` takes `search`: the facts and findings that
   answer a need stated in words, one line each, best first. `find` is the same
   command and keeps working. `queries` takes up to 8 needs in one call.
-- `POST /v1/knowledge/wiki/command` `cat` takes `row`: the address a `search` reply
-  gives to open a line, or several separated by commas. It returns just those rows,
-  with their column names, date, dispute and sources.
+- `POST /v1/knowledge/wiki/command` `cat` takes `row`, for organizations where
+  `search` returns addresses: the address a `search` reply gives to open a line, or
+  several separated by commas. It returns just those rows, with their column names,
+  date, dispute and sources. Elsewhere `row` is refused as an option `cat` does not take.
 - `POST /v1/knowledge/wiki/command`: for organizations where it is enabled,
   `search` returns whole table rows, bullets and paragraphs, each with every
   source it cites, a long one cut with the call that opens it; says how many
   lines matched and how many are shown; and returns the same lines as data in
-  `results`, each with its full value; `sections` shows the rows
+  `results`, each value whole up to 1,200 characters and a longer one cut
+  with the `cat {row}` that opens it, and at most 12 `sources` with the number
+  left out in `more_sources`; `sections` shows the rows
   of a Facts, Findings or Connections section that match your query and says how
   many it left out; and `help` opens with the command to use for each need
   (`topic: "all"` returns the whole guide).
+- `POST /v1/knowledge/research` takes `web_search` (default false): true lets a
+  full run also search and read the public web, citing each page by its address.
+  With `quick: true` or a `mode` it is refused with
+  `web_search_needs_full_research`; a value that is not true or false is refused
+  with `invalid_web_search`.
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary
