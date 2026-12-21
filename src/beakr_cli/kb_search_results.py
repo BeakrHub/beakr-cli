@@ -33,6 +33,13 @@ _READS_ON = re.compile(
     r'(?P<said>\[\d+ more characters of this row: )search \{queries: \["<words>"\], '
     r'page: "(?P<card>[0-9a-f]{8})"\}'
 )
+#: The trailer an "also states" line closes with under ``kb_matching_rows``: the search that
+#: opens a card's rows by one field name, which the server spells as an MCP call. The name is
+#: the organization's text, so it is read only as the JSON string the server wrote.
+_BY_FIELD = re.compile(
+    r'(?P<said>\[open by field name: )search \{query: (?P<name>"(?:[^"\\]|\\.)*"), '
+    r'page: "(?P<card>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"\}\]$'
+)
 _NEED = re.compile(r"^== (?P<need>.*?)(?:  \([^()]*\))?$")
 _LINE = re.compile(rf"^\[(?P<address>[0-9a-f]{{8}}:{ROW_OR_LINE})\] (?P<text>.+)$")
 _SHELL_TERMS = (
@@ -58,6 +65,9 @@ def shell_lines(text: str, *, project: str | None = None) -> str:
                 lambda cut: f"{cut['said']}beakr kb search '<words>' --card {cut['card']}{within}",
                 line,
             )
+        elif line.startswith("-- [") and " also states: " in line:
+            # A terminal cannot run the MCP call the trailer names (sandbox QA, 20 Dec 2026).
+            line = _BY_FIELD.sub(lambda named: _by_field(named, within), line)
         elif line.startswith("No line matched."):
             # The commands to try, holding the words this search was given.
             line = shell_hint(line)
@@ -68,6 +78,16 @@ def shell_lines(text: str, *, project: str | None = None) -> str:
             line = need + gap + said
         out.append(line)
     return "\n".join(out)
+
+
+def _by_field(named: re.Match[str], within: str) -> str:
+    try:
+        name = json.loads(named["name"])
+    except ValueError:
+        return named[0]
+    if not isinstance(name, str):
+        return named[0]
+    return f"{named['said']}beakr kb search {shell_word(name)} --card {named['card']}{within}]"
 
 
 def shell_result(result: dict[str, Any], *, project: str | None = None) -> dict[str, Any]:

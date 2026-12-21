@@ -174,6 +174,20 @@ Each release lists the public API changes it supports, taken from the API change
 - **Installs beside beakr-sdk 0.10.** The CLI now takes
   `beakr-sdk>=0.2.0,<0.11`. It needs nothing newer than 0.2.0, so an older SDK
   already installed keeps working.
+- `beakr whoami` names the organization requests act in (`GET
+  /v1/me/organization`): the one `BEAKR_ORG_ID` or `beakr auth set-org` names,
+  else the key's, else your active organization in the web app. It printed your
+  personal organization whatever the commands read. `--json` adds `active_org`.
+- `beakr sources attach` takes Notion links on `notion.com`
+  (`https://app.notion.com/p/...`), which Notion's web app now copies, as it
+  takes `notion.so` links.
+- The `research` tool of `beakr mcp` takes `web_search` only as true or false.
+  A string such as `"yes"` or `"true"`, or a number, is refused before any
+  request, as the API refuses it with `invalid_web_search`; it used to be read
+  as true and searched the web.
+- In `beakr kb search`, the "also states" line ends with the `beakr kb search
+  ... --card` command that opens a card's rows by field name, not the MCP call.
+  `beakr kb search --help` shows the `[cut: ...]` marker it explains.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

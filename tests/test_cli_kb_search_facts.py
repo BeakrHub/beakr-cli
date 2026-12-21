@@ -137,6 +137,34 @@ def test_a_cut_line_names_the_command_that_opens_it():
     assert f"[cut: beakr kb cat --row {RENT} --project {PROJECT}]" in scoped.stdout
 
 
+CARD = "aaaaaaaa-1111-4222-8333-444444444444"
+
+
+@respx.mock
+def test_the_also_states_trailer_names_a_command_that_runs():
+    # ROOT CAUSE (sandbox QA, 20 Dec 2026): the "also states" line closes with the search that
+    # opens a card's rows by field name, which the server spells as an MCP call
+    # (search {query: "...", page: "<id>"}). The CLI passed it through, and a terminal cannot
+    # run it.
+    _door(
+        "== rent  (1 cards; one fact per line, best first)\n"
+        f"[{RENT}] Harbor lease › Annual rent: $5\n"
+        "-- [aaaaaaaa] Harbor lease also states: Tenant's deposit x2, and 3 more fields "
+        f'[open by field name: search {{query: "Tenant\'s deposit", page: "{CARD}"}}]'
+    )
+
+    plain = runner.invoke(app, ["kb", "search", "rent"])
+    scoped = runner.invoke(app, ["kb", "search", "rent", "-P", PROJECT])
+
+    assert plain.exit_code == 0, plain.output
+    assert "search {query" not in plain.stdout
+    assert (
+        f"[open by field name: beakr kb search 'Tenant'\"'\"'s deposit' --card {CARD}]"
+        in plain.stdout
+    )
+    assert f"--card {CARD} --project {PROJECT}]" in scoped.stdout
+
+
 @respx.mock
 def test_an_empty_search_names_commands_that_run():
     _door(

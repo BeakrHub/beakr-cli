@@ -325,3 +325,31 @@ async def test_the_stdio_research_tool_passes_web_search(api, arguments, sent) -
     request = api.calls.last.request
     assert json.loads(request.content) == {"query": "Which dose?", "web_search": True, **sent}
     assert request.extensions["timeout"]["read"] >= 150
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["yes", "true", 1, "1"])
+async def test_the_stdio_research_tool_refuses_a_web_search_that_is_not_a_boolean(
+    api, value
+) -> None:
+    # Root cause: the tool's web_search was a lax pydantic bool, which reads
+    # "yes", "true" and 1 as true, so a malformed call searched the public web.
+    # The API refuses anything but a JSON boolean (invalid_web_search); the
+    # local server now does too, before any request.
+    from tests import mcp_client
+
+    result = await mcp_client.call_tool("research", {"query": "Which dose?", "web_search": value})
+
+    assert result.is_error
+    assert "web_search" in json.dumps([c.model_dump() for c in result.content])
+    assert not api.called
+
+
+@pytest.mark.asyncio
+async def test_the_stdio_research_tool_still_takes_a_real_boolean_web_search(api) -> None:
+    from tests import mcp_client
+
+    result = await mcp_client.call_tool("research", {"query": "Which dose?", "web_search": True})
+
+    assert not result.is_error
+    assert json.loads(api.calls.last.request.content)["web_search"] is True

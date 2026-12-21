@@ -856,7 +856,7 @@ def search(
     and source, whether a source disputes it, and any other value on record. The
     reply ends with the cited sources and the command that opens each one.
 
-    A line marked [cut: ...] names the command that opens it in full, with its
+    A line marked \\[cut: ...] names the command that opens it in full, with its
     evidence: beakr kb cat --row 2ea42e2f:9c41d07be2 (several at once, separated by
     commas). Open it before you rely on it.
 
