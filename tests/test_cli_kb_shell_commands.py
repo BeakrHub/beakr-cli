@@ -22,11 +22,9 @@ Click against the real command tree and must carry the argument.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import os
 import shlex
-from pathlib import Path
+import subprocess
 from typing import Any
 
 import pytest
@@ -38,7 +36,7 @@ from beakr_cli.commands.api import operations
 from beakr_cli.kb_shell_commands import COMMANDS, DOOR_COMMANDS, GENERIC_ONLY, shell_command
 from beakr_cli.kb_shell_hints import DoorCall, shell_reply
 from beakr_cli.main import internal_app as app
-from tests._engine import _candidates, _missing, is_snapshot
+from tests._engine import real_engine
 from tests._shell_commands import parse_command, printed_commands
 
 API = "https://api.test"
@@ -66,23 +64,39 @@ def authenticated(monkeypatch):
     monkeypatch.setenv("BEAKR_API_KEY", "bk_live_test")
 
 
+#: Prints the engine's read arguments as JSON, run by the engine's own interpreter.
+#: The widest table, an outside caller's: ``search`` is offered to every outside door, and
+#: ``cat`` takes ``row`` under ``kb_matching_rows``. An engine from before the table split
+#: has only ``READ_ARGUMENTS``.
+_READ_ARGUMENTS_JSON = (
+    "import json\n"
+    "from beakr.engines.tools.graph import wiki_read_arguments as table\n"
+    "taken = (\n"
+    "    table.read_arguments(with_search=True, with_rows=True)\n"
+    "    if hasattr(table, 'read_arguments')\n"
+    "    else table.READ_ARGUMENTS\n"
+    ")\n"
+    "print(json.dumps({name: sorted(options) for name, options in taken.items()}))\n"
+)
+
+
 def _engine_read_arguments() -> dict[str, frozenset[str]]:
-    """The engine's own table of what each read command takes (never in the snapshot)."""
-    for root in _candidates():
-        if not is_snapshot(root) and (root / READ_ARGUMENTS).exists():
-            spec = importlib.util.spec_from_file_location(
-                "_engine_wiki_read_arguments", root / READ_ARGUMENTS
-            )
-            assert spec is not None and spec.loader is not None
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return dict(module.READ_ARGUMENTS)
-    message = f"needs a beakr-engine checkout with {READ_ARGUMENTS}"
-    configured = os.environ.get("BEAKR_ENGINE_PATH")
-    if configured and not is_snapshot(Path(configured)):
-        _missing(message)
-    pytest.skip(message)
-    raise AssertionError("unreachable")
+    """The engine's own table of what each read command takes (never in the snapshot).
+
+    Read by the engine's interpreter in its checkout. ROOT CAUSE (engine CI, 20 Dec 2026):
+    the module was executed in this repository's interpreter, which worked while it imported
+    only the standard library; once it imported ``beakr.engines.tools.graph.search_command``
+    every case failed with "No module named 'beakr'" in the engine's sdk-freshness job.
+    """
+    engine = real_engine(READ_ARGUMENTS)
+    read = subprocess.run(
+        [str(engine / ".venv/bin/python"), "-c", _READ_ARGUMENTS_JSON],
+        cwd=engine,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    return {name: frozenset(taken) for name, taken in json.loads(read.stdout).items()}
 
 
 def _dedicated(command: str, argument: str) -> bool:
@@ -178,8 +192,10 @@ def test_every_argument_the_engine_takes_has_a_flag_or_is_knowingly_generic(comm
     generic = GENERIC_ONLY.get(command, frozenset())
 
     for argument in sorted(takes):
-        if (command, argument) == ("find", "queries"):
+        if argument == "queries" and command in ("find", "search"):
             continue  # each need is an argument of its own (test above)
+        if (command, argument) == ("cat", "row"):
+            continue  # `beakr kb cat --row`, its own spelling (kb_shell_commands._CAT_ROW)
         assert _dedicated(command, argument) != (argument in generic), (
             f"`{command}` takes `{argument}`: give `beakr {COMMANDS[command].path}` a flag for "
             "it in kb_shell_commands.COMMANDS, or list it in GENERIC_ONLY (not both)"
