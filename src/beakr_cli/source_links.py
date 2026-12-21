@@ -6,8 +6,9 @@ turns one into the item the attach call takes, and turns the provider names
 people type (``notion``, ``drive``) into the provider an attachment carries
 (``notion:nango``, ``gdrive:nango``).
 
-- Notion: the 32-hex id ending the URL path (``Page-Title-<id>``, a bare id, or the
-  dashed 8-4-4-4-12 form), or the ``p=`` id of a page open in peek view, which wins.
+- Notion (notion.so, notion.com, notion.site): the 32-hex id ending the URL path
+  (``Page-Title-<id>``, a bare id, or the dashed 8-4-4-4-12 form), or the ``p=`` id of
+  a page open in peek view, which wins.
   A ``v=`` (a database view) means the item is a database. The id is sent dashed, as the
   Notion API (and so the web app's picker) spells it.
 - Google Drive: ``/folders/<id>`` is a folder; ``/file/d/<id>`` and
@@ -196,7 +197,12 @@ def parse_source_link(url: str) -> SourceLink:
         raise SourceLinkError(f"Not a link: {url!r}. Pass the item's https:// address.")
     host = parsed.netloc.lower().split(":")[0]
     query = parse_qs(parsed.query)
-    if host == "notion.so" or host.endswith((".notion.so", ".notion.site")):
+    # notion.com is the address Notion's web app now opens and copies links from
+    # (app.notion.com/p/<id>, www.notion.com/...); only notion.so was read, so a
+    # link Beakr's own notion_search returned was refused (sandbox QA, 20 Dec 2026).
+    if host in ("notion.so", "notion.com") or host.endswith(
+        (".notion.so", ".notion.com", ".notion.site")
+    ):
         return _notion(parsed.path, query)
     if host in ("drive.google.com", "docs.google.com"):
         return _drive(parsed.path, query)

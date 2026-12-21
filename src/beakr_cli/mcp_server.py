@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal
 
 from beakr_sdk.sources import public_source as _shared_public_source
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from beakr_cli import __version__, mcp_render, request_logs, tool_surface
 
@@ -1020,8 +1020,11 @@ async def research(
             "what you have not seen."
         ),
     ] = None,
+    # StrictBool: pydantic's lax bool turned "yes", "true" and 1 into True, so
+    # this server searched the web on an argument the API refuses as
+    # invalid_web_search (sandbox QA W8, 20 Dec 2026). The schema is unchanged.
     web_search: Annotated[
-        bool,
+        StrictBool,
         Field(
             description="Default false: research reads only the organization's own sources. "
             "true also searches and reads the public web and cites each page by its address. "

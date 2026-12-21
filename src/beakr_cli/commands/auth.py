@@ -42,6 +42,28 @@ def _me() -> dict[str, Any]:
         return sdk.me.get()
 
 
+def _me_and_active_org() -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """``GET /v1/me`` and ``GET /v1/me/organization`` on one client.
+
+    The second is the organization requests actually act in: the one
+    ``BEAKR_ORG_ID`` or ``beakr auth set-org`` names, else the key's, else the
+    person's active org, which follows the web app. ``/v1/me`` only has the
+    personal org, so ``whoami`` printed that while every request went to the
+    active org (sandbox, 20 Dec 2026: "Org: Beakr" while requests went to
+    another org the web app had switched to). None when the API does not
+    answer the second, so ``whoami`` still works against an older API.
+    """
+    from beakr_cli.sdk import get_sdk
+
+    with get_sdk() as sdk:
+        data = sdk.me.get()
+        try:
+            active = sdk.me.active_org()
+        except Exception:
+            active = None
+    return data, active if isinstance(active, dict) else None
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -86,9 +108,12 @@ def _pick_project() -> dict[str, Any]:
     return {"project_id": project_id, "name": project_name}
 
 
-def _identity_line(data: dict[str, Any]) -> tuple[str, str]:
+def _identity_line(
+    data: dict[str, Any], active_org: dict[str, Any] | None = None
+) -> tuple[str, str]:
+    """Who is signed in, and the org requests act in (the personal org if unknown)."""
     user = data.get("user", data)
-    org = data.get("personal_org", data)
+    org = active_org or data.get("personal_org", data)
     identity = user.get("display_name") or user.get("primary_email") or "unknown"
     org_name = org.get("name") or org.get("slug") or "unknown"
     return identity, org_name
@@ -501,7 +526,7 @@ def _whoami(json_out: bool) -> None:
     from beakr_cli.errors import exit_code_for
 
     try:
-        data = _me()
+        data, active_org = _me_and_active_org()
     except Exception as exc:
         err_console.print(f"Failed: {exc}", markup=False)
         # The CLI's usual codes: an expired, revoked or missing credential is 3
@@ -514,9 +539,16 @@ def _whoami(json_out: bool) -> None:
     base_url = resolve_base_url()
     scope_project = os.environ.get("BEAKR_PROJECT_ID") or config.get("project_id")
     if json_out:
-        print_json({**data, **org_override.report(base_url), "project_scope": scope_project})
+        print_json(
+            {
+                **data,
+                "active_org": active_org,
+                **org_override.report(base_url),
+                "project_scope": scope_project,
+            }
+        )
         return
-    identity, org_name = _identity_line(data)
+    identity, org_name = _identity_line(data, active_org)
     console.print(f"User:  {identity}", markup=False)
     console.print(f"Org:   {org_name}", markup=False)
     org_line = org_override.describe(base_url)

@@ -213,6 +213,22 @@ def _connections(*rows: dict, notion: tuple[str, str | None] | None = None) -> r
         (f"https://www.notion.so/{NOTION_ID}", NOTION_DASHED, "page", None),
         (f"https://www.notion.so/acme/{NOTION_ID.upper()}?pvs=4", NOTION_DASHED, "page", None),
         (f"https://acme.notion.site/{NOTION_DASHED}", NOTION_DASHED, "page", None),
+        # Notion's web app now opens and copies app.notion.com links; they were
+        # refused as "not a Notion link" (sandbox QA, 20 Dec 2026).
+        (f"https://app.notion.com/p/{NOTION_ID}", NOTION_DASHED, "page", None),
+        (
+            f"https://app.notion.com/p/Assay-Handbook-{NOTION_ID}",
+            NOTION_DASHED,
+            "page",
+            "Assay Handbook",
+        ),
+        (f"https://www.notion.com/acme/{NOTION_ID}?pvs=4", NOTION_DASHED, "page", None),
+        (
+            f"https://app.notion.com/p/{NOTION_ID}?v={VIEW_ID}",
+            NOTION_DASHED,
+            "database",
+            None,
+        ),
         (
             f"https://www.notion.so/acme/Runs-{NOTION_ID}?v={VIEW_ID}",
             NOTION_DASHED,
@@ -236,6 +252,13 @@ def test_a_notion_link_names_its_page_or_database(url, item_id, item_type, name)
         item_type,
         name,
     )
+
+
+def test_a_link_on_a_look_alike_host_is_not_read_as_notion():
+    with pytest.raises(SourceLinkError):
+        parse_source_link(f"https://notion.com.example.org/p/{NOTION_ID}")
+    with pytest.raises(SourceLinkError):
+        parse_source_link(f"https://evilnotion.com/p/{NOTION_ID}")
 
 
 def test_a_notion_database_link_keeps_its_saved_view():
