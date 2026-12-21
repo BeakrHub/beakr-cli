@@ -181,6 +181,11 @@ Each release lists the public API changes it supports, taken from the API change
 - `beakr sources attach` takes Notion links on `notion.com`
   (`https://app.notion.com/p/...`), which Notion's web app now copies, as it
   takes `notion.so` links.
+- The Sources list of `beakr kb` and `beakr mcp` labels words an agent or
+  another program supplied "Added by an agent:", as the engine marks them
+  (`by_agent` beside `excerpt_kind: person`). `beakr kb cat` and `sources`
+  printed them in quotation marks, as the source's own words, and `beakr mcp`
+  as "Added by a person".
 - The `research` tool of `beakr mcp` takes `web_search` only as true or false.
   A string such as `"yes"` or `"true"`, or a number, is refused before any
   request, as the API refuses it with `invalid_web_search`; it used to be read

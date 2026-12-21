@@ -62,7 +62,7 @@ from beakr_cli.research_modes import HAVE_HELP, MODE_HELP, WEB_HELP, researched
 from beakr_cli.revision_view import revision_writer
 from beakr_cli.scope import get_personal_project_id, scope_params
 from beakr_cli.sdk import get_sdk
-from beakr_cli.source_records import with_read_call
+from beakr_cli.source_records import with_agent_mark, with_read_call
 from beakr_cli.terminal_text import visible
 
 app = typer.Typer(
@@ -732,7 +732,7 @@ def _print_door_result(
         # MCP tools' default list leaves them out: a sections reply listed every hit
         # page again, a third of the reply. Documents keep their excerpt and command.
         sources = [
-            with_read_call(public_source(r), r)
+            with_agent_mark(with_read_call(public_source(r), r), r)
             for r in result.get("sources") or []
             if isinstance(r, dict) and not _page_named_in(r, content)
         ]
