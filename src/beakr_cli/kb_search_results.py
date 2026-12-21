@@ -90,6 +90,73 @@ def _by_field(named: re.Match[str], within: str) -> str:
     return f"{named['said']}beakr kb search {shell_word(name)} --card {named['card']}{within}]"
 
 
+#: The notice under a ``sections`` hit that shows only some of its rows, naming the two calls
+#: that read on. A current server gives the hit's own arguments as JSON; an older one gave
+#: placeholders (``search {query, page}``, or ``find`` before that).
+_READ_ON = re.compile(
+    r"(?P<said>; )(?:search|find) \{query: (?P<query>\"(?:[^\"\\]|\\.)*\"), "
+    r"page: \"(?P<page>[0-9a-f-]{36})\"\} ranks the rest, "
+    r"cat \{page: \"[0-9a-f-]{36}\", section_id: (?P<section>\"(?:[^\"\\]|\\.)*\")\} "
+    r"reads them all\]$"
+)
+_READ_ON_PLACEHOLDERS = re.compile(
+    r"(?P<said>; )(?:search|find) \{query, page\} ranks the rest, "
+    r"cat \{page, section_id\} reads them all\]$"
+)
+#: The line closing a ``sections`` hit: ``page_id: <id>  section_id: <id>`` for a page's first
+#: hit, ``section_id: <id>`` for another section of the same page.
+_HIT_IDS = re.compile(r"^\s*(?:page_id: (?P<page>\S+)\s+)?section_id: (?P<section>\S+)\s*$")
+
+
+def sections_shell_lines(text: str, *, query: str | None, project: str | None = None) -> str:
+    """A ``sections`` reply with its read-on notices spelled as the commands that run.
+
+    ROOT CAUSE (sandbox QA, 20 Dec 2026): ``beakr kb sections`` printed the notice's MCP calls
+    (``search {query, page} ranks the rest``), which a terminal cannot run. A notice naming
+    the hit's page, section and query is rewritten from those; an older server's placeholders
+    are filled from the ids the hit closes with and the query this command was given.
+    """
+    within = f" --project {shell_word(project)}" if project else ""
+    lines = text.split("\n")
+    pending: list[int] = []
+    page = None
+
+    def commands(words: str, card: str, section: str) -> str:
+        return (
+            f"beakr kb search {shell_word(words)} --card {card}{within} ranks the rest, "
+            f"beakr kb cat {card} --section-id {shell_word(section)}{within} reads them all]"
+        )
+
+    for at, line in enumerate(lines):
+        named = _READ_ON.search(line)
+        if named:
+            try:
+                words, section = json.loads(named["query"]), json.loads(named["section"])
+            except ValueError:
+                continue
+            if isinstance(words, str) and isinstance(section, str):
+                lines[at] = (
+                    line[: named.start()] + named["said"] + commands(words, named["page"], section)
+                )
+            continue
+        if query is not None and _READ_ON_PLACEHOLDERS.search(line):
+            pending.append(at)
+            continue
+        ids = _HIT_IDS.match(line)
+        if ids:
+            page = ids["page"] or page
+            for waiting in pending:
+                placeholder = _READ_ON_PLACEHOLDERS.search(lines[waiting])
+                if page and placeholder and query is not None:
+                    lines[waiting] = (
+                        lines[waiting][: placeholder.start()]
+                        + placeholder["said"]
+                        + commands(query, page, ids["section"])
+                    )
+            pending = []
+    return "\n".join(lines)
+
+
 def shell_result(result: dict[str, Any], *, project: str | None = None) -> dict[str, Any]:
     """The reply with :func:`shell_lines` applied to its text."""
     text = shell_lines(result_text(result), project=project)
@@ -139,4 +206,10 @@ def _from_lines(text: str) -> Iterator[dict[str, Any]]:
             yield {**blank, "need": need, "address": fact["address"], "value": fact["text"]}
 
 
-__all__ = ["print_records", "result_fields", "shell_lines", "shell_result"]
+__all__ = [
+    "print_records",
+    "result_fields",
+    "sections_shell_lines",
+    "shell_lines",
+    "shell_result",
+]

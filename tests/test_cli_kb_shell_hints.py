@@ -846,3 +846,87 @@ def test_every_kb_command_that_prints_the_doors_text_translates_its_next_steps(
         )
     for command in printed_commands(out):
         parse_command(command)
+
+
+#: A sections reply as the engine prints it: a page's first hit closes with its page and
+#: section ids, another section of the same page with its section id.
+def _sections_reply(first_notice: str, second_notice: str) -> dict[str, Any]:
+    text = (
+        "2 section result(s) across 1 page(s) for: 'ferry timetable'\n\n"
+        "1. [[Harbor lease]] › Findings {{wiki:harbor:sec_findings}}\n"
+        "   ## Findings\n"
+        f"   {first_notice}\n\n"
+        "   - **2026-03-01** · result · The ferry timetable slipped.\n"
+        f"   page_id: {PAGE}  section_id: sec_findings\n"
+        "\n   2. also § Facts {{wiki:harbor:sec_facts}}\n"
+        f"      {second_notice}\n"
+        "      | Ferry | 3 | 2024 | |\n"
+        "      section_id: sec_facts"
+    )
+    return {"content": [{"type": "text", "text": text}], "outcome": {"status": "success"}}
+
+
+@respx.mock
+def test_kb_sections_names_the_commands_that_read_on_in_a_section() -> None:
+    # ROOT CAUSE (sandbox QA, 20 Dec 2026): a hit that showed only some of its rows printed
+    # the server's MCP calls, "search {query, page} ranks the rest", which no terminal runs.
+    # A current server names the hit's page, section and query in the notice.
+    first = (
+        '[1 of 7 rows shown, best match first; search {query: "ferry timetable", '
+        f'page: "{PAGE}"}} ranks the rest, cat {{page: "{PAGE}", section_id: "sec_findings"}} '
+        "reads them all]"
+    )
+    second = first.replace("sec_findings", "sec_facts").replace("1 of 7", "1 of 4")
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_sections_reply(first, second))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable", "--project", PROJECT])
+
+    assert result.exit_code == 0, result.output
+    assert "{query" not in result.stdout and "{page" not in result.stdout
+    assert (
+        f"[1 of 7 rows shown, best match first; beakr kb search 'ferry timetable' --card {PAGE} "
+        f"--project {PROJECT} ranks the rest, beakr kb cat {PAGE} --section-id sec_findings "
+        f"--project {PROJECT} reads them all]"
+    ) in result.stdout
+    assert f"beakr kb cat {PAGE} --section-id sec_facts --project {PROJECT}" in result.stdout
+    for command in printed_commands(result.stdout):
+        if command.startswith("beakr kb"):
+            parse_command(command)
+
+
+@pytest.mark.parametrize("name", ["search", "find"])
+@respx.mock
+def test_kb_sections_fills_an_older_servers_placeholders_from_the_hit(name: str) -> None:
+    notice = (
+        f"[1 of 7 rows shown, best match first; {name} {{query, page}} ranks the rest, "
+        "cat {page, section_id} reads them all]"
+    )
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_sections_reply(notice, notice))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable"])
+
+    assert result.exit_code == 0, result.output
+    assert "{query, page}" not in result.stdout
+    assert (
+        f"beakr kb search 'ferry timetable' --card {PAGE} ranks the rest, "
+        f"beakr kb cat {PAGE} --section-id sec_findings reads them all]"
+    ) in result.stdout
+    assert f"beakr kb cat {PAGE} --section-id sec_facts reads them all]" in result.stdout
+
+
+@respx.mock
+def test_kb_sections_json_is_the_servers_reply() -> None:
+    reply = _sections_reply(
+        "[1 of 7 rows shown, best match first; search {query, page} "
+        "ranks the rest, cat {page, section_id} reads them all]",
+        "x",
+    )
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=Response(200, json=reply))
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable", "--json"])
+
+    assert json.loads(result.stdout) == reply
