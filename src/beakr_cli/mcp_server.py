@@ -27,7 +27,7 @@ from beakr_cli.mcp_render import (
 )
 from beakr_cli.mcp_tools_platform import PageLimit, _project_by_name_or_id
 from beakr_cli.mcp_workspace import connected_line as _connected_line
-from beakr_cli.source_records import with_read_call
+from beakr_cli.source_records import with_agent_mark, with_read_call
 from beakr_cli.updates import (
     CHECK_OFF,
     box_line,
@@ -559,6 +559,8 @@ def _show_excerpts_by_origin(item: dict, source: dict) -> None:
                 kind = "description"
             if kind in mcp_render.EXCERPT_LABELS:
                 shown["excerpt_kind"] = kind
+    # An agent's words keep the mark that tells them from a person's.
+    with_agent_mark(item, source)
 
 
 def _wiki_result(result: dict) -> dict:
