@@ -17,7 +17,7 @@ from beakr_sdk.resources.knowledge import result_text
 
 from beakr_cli import tool_surface
 from beakr_cli.kb_fact_lines import ROW_OR_LINE
-from beakr_cli.kb_shell_commands import shell_word
+from beakr_cli.kb_shell_commands import Unprintable, option_word, positional_word
 from beakr_cli.kb_shell_hints import shell_hint
 from beakr_cli.output import err_console
 from beakr_cli.terminal_text import visible
@@ -51,7 +51,7 @@ _SHELL_TERMS = (
 def shell_lines(text: str, *, project: str | None = None) -> str:
     """The reply with its advice in shell terms. ``project`` is the ``--project`` the search
     was given, which opening one of its results needs too."""
-    within = f" --project {shell_word(project)}" if project else ""
+    within = f" {option_word('--project', project)}" if project else ""
     out = []
     for line in text.split("\n"):
         if line.startswith("["):
@@ -67,7 +67,7 @@ def shell_lines(text: str, *, project: str | None = None) -> str:
             )
         elif line.startswith("-- [") and " also states: " in line:
             # A terminal cannot run the MCP call the trailer names (sandbox QA, 20 Dec 2026).
-            line = _BY_FIELD.sub(lambda named: _by_field(named, within), line)
+            line = _BY_FIELD.sub(lambda named: _by_field(named, project), line)
         elif line.startswith("No line matched."):
             # The commands to try, holding the words this search was given.
             line = shell_hint(line)
@@ -80,14 +80,108 @@ def shell_lines(text: str, *, project: str | None = None) -> str:
     return "\n".join(out)
 
 
-def _by_field(named: re.Match[str], within: str) -> str:
+def _command(path: str, positional: str, options: list[tuple[str, str]]) -> str:
+    """``beakr <path> <positional> <options>``, every value guarded as the hint builders do.
+
+    A value that opens with a dash would be read as an option when the hint is pasted: an
+    option's value is joined to its flag with ``=``, and such a positional goes last, after
+    ``--`` (``kb_shell_commands.positional_word``). Raises ``Unprintable`` for a value holding
+    a character a terminal hides.
+    """
+    word = positional_word(positional)
+    flags = " ".join(option_word(flag, value) for flag, value in options)
+    if word.startswith("-- "):
+        return f"beakr {path} {flags} {word}"
+    return f"beakr {path} {word} {flags}"
+
+
+def _scoped(options: list[tuple[str, str]], project: str | None) -> list[tuple[str, str]]:
+    return [*options, ("--project", project)] if project else options
+
+
+def _by_field(named: re.Match[str], project: str | None) -> str:
     try:
         name = json.loads(named["name"])
     except ValueError:
         return named[0]
     if not isinstance(name, str):
         return named[0]
-    return f"{named['said']}beakr kb search {shell_word(name)} --card {named['card']}{within}]"
+    try:
+        command = _command("kb search", name, _scoped([("--card", named["card"])], project))
+    except Unprintable:
+        return named[0]
+    return f"{named['said']}{command}]"
+
+
+#: The notice under a ``sections`` hit that shows only some of its rows, naming the two calls
+#: that read on. A current server gives the hit's own arguments as JSON; an older one gave
+#: placeholders (``search {query, page}``, or ``find`` before that).
+_READ_ON = re.compile(
+    r"(?P<said>; )(?:search|find) \{query: (?P<query>\"(?:[^\"\\]|\\.)*\"), "
+    r"page: \"(?P<page>[0-9a-f-]{36})\"\} ranks the rest, "
+    r"cat \{page: \"[0-9a-f-]{36}\", section_id: (?P<section>\"(?:[^\"\\]|\\.)*\")\} "
+    r"reads them all\]$"
+)
+_READ_ON_PLACEHOLDERS = re.compile(
+    r"(?P<said>; )(?:search|find) \{query, page\} ranks the rest, "
+    r"cat \{page, section_id\} reads them all\]$"
+)
+#: The line closing a ``sections`` hit: ``page_id: <id>  section_id: <id>`` for a page's first
+#: hit, ``section_id: <id>`` for another section of the same page.
+_HIT_IDS = re.compile(
+    r"^\s*(?:page_id: (?P<page>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+    r"\s+)?section_id: (?P<section>\S+)\s*$"
+)
+
+
+def sections_shell_lines(text: str, *, query: str | None, project: str | None = None) -> str:
+    """A ``sections`` reply with its read-on notices spelled as the commands that run.
+
+    ROOT CAUSE (sandbox QA, 20 Dec 2026): ``beakr kb sections`` printed the notice's MCP calls
+    (``search {query, page} ranks the rest``), which a terminal cannot run. A notice naming
+    the hit's page, section and query is rewritten from those; an older server's placeholders
+    are filled from the ids the hit closes with and the query this command was given.
+    """
+    lines = text.split("\n")
+    pending: list[int] = []
+    page = None
+
+    def commands(words: str, card: str, section: str) -> str | None:
+        """The two commands, or None when a value cannot be printed (the notice stays)."""
+        try:
+            search = _command("kb search", words, _scoped([("--card", card)], project))
+            cat = _command("kb cat", card, _scoped([("--section-id", section)], project))
+        except Unprintable:
+            return None
+        return f"{search} ranks the rest, {cat} reads them all]"
+
+    for at, line in enumerate(lines):
+        named = _READ_ON.search(line)
+        if named:
+            try:
+                words, section = json.loads(named["query"]), json.loads(named["section"])
+            except ValueError:
+                continue
+            if isinstance(words, str) and isinstance(section, str):
+                spelled = commands(words, named["page"], section)
+                if spelled is not None:
+                    lines[at] = line[: named.start()] + named["said"] + spelled
+            continue
+        if query is not None and _READ_ON_PLACEHOLDERS.search(line):
+            pending.append(at)
+            continue
+        ids = _HIT_IDS.match(line)
+        if ids:
+            page = ids["page"] or page
+            for waiting in pending:
+                placeholder = _READ_ON_PLACEHOLDERS.search(lines[waiting])
+                spelled = commands(query, page, ids["section"]) if page and query else None
+                if placeholder and spelled is not None:
+                    lines[waiting] = (
+                        lines[waiting][: placeholder.start()] + placeholder["said"] + spelled
+                    )
+            pending = []
+    return "\n".join(lines)
 
 
 def shell_result(result: dict[str, Any], *, project: str | None = None) -> dict[str, Any]:
@@ -139,4 +233,10 @@ def _from_lines(text: str) -> Iterator[dict[str, Any]]:
             yield {**blank, "need": need, "address": fact["address"], "value": fact["text"]}
 
 
-__all__ = ["print_records", "result_fields", "shell_lines", "shell_result"]
+__all__ = [
+    "print_records",
+    "result_fields",
+    "sections_shell_lines",
+    "shell_lines",
+    "shell_result",
+]

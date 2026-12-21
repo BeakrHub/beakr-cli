@@ -199,6 +199,9 @@ Each release lists the public API changes it supports, taken from the API change
 - In `beakr kb search`, the "also states" line ends with the `beakr kb search
   ... --card` command that opens a card's rows by field name, not the MCP call.
   `beakr kb search --help` shows the `[cut: ...]` marker it explains.
+- `beakr kb sections`: a section that shows only some of its rows says how to
+  read on with the `beakr kb search ... --card` and `beakr kb cat ...
+  --section-id` commands for that section, not the MCP calls.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

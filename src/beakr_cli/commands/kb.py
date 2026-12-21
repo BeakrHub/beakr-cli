@@ -33,7 +33,12 @@ from beakr_cli.kb_fact_lines import (
     row_addresses,
     short_id,
 )
-from beakr_cli.kb_search_results import print_records, shell_lines, shell_result
+from beakr_cli.kb_search_results import (
+    print_records,
+    sections_shell_lines,
+    shell_lines,
+    shell_result,
+)
 from beakr_cli.kb_shell_hints import DoorCall, next_lines, shell_acknowledgement, shell_reply
 from beakr_cli.knowledge_door import SEARCH, ask, error_code
 from beakr_cli.output import (
@@ -724,6 +729,11 @@ def _print_door_result(
         content = result_text(result)
         if command == "cat" and arguments.get("row"):
             content = shell_lines(content, project=scope)
+        if command == "sections":
+            query = arguments.get("query")
+            content = sections_shell_lines(
+                content, query=query if isinstance(query, str) else None, project=scope
+            )
         if outline and not isinstance(result.get("outline"), dict):
             # An engine that answers with the outline as JSON text; a current one
             # sends it as text in `content`, which is printed as it is.
