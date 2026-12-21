@@ -8,6 +8,12 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
+- `filed_by` on proposals (the proposals routes, and `proposal`/`proposals` in a
+  `POST /v1/knowledge/wiki/command` write reply) no longer carries `credential`,
+  the id of the sign-in or API key the proposal came through. `client`, `agent`,
+  `run` and `text` still say what filed it.
+- `POST /v1/knowledge/wiki/command` `search`: a result from a Findings section
+  gives the finding's date in `when`; it was null, with the date only in `value`.
 - Source records say when an agent supplied a cited passage. In `sources[]` of
   `POST /v1/knowledge/wiki/command` and of research answers, `evidence` and each
   `excerpts[]` item carry `by_agent: true` beside `excerpt_kind: person` when the
