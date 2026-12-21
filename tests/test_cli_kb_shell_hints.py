@@ -930,3 +930,105 @@ def test_kb_sections_json_is_the_servers_reply() -> None:
     result = runner.invoke(app, ["kb", "sections", "ferry timetable", "--json"])
 
     assert json.loads(result.stdout) == reply
+
+
+def _read_on(query: str, section: str = "sec_findings") -> str:
+    return (
+        f"[1 of 7 rows shown, best match first; search {{query: {json.dumps(query)}, "
+        f'page: "{PAGE}"}} ranks the rest, cat {{page: "{PAGE}", '
+        f"section_id: {json.dumps(section)}}} reads them all]"
+    )
+
+
+def _commands_in(line: str) -> list[str]:
+    """The two commands a rewritten read-on notice names."""
+    said = line.split("best match first; ", 1)[1].removesuffix(" reads them all]")
+    return said.split(" ranks the rest, ")
+
+
+@pytest.mark.parametrize(
+    ("query", "section"),
+    [
+        ("-v ferry", "sec_findings"),
+        ("--project x", "sec_findings"),
+        ("ferry", "--project x"),
+        ("ferry", "-s"),
+    ],
+)
+@respx.mock
+def test_a_read_on_value_that_opens_with_a_dash_stays_a_value(query: str, section: str) -> None:
+    # Security review of #297: the query and section id came from the server and were pasted
+    # into the command as plain words, so one that opened with a dash (a query of
+    # "--project x") would be read as an option and run the command somewhere else.
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_sections_reply(_read_on(query, section), "x"))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "--project", PROJECT, "--", query])
+
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.stdout.splitlines() if "rows shown" in row)
+    search, cat = _commands_in(line)
+    assert parse_command(search) == (
+        "kb search",
+        {"query": (query,), "card": PAGE, "project": PROJECT},
+    )
+    assert parse_command(cat) == (
+        "kb cat",
+        {"page": PAGE, "section_id": section, "project": PROJECT},
+    )
+
+
+@respx.mock
+def test_an_older_servers_notice_keeps_a_dashed_query_a_value() -> None:
+    notice = (
+        "[1 of 7 rows shown, best match first; search {query, page} ranks the rest, "
+        "cat {page, section_id} reads them all]"
+    )
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_sections_reply(notice, notice))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "--", "--project x"])
+
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.stdout.splitlines() if "rows shown" in row)
+    search, _ = _commands_in(line)
+    assert parse_command(search) == ("kb search", {"query": ("--project x",), "card": PAGE})
+
+
+@pytest.mark.parametrize("name", ["-80 C storage", "--project x"])
+@respx.mock
+def test_an_also_states_field_name_that_opens_with_a_dash_stays_a_value(name: str) -> None:
+    # The same review: the "also states" trailer's field name is the organization's text.
+    text = (
+        "== rent  (1 cards; one fact per line, best first)\n"
+        f"[aaaaaaaa:9c41d07be2] Harbor lease › Annual rent: $5\n"
+        f"-- [{PAGE[:8]}] Harbor lease also states: x "
+        f'[open by field name: search {{query: {json.dumps(name)}, page: "{PAGE}"}}]'
+    )
+    reply = {"content": [{"type": "text", "text": text}], "outcome": {"status": "success"}}
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=Response(200, json=reply))
+
+    result = runner.invoke(app, ["kb", "search", "rent", "--project", PROJECT])
+
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.stdout.splitlines() if "open by field name" in row)
+    command = line.split("[open by field name: ", 1)[1].removesuffix("]")
+    assert parse_command(command) == (
+        "kb search",
+        {"query": (name,), "card": PAGE, "project": PROJECT},
+    )
+
+
+@respx.mock
+def test_a_read_on_value_a_terminal_would_hide_leaves_the_notice_as_written() -> None:
+    notice = _read_on("ferry\u202etimetable")
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_sections_reply(notice, "x"))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry"])
+
+    assert result.exit_code == 0, result.output
+    assert "beakr kb search" not in result.stdout
