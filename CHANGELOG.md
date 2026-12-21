@@ -202,6 +202,11 @@ Each release lists the public API changes it supports, taken from the API change
 - `beakr kb sections`: a section that shows only some of its rows says how to
   read on with the `beakr kb search ... --card` and `beakr kb cat ...
   --section-id` commands for that section, not the MCP calls.
+- `beakr kb sections` names the `beakr kb cat ... --section-id` and `beakr kb
+  sources` commands, with `--project` when the command had one, where it named
+  MCP calls: over a cut selection and its "Not shown" list, in a hit cut to fit,
+  in the documents legend and in the closing line. `beakr kb grep`'s closing
+  line does the same. `--json` still prints the server's reply unchanged.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

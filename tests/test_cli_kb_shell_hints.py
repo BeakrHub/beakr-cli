@@ -27,6 +27,7 @@ import respx
 from httpx import Response
 from typer.testing import CliRunner
 
+from beakr_cli.kb_search_results import closing_shell_lines
 from beakr_cli.kb_shell_commands import COMMANDS, Unprintable
 from beakr_cli.kb_shell_hints import (
     DoorCall,
@@ -1032,3 +1033,137 @@ def test_a_read_on_value_a_terminal_would_hide_leaves_the_notice_as_written() ->
 
     assert result.exit_code == 0, result.output
     assert "beakr kb search" not in result.stdout
+
+
+#: A sections reply cut to fit, closed as the engine closes it for an outside caller: the
+#: statement over the selection, a hit cut to its first lines, the "Not shown" list, the
+#: legend's overflow and the footer (kb_read_v2/sections_reply.py, sections_compact.py).
+def _closed_sections_reply(section: str = "sec_findings") -> dict[str, Any]:
+    text = (
+        "3 section result(s) across 2 page(s) for: 'ferry timetable'\n"
+        "Showing the top 1 of these 3 results (cut to fit the response budget). Search returns "
+        "one ranked selection of at most 20 sections and does not page: the 2 not shown are "
+        'listed under "Not shown" with the ids that open each one '
+        "(cat {page: <page_id>, section_id: <section_id>}).\n\n"
+        "1. [[Harbor lease]] › Findings [match: strong]\n"
+        "   ## Findings\n"
+        "   Read a hit with cat {page, section_id}: a line the organization wrote.\n"
+        "   [4 more lines of this hit not shown; read the section with "
+        f"cat {{page: {PAGE}, section_id: {section}}}]\n"
+        f"   page_id: {PAGE}  section_id: {section}\n\n"
+        "Not shown (2 lower-ranked results; open one with "
+        "cat {page: <page_id>, section_id: <section_id>}):\n"
+        f"  2. Harbor lease › Facts  page_id: {PAGE}  section_id: sec_facts\n\n"
+        "Documents these sections cite:\n"
+        "  #harbor › message 2026-03-01 09:00 UTC  (2 cited passages)\n"
+        "  (+3 more documents; sources {page} lists every document a page cites)\n\n"
+        "Read a hit with cat {page, section_id}: it prints the section's text with each "
+        "citation as a readable reference, and a long section is cut with the call that "
+        "continues it. These hits cite connected items (messages, notes, tickets), not stored "
+        "files: sources {page} lists every passage a page cites and how to open each one."
+    )
+    return {"content": [{"type": "text", "text": text}], "outcome": {"status": "success"}}
+
+
+@respx.mock
+def test_kb_sections_spells_the_reads_its_closing_notices_name_as_commands() -> None:
+    # ROOT CAUSE (sandbox QA, 21 Dec 2026): after #297, `beakr kb sections` still printed the
+    # server's MCP calls over its "Not shown" list and in its footer ("cat {page: <page_id>,
+    # section_id: <section_id>}", "Read a hit with cat {page, section_id}"), which no terminal
+    # runs. The server writes them for every outside caller; the CLI spells them for a shell.
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_closed_sections_reply())
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable", "--project", PROJECT])
+
+    assert result.exit_code == 0, result.output
+    out = result.stdout
+    open_one = f"`beakr kb cat <page_id> --section-id <section_id> --project {PROJECT}`"
+    assert f"with the ids that open each one ({open_one})." in out
+    assert f"Not shown (2 lower-ranked results; open one with {open_one}):" in out
+    assert (
+        "[4 more lines of this hit not shown; read the section with "
+        f"beakr kb cat {PAGE} --section-id sec_findings --project {PROJECT}]"
+    ) in out
+    assert f"(+3 more documents; `beakr kb sources <page> --project {PROJECT}` lists" in out
+    assert (
+        f"Read a hit with `beakr kb cat <page> --section-id <section_id> --project {PROJECT}`: "
+        "it prints"
+    ) in out
+    assert f"`beakr kb sources <page> --project {PROJECT}` lists every passage" in out
+    # A hit's own text is the organization's, printed as written even when it reads like one.
+    assert "   Read a hit with cat {page, section_id}: a line the organization wrote." in out
+    assert [line for line in out.splitlines() if MCP_CALL.search(line)] == [
+        "   Read a hit with cat {page, section_id}: a line the organization wrote."
+    ]
+    for command in printed_commands(out):
+        if command.startswith("beakr kb"):
+            assert parse_command(command)[1]["project"] == PROJECT
+
+
+@pytest.mark.parametrize("section", ["-s", "--project x"])
+@respx.mock
+def test_a_cut_hits_section_id_that_opens_with_a_dash_stays_a_value(section: str) -> None:
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_closed_sections_reply(section.replace(" ", "_")))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable", "--project", PROJECT])
+
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.stdout.splitlines() if "of this hit not shown" in row)
+    command = line.split("read the section with ", 1)[1].removesuffix("]")
+    assert parse_command(command) == (
+        "kb cat",
+        {"page": PAGE, "section_id": section.replace(" ", "_"), "project": PROJECT},
+    )
+
+
+@respx.mock
+def test_a_cut_hits_section_id_a_terminal_would_hide_leaves_the_notice_as_written() -> None:
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(
+        return_value=Response(200, json=_closed_sections_reply("sec\u202efindings"))
+    )
+
+    result = runner.invoke(app, ["kb", "sections", "ferry timetable"])
+
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.stdout.splitlines() if "of this hit not shown" in row)
+    assert "beakr kb cat" not in line
+
+
+def test_a_closing_notice_keeps_a_dashed_project_a_value() -> None:
+    text = closing_shell_lines(
+        "Not shown (1 lower-ranked result; open one with "
+        "cat {page: <page_id>, section_id: <section_id>}):",
+        command="sections",
+        project="--all",
+    )
+
+    (command,) = printed_commands(text)
+    assert parse_command(command) == (
+        "kb cat",
+        {"page": "1", "section_id": "1", "project": "--all"},
+    )
+
+
+@respx.mock
+def test_kb_grep_spells_its_footer_as_the_command_that_reads_a_hit() -> None:
+    # The same QA run: `kb grep` closed with the door's ticked spelling of the call.
+    text = (
+        f"[[Harbor lease]] › Findings  page_id: {PAGE}  section_id: sec_findings\n"
+        "  The ferry timetable slipped.\n\n"
+        "Read a hit with `cat <page> section_id=<id>`. Cite a hit with the reference on its "
+        "address line (Page Title › Section), or with the reference after `cites:` for that "
+        "exact claim."
+    )
+    reply = {"content": [{"type": "text", "text": text}], "outcome": {"status": "success"}}
+    respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=Response(200, json=reply))
+
+    result = runner.invoke(app, ["kb", "grep", "ferry", "--project", PROJECT])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"Read a hit with `beakr kb cat <page> --section-id <id> --project {PROJECT}`. Cite"
+    ) in result.stdout

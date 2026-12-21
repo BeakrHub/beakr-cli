@@ -17,7 +17,7 @@ from beakr_sdk.resources.knowledge import result_text
 
 from beakr_cli import tool_surface
 from beakr_cli.kb_fact_lines import ROW_OR_LINE
-from beakr_cli.kb_shell_commands import Unprintable, option_word, positional_word
+from beakr_cli.kb_shell_commands import DoorCall, Unprintable, option_word, positional_word
 from beakr_cli.kb_shell_hints import shell_hint
 from beakr_cli.output import err_console
 from beakr_cli.terminal_text import visible
@@ -134,6 +134,70 @@ _HIT_IDS = re.compile(
 )
 
 
+#: The lines a ``sections`` or ``grep`` reply closes with that name a read the way an MCP client
+#: makes it (``cat {page: <page_id>, section_id: <section_id>}``, ``sources {page}``). Each is
+#: one of the server's own sentences, matched whole from its first word, so a hit's text is never
+#: read for a call: the engine's ``kb_read_v2/sections_reply.py`` (the statement over a cut
+#: selection, the "Not shown" heading, the legend's overflow), ``sections_compact.py`` (the
+#: footer, the closest-in-meaning fallback) and ``grep.py`` (its footer).
+_CLOSING_NOTICES = (
+    re.compile(
+        r"^Showing the top \d+ of these \d+ results \(.+ \(cat \{page: <page_id>, "
+        r"section_id: <section_id>\}\)\.$"
+    ),
+    re.compile(
+        r"^Not shown \(\d+ lower-ranked results?; open one with "
+        r"cat \{page: <page_id>, section_id: <section_id>\}\):$"
+    ),
+    re.compile(
+        r"^  \(\+\d+ more documents?; sources \{page\} lists every document a page cites\)$"
+    ),
+    re.compile(r"^Read a hit with cat \{page, section_id\}: "),
+    re.compile(r"^Read a hit with `cat <page> section_id=<id>`\. "),
+    re.compile(
+        r"^These pages may say it in other words or not at all; read a section with "
+        r"cat \{page, section_id\} before relying on one"
+    ),
+)
+#: The notice closing a ``sections`` hit cut to fit: ``[3 more lines of this hit not shown; read
+#: the section with cat {page: <uuid>, section_id: sec_x}]``, the ids written without quotes.
+_HIT_CUT = re.compile(
+    r"^(?P<lead>\s*\[\d+ more lines? of this hit not shown; read the section with )"
+    r"cat \{page: (?P<page>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}), "
+    r"section_id: (?P<section>[^\s{}]+)\}\]$"
+)
+
+
+def closing_shell_lines(text: str, *, command: str, project: str | None = None) -> str:
+    """A ``sections`` or ``grep`` reply with the reads its notices name spelled as commands.
+
+    ROOT CAUSE (sandbox QA, 21 Dec 2026): after the read-on notice was fixed, ``beakr kb
+    sections`` still printed ``cat {page: <page_id>, section_id: <section_id>}`` over its "Not
+    shown" list and ``Read a hit with cat {page, section_id}`` in its footer, MCP calls that no
+    terminal runs. The server writes those for every outside caller, and the stdio MCP server's
+    agents do call them that way, so the CLI spells them for a terminal, in the project the
+    command ran in. Only the server's own notice lines are read (``_CLOSING_NOTICES``); every
+    value is guarded as the hint builders guard it, and a hit cut whose ids cannot be printed
+    keeps its notice as written.
+    """
+    call = DoorCall(command, {"scope": project})
+    lines = text.split("\n")
+    for at, line in enumerate(lines):
+        if any(notice.match(line) for notice in _CLOSING_NOTICES):
+            lines[at] = shell_hint(line, call)
+            continue
+        cut = _HIT_CUT.match(line)
+        if cut:
+            try:
+                read = _command(
+                    "kb cat", cut["page"], _scoped([("--section-id", cut["section"])], project)
+                )
+            except Unprintable:
+                continue
+            lines[at] = f"{cut['lead']}{read}]"
+    return "\n".join(lines)
+
+
 def sections_shell_lines(text: str, *, query: str | None, project: str | None = None) -> str:
     """A ``sections`` reply with its read-on notices spelled as the commands that run.
 
@@ -234,6 +298,7 @@ def _from_lines(text: str) -> Iterator[dict[str, Any]]:
 
 
 __all__ = [
+    "closing_shell_lines",
     "print_records",
     "result_fields",
     "sections_shell_lines",

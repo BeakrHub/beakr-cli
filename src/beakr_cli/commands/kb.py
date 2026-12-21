@@ -34,6 +34,7 @@ from beakr_cli.kb_fact_lines import (
     short_id,
 )
 from beakr_cli.kb_search_results import (
+    closing_shell_lines,
     print_records,
     sections_shell_lines,
     shell_lines,
@@ -734,6 +735,8 @@ def _print_door_result(
             content = sections_shell_lines(
                 content, query=query if isinstance(query, str) else None, project=scope
             )
+        if command in {"sections", "grep"}:
+            content = closing_shell_lines(content, command=command, project=scope)
         if outline and not isinstance(result.get("outline"), dict):
             # An engine that answers with the outline as JSON text; a current one
             # sends it as text in `content`, which is printed as it is.
