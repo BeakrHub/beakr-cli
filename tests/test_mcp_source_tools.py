@@ -142,6 +142,7 @@ async def test_the_tools_take_the_hosted_tools_arguments() -> None:
                 "reason_code",
                 "search",
                 "since",
+                "why_missing",
                 "cursor",
                 "limit",
             },
@@ -743,6 +744,39 @@ async def test_tracked_items_sends_the_filters_and_answers_one_page_with_how_to_
             f"[{hint}]",
         ]
     )
+
+
+@respx.mock
+async def test_tracked_items_says_why_a_name_is_missing_or_lists_everything_left_out():
+    _project()
+    answer = {
+        "code": "passed_over",
+        "title": "Vendor list",
+        "text": "The automatic search saw this and did not pick it. It gave no reason.",
+        "next_step": "Attach it on its own.",
+        "external_id": "conn:v1",
+    }
+    route = respx.get(f"{ONE}/missing-items").respond(json={"answer": answer, "items": []})
+    said = await mcp_tools_projects.tracked_items(PROJECT, SOURCE, why_missing=" vendor  list ")
+    assert dict(route.calls.last.request.url.params) == {"search": "vendor list"}
+    assert said == (
+        "- Vendor list [passed_over]: The automatic search saw this and did not pick it. It "
+        "gave no reason. external_id conn:v1. Attach it on its own."
+    )
+
+    route.respond(
+        json={
+            "answer": None,
+            "items": [],
+            "counts": {"passed_over": 2},
+            "names_visible": False,
+            "owner_name": "Ana",
+        }
+    )
+    said = await mcp_tools_projects.tracked_items(PROJECT, SOURCE, why_missing="*")
+    assert dict(route.calls.last.request.url.params) == {}
+    assert "2 seen by the automatic search and not picked" in said
+    assert "shown only to Ana" in said
 
 
 @respx.mock

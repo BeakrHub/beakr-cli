@@ -1661,6 +1661,40 @@
    "summary": "Disconnect an integration"
   },
   {
+   "action": "explain-missing-items",
+   "anonymous": false,
+   "area": "integrations",
+   "body": null,
+   "destructive": false,
+   "method": "GET",
+   "op": "GET /v1/projects/{project_id}/sources/{attachment_id}/missing-items",
+   "paginated": false,
+   "path": "/v1/projects/{project_id}/sources/{attachment_id}/missing-items",
+   "path_params": [
+    {
+     "name": "project_id",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "attachment_id",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "query": [
+    {
+     "description": "The name of the item you expected, or part of it (case-insensitive).",
+     "name": "search",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "response": "json",
+   "scope": "projects:read",
+   "summary": "Explain what a source left out"
+  },
+  {
    "action": "get-history-import-status",
    "anonymous": false,
    "area": "integrations",
