@@ -1431,6 +1431,7 @@ async def tracked_items(
     since: str | None = None,
     cursor: str = "",
     limit: PageLimit = MAX_LIST_ITEMS,
+    why_missing: str | None = None,
 ) -> str | dict[str, Any]:
     """List a source's tracked items and why skipped ones were set aside (described in the
     shared surface)."""
@@ -1438,6 +1439,13 @@ async def tracked_items(
     if not attachment:
         return _error(*connected_sources.NAME_SOURCE)
     project_id = await _project_id(project)
+    missing = " ".join(str(why_missing or "").split())
+    if missing:
+        asked = {} if missing == connected_sources.ALL_MISSING else {"search": missing}
+        found = await call_api(
+            lambda sdk: connected_sources.missing_items_page(sdk, project_id, attachment, asked)
+        )
+        return connected_sources.missing_items_text(_dict(found), most=MAX_LIST_ITEMS)
     page_size, reduced = _bounded_limit(limit)
     params: dict[str, Any] = {"limit": page_size}
     given_cursor = str(cursor or "").strip()
