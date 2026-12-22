@@ -11,11 +11,12 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal
 
 from beakr_sdk.sources import public_source as _shared_public_source
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from beakr_cli import __version__, mcp_render, request_logs, tool_surface
 
 # Underscored: every public coroutine in this module is read as an MCP tool.
+from beakr_cli.knowledge_door import ask_async as _ask_async
 from beakr_cli.mcp_errors import call_api as _call_api
 from beakr_cli.mcp_knowledge_status import knowledge_notice
 from beakr_cli.mcp_render import (
@@ -26,7 +27,7 @@ from beakr_cli.mcp_render import (
 )
 from beakr_cli.mcp_tools_platform import PageLimit, _project_by_name_or_id
 from beakr_cli.mcp_workspace import connected_line as _connected_line
-from beakr_cli.source_records import with_read_call
+from beakr_cli.source_records import with_agent_mark, with_read_call
 from beakr_cli.updates import (
     CHECK_OFF,
     box_line,
@@ -43,17 +44,20 @@ _INSTRUCTIONS_TEMPLATE = (
     "Beakr is this organization's shared memory: what the team knows, decided and is "
     "working on, with the source behind every claim. It holds Knowledge (a map of cards "
     "for people, organizations, projects, decisions and events, each with dated Facts, "
-    "Connections and Findings), the original files, and live access to connected "
-    "services. Use it in both directions: read it before you answer or act on anything "
+    "Connections and Findings){services} Use it in both directions: read it before you "
+    "answer or act on anything "
     "about the organization, and write back what you learn so the next person or agent "
     "starts from it.\n\n"
-    "READ with knowledge_base, narrowest read first, and cite what you use. A fact, a "
+    "READ with knowledge_base, and cite what you use. Anything you can put in words: "
+    "command='search' with queries=[...], several needs in one call: the facts and findings "
+    "that answer, best first, each with its card, date, source and any dispute. Open a cut "
+    "line in full, with its evidence, by the call it ends with (cat {row}) before you rely "
+    "on it. One field across every card, a "
     "count, the latest or largest, a comparison: command='rows' (every card's Facts, "
     "Connections and Findings as one table, each row with its entity, entity_type, table, "
     "field, value, When and sources; filter by page_type, entity and table; view='census' "
     "for one field across every card). An exact name, id or phrase: command='grep'. "
-    "Something you can only describe: command='sections', a ranked selection of sections, "
-    "not a census; each hit is Knowledge's own text with the documents it cites. Read one "
+    "Whole passages about a topic: command='sections'. Read one "
     "section with cat {page, section_id}; walk a record with links, hover and timeline "
     "(its parties, documents and events) rather than searching again. Open the "
     "source when a deciding detail is missing. "
@@ -68,8 +72,8 @@ _INSTRUCTIONS_TEMPLATE = (
     "when it is known (deals/acme/memo.pdf \u203a p. 7), and each Sources "
     "line names where a document lives and every place cited in it: read_file with that "
     "path \u203a place or a file id opens the original there. A cited message, email, "
-    "event or comment is dated by its own time: re-read it with the exact `integrations` "
-    "call its source line gives (its url opens it for a person). Check a "
+    "event or comment is dated by its own time: re-read it with {reread} (its url opens "
+    "it for a person). Check a "
     "decisive value in the file; when the file and a card disagree, the file wins. In a "
     "code cell (Codex), print "
     "only the result's text and make one Knowledge call per cell. Where 'research' is "
@@ -147,15 +151,39 @@ def instructions(hidden: Collection[str] = ()) -> str:
             " 'context' once at the start of a task for the user's profiles, memories "
             "and skills; 'skills' to read a SKILL.md before following it."
         )
-    # A self-hosted installation leaves integrations out, and with them the tool.
-    integrations = (
-        ""
-        if "integrations" in hidden
-        else (
+    # A self-hosted installation without integrations leaves the tool out, and
+    # so does a credential that reads no connected service (Octant R6): the
+    # agent is told where else to read one, never sent to a tool it cannot see.
+    if "integrations" not in hidden:
+        services = ", the original files, and live access to connected services."
+        reread = "the exact `integrations` call its source line gives"
+        integrations = (
             " 'integrations' reads one connected service (Slack, Drive, Gmail, Jira, ...) "
             "live: command='list' for its read tools, then command='call'."
         )
-    )
+    else:
+        services = " and the original files."
+        reread = "your client's own connector for that service, if it has one"
+        if tool_surface.NOTHING_CONNECTED in hidden:
+            integrations = (
+                " Nothing is connected in Beakr that this credential may read, so Beakr's "
+                "`integrations` tool is not listed: read Slack, Drive, Gmail and other "
+                "services with your client's own connectors, if it has them. A service the "
+                "person connects in Beakr later shows the tool once the agent restarts."
+            )
+        elif tool_surface.NO_INTEGRATIONS_SCOPE in hidden:
+            # Connecting a service would not bring the tool back: no restart promise.
+            integrations = (
+                " This credential may not read connected services in Beakr (it lacks "
+                "integrations:read), so Beakr's `integrations` tool is not listed: read "
+                "Slack, Drive, Gmail and other services with your client's own connectors, "
+                "if it has them."
+            )
+        else:
+            integrations = (
+                " This Beakr reads no connected service: read Slack, Drive, Gmail and other "
+                "services with your client's own connectors, if it has them."
+            )
     # Setting a project up, where the installation lets this credential create projects.
     setup = (
         ""
@@ -168,6 +196,8 @@ def instructions(hidden: Collection[str] = ()) -> str:
     )
     return (
         _INSTRUCTIONS_TEMPLATE.replace("{integrations}", integrations)
+        .replace("{services}", services)
+        .replace("{reread}", reread)
         .replace("{start}", start)
         .replace("{setup}", setup)
     )
@@ -465,7 +495,39 @@ def _public_source(source: dict, *, citation_key: str | None = None) -> dict:
         if authors:
             public_written["authors"] = authors
         item["written_by"] = public_written
+    # The record a cited file was made from (``SourceRecord.origin_record``, R3), a
+    # link only, as the hosted ``formatting.public_source`` keeps it.
+    origin = _origin_record(source.get("origin_record"))
+    if origin is not None:
+        item["origin_record"] = origin
     return with_read_call(item, source)
+
+
+def _origin_record(value: object) -> dict | None:
+    """``{url, title?}`` when ``url`` is an http(s) link with a host and no user info."""
+    import unicodedata
+    from urllib.parse import urlsplit
+
+    if not isinstance(value, dict) or not isinstance(value.get("url"), str):
+        return None
+    url = value["url"].strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if (
+        parts.scheme.lower() not in ("http", "https")
+        or not parts.hostname
+        or "@" in parts.netloc
+        or "\\" in url
+        or any(char.isspace() or unicodedata.category(char) in ("Cc", "Cf") for char in url)
+    ):
+        return None
+    record = {"url": url}
+    title = value.get("title")
+    if isinstance(title, str) and title.strip():
+        record["title"] = " ".join(title.split())
+    return record
 
 
 def _show_excerpts_by_origin(item: dict, source: dict) -> None:
@@ -498,6 +560,8 @@ def _show_excerpts_by_origin(item: dict, source: dict) -> None:
                 kind = "description"
             if kind in mcp_render.EXCERPT_LABELS:
                 shown["excerpt_kind"] = kind
+    # An agent's words keep the mark that tells them from a person's.
+    with_agent_mark(item, source)
 
 
 def _wiki_result(result: dict) -> dict:
@@ -750,18 +814,21 @@ async def knowledge_base(
     """Read the knowledge base: the same commands Beakr's in-product agents use.
 
     Pass the command name as ``command`` and its options as a flat ``arguments``
-    object. There is no ``search`` command: use ``sections`` or ``grep``.
+    object. ``search`` (first called ``find``) is the first read for a need in words.
 
     Start with orient: a project's map (card types, what a card holds, hubs, read
     limits); without scope, the projects you can read.
 
     Find pages:
-      sections   {query, page_type?, limit?}  Semantic section search. START HERE.
+      search     {queries, page?, page_type?, limit?, per_card?}  START HERE.
+                 The facts and findings that answer each need, one per line.
+      sections   {query, page_type?, limit?}  Whole passages about a topic.
       grep       {query, mode?, context_lines?, matches_per_page?, limit?}
                  mode: text (default, literal substring), regex, semantic, history.
       ls         {parent?, page_type?, sort_by?, limit?}  sort_by: title|updated_at|created_at.
     Read:
       cat        {page, section_id?, lines?, outline?, rev?}  Prefer section_id from a hit.
+                 {row}: just the rows at these search addresses, whole, with evidence.
       hover      {page}  Type, summary, revision, counts. Cheap triage before cat.
     Graph:
       links      {page}  Backlinks.     references {page}  Links plus prose mentions.
@@ -820,12 +887,14 @@ async def knowledge_base(
         # ``include_sources: false`` and gives the hits the room; the hosted
         # server sends the same field.
         arguments = {**(arguments or {}), "include_sources": False}
+
     # check=False: a refusal the door reports in ``outcome`` is shown to the agent.
-    result = _wiki_result(
-        await _call_api(
-            lambda sdk: sdk.knowledge.relay_command(command, arguments, scope=scope, check=False)
+    async def send(name: str, given: dict[str, Any]) -> Any:
+        return await _call_api(
+            lambda sdk: sdk.knowledge.relay_command(name, given, scope=scope, check=False)
         )
-    )
+
+    result = _wiki_result(await _ask_async(send, command, arguments or {}))
     return {**result, SOURCE_MODE_KEY: sources}
 
 
@@ -954,6 +1023,18 @@ async def research(
             "what you have not seen."
         ),
     ] = None,
+    # StrictBool: pydantic's lax bool turned "yes", "true" and 1 into True, so
+    # this server searched the web on an argument the API refuses as
+    # invalid_web_search (sandbox QA W8, 20 Dec 2026). The schema is unchanged.
+    web_search: Annotated[
+        StrictBool,
+        Field(
+            description="Default false: research reads only the organization's own sources. "
+            "true also searches and reads the public web and cites each page by its address. "
+            "It runs the full researcher (up to 150 seconds) whatever quick says, and cannot "
+            "be combined with mode."
+        ),
+    ] = False,
 ) -> dict:
     """Ask a question and get a cited answer from the organization's knowledge
     base and documents.
@@ -1008,7 +1089,13 @@ async def research(
     try:
         data = await _call_api(
             lambda sdk: tool_research(
-                sdk, query, project_id=scoped, quick=quick, mode=mode or None, have=have
+                sdk,
+                query,
+                project_id=scoped,
+                quick=quick,
+                mode=mode or None,
+                have=have,
+                web_search=web_search,
             )
         )
     except (Exception, asyncio.CancelledError) as exc:
@@ -1567,6 +1654,8 @@ _projects.register(mcp)
 
 # Setting Beakr up for a person: where they stand and the guide, their own
 # connections, plan and invitations.
+from beakr_cli import mcp_tools_access as _access  # noqa: E402
 from beakr_cli import mcp_tools_account as _account  # noqa: E402
 
 _account.register(mcp)
+_access.register(mcp)

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from beakr_cli._private_api.resources.profile import Profile
     from beakr_cli._private_api.resources.project_sources import ProjectSources
     from beakr_cli._private_api.resources.setup import Billing, Setup
-    from beakr_cli._private_api.resources.usage import Trace, Usage
+    from beakr_cli._private_api.resources.usage import Trace
     from beakr_cli._private_api.resources.workflows import Workflows
 
 
@@ -57,7 +57,6 @@ class PrivateBeakr(Beakr):
     project_sources: ProjectSources[Sync]
     setup: Setup[Sync]
     trace: Trace[Sync]
-    usage: Usage[Sync]
     workflows: Workflows[Sync]
 
     def __init__(self, **kwargs: Any) -> None:
@@ -89,7 +88,6 @@ class AsyncPrivateBeakr(AsyncBeakr):
     project_sources: ProjectSources[Async]
     setup: Setup[Async]
     trace: Trace[Async]
-    usage: Usage[Async]
     workflows: Workflows[Async]
 
     def __init__(self, *, connect_timeout: float | None = None, **kwargs: Any) -> None:

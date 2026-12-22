@@ -21,6 +21,7 @@
     "connect_integration",
     "billing",
     "invitations",
+    "organizations",
     "create_project",
     "set_project_profile",
     "edit_card_type",
@@ -29,6 +30,7 @@
     "upload_files",
     "upload_status",
     "add_project_member",
+    "project_access",
     "knowledge_queue",
     "cancel_compiles",
     "cancel_sync",
@@ -55,6 +57,54 @@
     "workboard",
     "discover_tools"
   ],
+  "knowledge_search": {
+    "alias": "find",
+    "arguments": {
+      "limit": {
+        "default": 18,
+        "max": 60,
+        "type": "integer"
+      },
+      "page": {
+        "type": "string"
+      },
+      "page_type": {
+        "type": "string"
+      },
+      "per_card": {
+        "default": 3,
+        "max": 12,
+        "type": "integer"
+      },
+      "queries": {
+        "max": 8,
+        "type": "array"
+      },
+      "query": {
+        "type": "string"
+      }
+    },
+    "command": "search",
+    "open_with": {
+      "argument": "row",
+      "command": "cat"
+    },
+    "result_fields": [
+      "need",
+      "address",
+      "page_id",
+      "title",
+      "page_type",
+      "section_id",
+      "field",
+      "value",
+      "when",
+      "sources",
+      "more_sources",
+      "disputed",
+      "also_recorded"
+    ]
+  },
   "paged": [
     "list_projects",
     "skills",
@@ -104,7 +154,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read the organization's Knowledge, the first step for any question about it. Pass the command as `command`, its options as a flat `arguments` object; `scope` (a project name or id) narrows the read to one project. No `search` command.\n\nStart with orient: a project's map (card types, what a card holds, hubs, read limits); without scope, the projects you can read.\nUse the narrowest read that answers it:\n- A fact, a count, the latest or largest, a comparison, as of a date: rows, every card's Facts, Connections and Findings as one table (entity, entity_type, table, field, value or to, When, sources). Filter by page_type, entity, attribute (match: exact, similar, meaning), to; view: census for one field across every card. It holds only what was structured: 0 rows means no card states it under that name, not that it is absent: confirm a count with ls or grep.\n- An exact name, id, number or phrase: grep (output_mode files_with_matches lists every page with the term, count counts them).\n- Something you can only describe: sections, a ranked selection, not a census. Each hit is Knowledge's own text with the documents it cites; [DISPUTED] marks one a later source contradicts.\n- One record: ls {page_type} lists them; hover, links {page, direction: out}, ls {parent} and timeline {page} walk its parties, documents and events: follow them, not a new search. cat {page, section_id} reads one section; outline: true lists a long page's sections.\n- Where a claim came from and who wrote or changed it: sources, provenance, blame; log, diff, show.\nConfirm a deciding detail in the original: sources {page} lists each cited passage and how to open it (a file: read_file; else its entry's call). Quote that, not a search hit.\nOne reply fits about 100 rows whatever `limit` (rows max 500): page with offset, after_title or `next`.\nGuidance: command='help' {topic?}.\n\nCommand index:\nFind pages: sections {query, page_type?, limit? (max 20)}; grep {query, mode?, output_mode?, target?, after_title?, context_lines?, matches_per_page?, limit?} (mode: text, regex, semantic, history; output_mode: content, files_with_matches, count: listings: exact total, paged by after_title, where results say 'in their prose'; target=title: titles); find {queries, page?, limit?} (facts); completions {prefix}; ls {parent?, page_type?, sort_by?: title|updated_at|created_at, limit?, created_by?, created_via?, created_since?, changed_by?, changed_via?, changed_since?}.\nRead: cat {page, section_id?, lines?, outline?, rev?, ledger?}; hover {page} (edges, summary).\nGraph: links {page, direction? (in|out), page_type?, relation?, limit?, offset?}; references {page}; timeline {page?, timeline_query?, start_date?, end_date?, include_content?, include_children?, cursor?}; rows {table: facts|connections|findings, page_type?, entity?, to?, attribute?, query?, start_date?, end_date?, current_only?, as_of?, changed_since?, connected_to?, match?, order_by?, descending?, limit?, offset?, include_evidence?, group_by?, regex?, view?, field_id?} (to: connections into a page; view: fields, names; view: census, only entity and value, limit 300 by default: one field on every card); query {sql}, e.g. sql: \"SELECT value, COUNT(*) FROM facts WHERE field = 'Governing law' GROUP BY value\" (help: query: if on, ~, rank_fields_by); ontology {include_proposed?}; suggest_parent {page | title, content?}.\nTrust: provenance {page, section_id?}; blame {page}; sources {page}.\nHistory: log {page?, by?, via?, session?, run?, parent_session?, kind?, accepted_by?, since?, until?, view?: sessions}; diff {page, rev, rev2?}; show {page, rev}.\nUtility: orient {}; diagnostics {}; proposals {status?} (+ log's filters); help {topic?}.\n`page`: a slug, title, UUID or citation key (wiki:8f3a0c21). Each result ends with its Sources: per document, path, places cited, id for documents read, source_ref. Cite with the readable reference (memo.pdf \u203a p. 7), to people (linked when there is a url) and in writes, or with the source_ref.",
+      "description": "Read the organization's Knowledge, the first step for any question about it. Pass the command as `command`, its options as a flat `arguments` object; `scope` (a project name or id) narrows the read to one project.\n\nWhich command for which need:\n- Anything you can put in words: search {queries: [\"one need\", \"another need\"]}, several needs in one call. It returns the facts and findings that answer, best first, each with its card, date, source and any dispute. A line that is cut says so and gives the call that opens it in full, with its evidence, cat {row}: make it before you rely on the line.\n- An exact name, id, number or phrase: grep {query} (output_mode files_with_matches lists every page with it).\n- One field across cards, a count, the latest or largest, as of a date: rows {page_type, attribute}, every card's Facts, Connections and Findings as one table (also filter by entity, to, When; match: exact, similar, meaning; view: census for one field on every card). 0 rows means no card states it under that name, not that it is absent: confirm with search or grep.\n- To read: cat {page, section_id} one section, cat {page, outline: true} a long page's sections. Whole passages around an answer: sections {query}; [DISPUTED]: a later source contradicts it.\n- What a project holds: orient (without scope, the projects you can read), ls {page_type}. Around one record: hover, links {page, direction: out}, ls {parent}, timeline {page}.\n- Where a claim came from, who wrote or changed it: sources, provenance, blame; log, diff, show.\nConfirm a deciding detail in the original: sources {page} lists each cited passage and how to open it (a file: read_file; else its entry's call). Quote that, not a search hit.\nOne reply fits about 100 rows whatever `limit` (rows max 500): page with offset, after_title or `next`.\nGuidance: command='help' {topic?}.\n\nCommand index:\nFind: search {queries, page?, page_type?, limit?, per_card?}; grep {query, mode?, output_mode?, target?, after_title?, context_lines?, matches_per_page?, limit?} (mode: text, regex, semantic, history; output_mode: content, files_with_matches, count: listings: exact total, paged by after_title, where results say 'in their prose'; target=title: titles); sections {query, page_type?, limit? (max 20)}; completions {prefix}; ls {parent?, page_type?, sort_by?: title|updated_at|created_at, limit?, created_by?, created_via?, created_since?, changed_by?, changed_via?, changed_since?}.\nRead: cat {page, section_id?, lines?, outline?, rev?, ledger?}; hover {page} (edges, summary).\nGraph: links {page, direction? (in|out), page_type?, relation?, limit?, offset?}; references {page}; timeline {page?, timeline_query?, start_date?, end_date?, include_content?, include_children?, cursor?}; rows {table: facts|connections|findings, page_type?, entity?, to?, attribute?, query?, start_date?, end_date?, current_only?, as_of?, changed_since?, connected_to?, match?, order_by?, descending?, limit?, offset?, include_evidence?, group_by?, regex?, view?, field_id?} (to: connections into a page; view: fields, names; view: census, only entity and value, limit 300 by default: one field on every card); query {sql}, e.g. sql: \"SELECT value, COUNT(*) FROM facts WHERE field = 'Governing law' GROUP BY value\" (help: query: if on, ~, rank_fields_by); ontology {include_proposed?}; suggest_parent {page | title, content?}.\nTrust: provenance {page, section_id?}; blame {page}; sources {page}.\nHistory: log {page?, by?, via?, session?, run?, parent_session?, kind?, accepted_by?, since?, until?, view?: sessions}; diff {page, rev, rev2?}; show {page, rev}.\nUtility: orient {}; diagnostics {}; proposals {status?} (+ log's filters); help {topic?}.\n`page`: a slug, title, UUID or citation key (wiki:8f3a0c21). Each result ends with its Sources: per document, path, places cited, id for documents read, source_ref. Cite with the readable reference (memo.pdf \u203a p. 7), to people (linked when there is a url) and in writes, or with the source_ref.",
       "name": "knowledge_base",
       "surfaces": [
         "remote",
@@ -136,7 +186,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Read a file's text (PDF, Word, sheet, slides, text, or a canvas): the original a Knowledge citation points at. Use when you need the exact wording or a value the excerpt does not hold. Pass `artifact_id`: the file id (`read_file <id>` in a result's Sources, or location.file_id), a version id, a citation's reference (memo.pdf \u203a p. 7), or the file's path from a Sources line (deals/x/Closing/memo.docx). Add ' \u203a <unit>' (memo.pdf \u203a p. 7, book.xlsx \u203a sheet 2, B4:D9, notes.md \u203a lines 10-30) to get the window around that place. Pass `project` (a name or id) to open only a file in that project. Connected items (Slack, email, calendar, Jira, and files read through a drive connection) are not files: re-read one with the `integrations` call its Sources line gives. Long files and long pages come back in pieces: pass the `offset` a reply gives, with the same reference, to continue.",
+      "description": "Read a file's text (PDF, Word, sheet, slides, text, or a canvas): the original a Knowledge citation points at. Use when you need the exact wording or a value the excerpt does not hold. Pass `artifact_id`: the file id (`read_file <id>` in a result's Sources, or location.file_id), a version id, a citation's reference (memo.pdf \u203a p. 7), or the file's path from a Sources line (deals/x/Closing/memo.docx). Add ' \u203a <unit>' (memo.pdf \u203a p. 7, book.xlsx \u203a sheet 2, B4:D9, notes.md \u203a lines 10-30) to get the window around that place. Pass `project` (a name or id) to open only a file in that project. Connected items (Slack, email, calendar, Jira, and files read through a drive connection) are not files: re-read one as its Sources line says (the `integrations` call it gives, or your client's own connector). Long files and long pages come back in pieces: pass the `offset` a reply gives, with the same reference, to continue.",
       "name": "read_file",
       "surfaces": [
         "remote",
@@ -152,7 +202,7 @@
         "openWorldHint": true,
         "readOnlyHint": true
       },
-      "description": "Have Beakr compose one cited answer from the organization's Knowledge and documents. For a lookup (a fact, a count, a name, a status, what a record says) read Knowledge yourself with knowledge_base: it is faster and shows the rows and passages themselves. Use research when you want the answer written for you from several sources. Pass the user's original wording and scope; add context separately. Do not turn a natural-language criterion into a requirement for an exact field or taxonomy label. Quick by default: one search of Knowledge and documents and a short cited answer within 15 seconds. quick=false runs the full researcher (up to 150 seconds), which also reads connected services (Slack, email, calendar, Drive, Jira): use it for a question about those services, not to make an answer complete. For every, how many and all/none questions use knowledge_base rows or ls, and inspect checked/not_checked and coverage here: citations support evidence, not complete population coverage. When you do not yet know which records fit some criteria and would otherwise run many searches, pass mode instead of quick, in one call: mode='list' returns the Knowledge cards that could fit as rows in about 75 seconds, with no source read; mode='evidence' also reads each card's source and returns one row per source that fits, with what it says and a quote checked against the source (up to 150 seconds). For synthesis, a review or a decision that needs evidence from many records, prefer mode='evidence' over a series of section searches, then read stages and rejected to see what it missed. Both follow Knowledge links, so a criterion like 'included in package X' is met by the link. Each returns research_set_id: pass it back with mode='evidence' to check the same cards' sources without searching again (or to continue an evidence run that stopped early), or with mode='list' and offset to page through the cards. To check a claim before relying on it, pass mode='challenge' with the claim as the query (name its card by title if you know it): it returns the Facts rows that state the claim, the ones that state otherwise, and those for a different condition, subgroup or time, in about 10 seconds, and does not decide between them.",
+      "description": "Have Beakr compose one cited answer from the organization's Knowledge and documents. For a lookup (a fact, a count, a name, a status, what a record says) read Knowledge yourself with knowledge_base: it is faster and shows the rows and passages themselves. Use research when you want the answer written for you from several sources. Pass the user's original wording and scope; add context separately. Do not turn a natural-language criterion into a requirement for an exact field or taxonomy label. Quick by default: one search of Knowledge and documents and a short cited answer within 15 seconds. quick=false runs the full researcher (up to 150 seconds), which also reads connected services (Slack, email, calendar, Drive, Jira): use it for a question about those services, not to make an answer complete. It does not search the public web unless you pass web_search=true, which runs the full researcher with web search: use it when the user wants outside or current information beside the organization's own. For every, how many and all/none questions use knowledge_base rows or ls, and inspect checked/not_checked and coverage here: citations support evidence, not complete population coverage. When you do not yet know which records fit some criteria and would otherwise run many searches, pass mode instead of quick, in one call: mode='list' returns the Knowledge cards that could fit as rows in about 75 seconds, with no source read; mode='evidence' also reads each card's source and returns one row per source that fits, with what it says and a quote checked against the source (up to 150 seconds). For synthesis, a review or a decision that needs evidence from many records, prefer mode='evidence' over a series of section searches, then read stages and rejected to see what it missed. Both follow Knowledge links, so a criterion like 'included in package X' is met by the link. Each returns research_set_id: pass it back with mode='evidence' to check the same cards' sources without searching again (or to continue an evidence run that stopped early), or with mode='list' and offset to page through the cards. To check a claim before relying on it, pass mode='challenge' with the claim as the query (name its card by title if you know it): it returns the Facts rows that state the claim, the ones that state otherwise, and those for a different condition, subgroup or time, in about 10 seconds, and does not decide between them.",
       "name": "research",
       "surfaces": [
         "remote",
@@ -200,7 +250,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find Beakr tools beyond the ones listed: proposals and review flags, profile lookups, knowledge base statistics, past conversations, imports, the audit log, your connected integrations' read tools, project setup (create a project, write its profile, upload files, add members), and Beakr's version and update. Pass `search` to filter by name or description, or nothing to see them all. Each result gives the tool's name, description and input schema; call it by that name.",
+      "description": "Find Beakr tools beyond the ones listed: proposals and review flags, profile lookups, knowledge base statistics, past conversations, imports, the audit log, connected integrations' read tools (where any is readable), project setup (create a project, write its profile, upload files, add members), and Beakr's version and update. Pass `search` to filter by name or description, or nothing to see them all. Each result gives the tool's name, description and input schema; call it by that name.",
       "name": "discover_tools",
       "surfaces": [
         "remote",
@@ -488,6 +538,22 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
+      "description": "The person's organizations: command='list' (the default) shows each one they belong to (team organization, personal workspace, or guest where they were shared a project) and which one this connection acts in; command='switch' with its slug moves this connection there, the same choice the web app's organization switcher makes; command='invite' with an email answers the link where an organization admin confirms inviting that person to the whole organization. Switch or invite only on the person's answer. A connection pinned to one organization (its address ends in /o/<slug>) cannot switch.",
+      "name": "organizations",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Your organizations"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
       "description": "Create a Beakr project, for files and Knowledge on one subject. Ask the person first, and use an existing project (list_projects) when one fits. Then agree its Knowledge profile with the person and save it with set_project_profile, entity types first, before any upload; the result says when the organization requires one. Optional `card_types` chooses which card types the project is offered (`inherit`: 'organization', 'builtin' or 'own'; `own` needs `copy_types_from`, a project whose own card types to copy) and whether Beakr may change them (`agent_may_change`); card_type_settings changes it later. Needs permission to create projects.",
       "name": "create_project",
       "surfaces": [
@@ -600,7 +666,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Add a person to a project, by email (or user id, or exact name). Someone already in the organization is added at once; anyone else is sent an invitation by email and joins on first sign-in, which only works for the organization's own sign-in domains. Without role, someone new joins as member and an existing member keeps theirs. Needs permission to manage the project's members. Ask the person before adding anyone.",
+      "description": "Add a person to a project, by email (or user id, or exact name). Someone already in the organization is added at once; someone at the organization's own sign-in domains is sent an invitation by email and joins on first sign-in. For anyone else it answers a link where the person confirms sharing this one project with them, as viewer unless role='member' (can edit). Without role, a colleague joins as member and an existing member keeps theirs. Needs permission to manage the project's members. Ask the person before adding anyone.",
       "name": "add_project_member",
       "surfaces": [
         "remote",
@@ -608,6 +674,22 @@
       ],
       "tier": "discovery",
       "title": "Add a project member"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Who can open a project: command='list' (the default) shows its members, the people outside the organization it is shared with, and invitations not accepted yet; command='remove' with a person's email takes their access back, or cancels their invitation. Remove only on the person's yes. Needs permission to manage the project's members.",
+      "name": "project_access",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Project access"
     },
     {
       "annotations": {

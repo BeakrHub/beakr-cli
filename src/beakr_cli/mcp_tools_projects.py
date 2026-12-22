@@ -1046,6 +1046,12 @@ async def add_project_member(
     try:
         await call_api(lambda sdk: sdk.projects.invite(project_id, person, role=role or "member"))
     except ApiCallError as exc:
+        if "auto-join" in str(exc.fields.get("message") or ""):
+            # An address outside the organization's sign-in domains (every address,
+            # for a personal workspace): the person confirms the share themselves.
+            from beakr_cli.mcp_tools_access import confirm_outside_share
+
+            return await confirm_outside_share(project_id, person, role)
         refusal = invitation_refusal(person, str(exc.fields.get("message") or ""))
         if refusal is not None:
             return refusal
@@ -1064,14 +1070,6 @@ def invitation_refusal(person: str, message: str) -> dict[str, Any] | None:
             f"{person} is in the organization, but this credential cannot look up its "
             "members to add them.",
             "Pass their user id instead, or ask the person to add them in the web app.",
-        )
-    if "auto-join" in message:
-        return _error(
-            "invitation_domain_refused",
-            message.split(" Use Share")[0],
-            "Only an organization admin can bring in someone from another domain: in the "
-            "Beakr web app, Settings, Members. This tool does not send organization "
-            "invitations.",
         )
     return None
 

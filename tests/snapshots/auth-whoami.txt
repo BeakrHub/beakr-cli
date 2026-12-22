@@ -1,5 +1,6 @@
 $ beakr auth whoami --json
 > GET /v1/me
+> GET /v1/me/organization
 [exit 0]
 --- stdout
 {
@@ -38,6 +39,18 @@ $ beakr auth whoami --json
     "primary_email": "dana@northwind.example",
     "updated_at": "2026-09-30T08:12:40Z"
   },
+  "active_org": {
+    "created_at": "2025-03-14T16:20:00Z",
+    "id": "0b6f6a52-3a1e-4c55-9d1f-6e1b8f0a2c01",
+    "is_personal": false,
+    "name": "Northwind Biosciences",
+    "org_type": "industry",
+    "phi_mode": false,
+    "seat_type": "pro",
+    "settings": {},
+    "slug": "northwind-biosciences",
+    "updated_at": "2026-09-22T10:05:00Z"
+  },
   "org_override": null,
   "org_override_source": null,
   "saved_org_override": null,
@@ -48,6 +61,7 @@ $ beakr auth whoami --json
 
 $ beakr auth whoami
 > GET /v1/me
+> GET /v1/me/organization
 [exit 0]
 --- stdout
 User:  Dana Whitfield
@@ -58,6 +72,7 @@ Scope: none -- org-wide (run beakr auth set-scope)
 
 $ beakr auth whoami
 > GET /v1/me
+> GET /v1/me/organization
 [exit 0]
 --- stdout
 User:  Dana Whitfield

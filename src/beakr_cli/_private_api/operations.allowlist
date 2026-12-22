@@ -86,7 +86,6 @@ GET /v1/outputs/{output_id}/revisions
 GET /v1/outputs/{output_id}/revisions/{revision_no}/content
 
 # Usage and trace.
-GET /v1/usage
 GET /v1/trace/{kind}/{item_id}
 
 # Workflows: templates, saved configurations, schedules and runs.
@@ -115,3 +114,10 @@ POST /v1/billing/seats/self-upgrade
 POST /v1/billing/portal
 GET /v1/me/invitations
 POST /v1/invitations/{invitation_id}/decline
+
+# Which organization the person acts in, and who a project is shared with (the
+# stdio organizations and project_access MCP tools; hosted in beakr-engine
+# org_tools.py / project_tools.py).
+POST /v1/organizations/me/active
+GET /v1/access-grants
+DELETE /v1/access-grants/{grant_id}

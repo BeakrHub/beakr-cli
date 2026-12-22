@@ -4,7 +4,7 @@ Follow this procedure:
 
 1. **Discover the landscape.** Call `list_projects` to understand the available projects. Use `wiki_stats` for the whole accessible knowledge base, and with `project` when a project is clearly relevant.
 
-2. **Broad search.** Run `knowledge_base` command `sections` with `{"query": ...}` using 2-3 phrasings in parallel. Use command `grep` with `{"query": ...}` for exact names or IDs, and command `rows` for facts, counts and comparisons. If a literal grep misses, retry with `sections` before concluding the topic is not covered.
+2. **Broad search.** Run `knowledge_base` command `search` with `{"queries": [...]}`: every need and phrasing in one call. Open the lines you will rely on by their addresses with `cat`. Use command `grep` with `{"query": ...}` for exact names or IDs, and command `rows` for facts, counts and comparisons. If a literal grep misses, retry with `search` before concluding the topic is not covered.
 
 3. **Ask the researcher (optional).** For a composed answer to compare against, call `research` with the topic as `query`. It is quick by default (the wiki and documents, within 15 seconds); pass `quick=false` only when the topic lives in connected services (Slack, email, calendar, Jira).
 

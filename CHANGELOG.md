@@ -4,15 +4,19 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.14.0 (2026-12-13)
+## beakr-cli 0.14.0 (2026-12-20)
 
-### MCP server
+### Setting Beakr up from an agent
 
-- Four tools for setting Beakr up from an agent: `setup` (where the person stands, and the
-  steps to finish), `connect_integration` (a link to connect one of their own accounts),
-  `billing` (plan status, and links to upgrade or manage billing) and `invitations` (the
-  invitations sent to them, a link to accept one in the browser, and decline). On a server
-  where an organization has not turned this on, each answers with the page to use instead.
+- Six MCP tools, the same as the hosted server's: `setup` (where the person stands, and the
+  steps to finish; `purpose="join"` for someone who was shared a project),
+  `connect_integration` (a link to connect one of their own accounts), `billing` (plan
+  status, and links to upgrade or manage billing), `invitations` (the invitations sent to
+  them, a link to accept one, and decline), `organizations` (list, switch, and a link to
+  confirm inviting someone) and `project_access` (who can open a project, and take it back).
+- `add_project_member` answers a link where the person confirms sharing the project with
+  someone outside the organization; it used to refuse. Nothing is sent until they confirm.
+- Where an organization has not turned this on, each answers with the page to use instead.
 
 ### Changes
 
@@ -26,6 +30,135 @@ Each release lists the public API changes it supports, taken from the API change
   - `invitations:respond`: see the invitations sent to you (each with an
     `accept_url` where you accept it in the browser), and decline one.
   The `scopes` list of `POST /v1/me/api-keys` now accepts up to 27 entries.
+- `DELETE /v1/projects/{project_id}/pending-invitations/{invitation_id}` also
+  cancels an invitation that shares the project with someone outside the
+  organization, for a caller who manages the project; it answered `404` for one.
+- `filed_by` on proposals (the proposals routes, and `proposal`/`proposals` in a
+  `POST /v1/knowledge/wiki/command` write reply) no longer carries `credential`,
+  the id of the sign-in or API key the proposal came through. `client`, `agent`,
+  `run` and `text` still say what filed it.
+- `POST /v1/knowledge/wiki/command` `search`: a result from a Findings section
+  gives the finding's date in `when`; it was null, with the date only in `value`.
+- Source records say when an agent supplied a cited passage. In `sources[]` of
+  `POST /v1/knowledge/wiki/command` and of research answers, `evidence` and each
+  `excerpts[]` item carry `by_agent: true` beside `excerpt_kind: person` when the
+  words came from an agent or another program (an MCP client, the CLI, an SDK or
+  an API call) rather than from a person in Beakr. Absent otherwise.
+  `excerpt_kind` keeps its three values. A citation of a file or connected item
+  in words that were not located in it now carries `filed_by` too.
+- `POST /v1/knowledge/wiki/command` takes `search`: the facts and findings that
+  answer a need stated in words, one line each, best first. `find` is the same
+  command and keeps working. `queries` takes up to 8 needs in one call.
+- `POST /v1/knowledge/wiki/command` `cat` takes `row`, for organizations where
+  `search` returns addresses: the address a `search` reply gives to open a line, or
+  several separated by commas. It returns just those rows, with their column names,
+  date, dispute and sources. Elsewhere `row` is refused as an option `cat` does not take.
+- `POST /v1/knowledge/wiki/command`: for organizations where it is enabled,
+  `search` returns whole table rows, bullets and paragraphs, each with every
+  source it cites, a long one cut with the call that opens it; says how many
+  lines matched and how many are shown; and returns the same lines as data in
+  `results`, each value whole up to 1,200 characters and a longer one cut
+  with the `cat {row}` that opens it, and at most 12 `sources` with the number
+  left out in `more_sources`; `sections` shows the rows
+  of a Facts, Findings or Connections section that match your query and says how
+  many it left out; and `help` opens with the command to use for each need
+  (`topic: "all"` returns the whole guide).
+- `POST /v1/knowledge/research` takes `web_search` (default false): true lets a
+  full run also search and read the public web, citing each page by its address.
+  With `quick: true` or a `mode` it is refused with
+  `web_search_needs_full_research`; a value that is not true or false is refused
+  with `invalid_web_search`.
+- `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
+  each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
+  output or an agent's document), so it can be told apart from primary
+  material. Absent otherwise.
+- `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
+  when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
+- `GET /v1/threads/{thread_id}` returns `stopped` on each `Message`: true on the assistant reply that ends a
+  turn stopped before its answer finished (the run was cancelled), null
+  otherwise. A reply whose answer had finished before the stop landed is not
+  marked.
+- `GET /v1/interview/sendables` includes nullable `draft_payload` on each
+  interview. Unfinished drafts retain working interview fields, a revision,
+  and uploaded evidence references; finalized interviews return null.
+- An upload can link the record it was made from in another system.
+  `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
+  `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
+  2,048 characters, with no user name or password) and `origin_title` (the
+  record's short name, at most 300 characters; needs `origin_url`). The
+  version the upload lands on keeps them, and the file keeps the latest one
+  stated: `ArtifactOut`, `CreatedArtifactOut` and `ArtifactVersionOut` return
+  `origin_url` and `origin_title`. A version uploaded without them keeps the
+  file's. `GET /v1/artifacts/{artifact_id}/versions` reports each version's
+  own. Every citation Knowledge compiles from such a file carries
+  `origin_record` (`SourceOriginRecord`: `url`, `title`) on its source record,
+  so a reader can open the original record as well as the uploaded copy;
+  Knowledge compiled before the link was stated (bytes the file already has
+  are not compiled again) carries it from the file's next compile. The link is
+  stored as given and never fetched; a backslash or an invisible or control
+  character is refused.
+- `GET /v1/usage` is documented: usage by person, project, model, day and key.
+  `group_by` takes several dimensions, comma-separated (`user,project,day`).
+  Each row holds `active_users`; `reads` (`searches`, `page_views`,
+  `research_runs`); `writes` (`proposals`, `facts_added`, `accepts`, `edits`);
+  and the model `calls`, `tokens` and `cost_usd` credited to the people in it,
+  including Ask turns in the web app and work a person started, such as a
+  compile of a file they uploaded. Rows grouped by `user` carry `user_name` and
+  `user_email`, by `project` `project_name`. `project_id` limits the report to
+  one project, and a key limited to projects sees usage in those projects
+  only. `scope=org` (organization admins) reports everyone. The window is whole
+  UTC days (`from` rounded down, `to` up), at most 92 of them, from 1970-01-01
+  at the earliest to the end of tomorrow (UTC) at the latest; a window outside
+  that, or a `from` that is not before `to`, answers `422 validation_error`
+  for JSON and CSV alike. Rows now come a page at a time
+  (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
+  every page; `format=csv` answers every row as a CSV file. Rows come newest
+  day first when `day` is grouped, then by the other dimensions in `group_by`
+  order (people and projects by name), in the same order on every page and in
+  the CSV; usage recorded while you page can repeat a row on the next page, so
+  tell rows apart by their dimension values. A project the caller can't open
+  reports its `project` id with `project_name` null. Needs the `usage:read`
+  scope. Page views count each page once per person, key and UTC day; reads
+  are counted from this release on.
+- **Changed: an interview link to a member is theirs by default.** When the
+  participant of `POST /v1/projects/{project_id}/interviews/from-reviews` or the
+  recipient of `POST /v1/interview/links` is an active member of your
+  organization other than you (by `user_id`, or an `email` that is a member's
+  login email), the link now opens only for them, once they sign in to Beakr,
+  and they get a Beakr notification with it; the interview and its answers are
+  recorded as theirs. Before, such a link opened for anyone holding it. Set
+  `participant.members_only` or `recipient.members_only` to `false` to keep a
+  link anyone holding it can open; `true` still requires a member. A person
+  who is not an active member (outside your organization, suspended, or a
+  guest) gets a link anyone holding it can open, as before.
+  - A members-only link is taken by the first of its members to start the
+    interview or send a file, not the first to open the page; another member
+    who only opened it can still take it until then, and afterwards answers
+    403 `link_taken`.
+  - Answers on review flags (`interview_answers` on
+    `GET /v1/knowledge/wiki/proposals/{proposal_id}`) carry `answered_by_verified`:
+    `true` when the member signed in, `false` when `answered_by` is only the
+    name and email the sender gave.
+- Members-only interview links. A link anyone holding it can open is unchanged;
+  a link can now instead open only for named members of your organization, once
+  they sign in to Beakr, and its interview and answers are recorded as theirs:
+  - `POST /v1/interview/sendables/{sendable_id}/links`: new `members`, up to 20
+    members, each a `user_id` or an `email` that is a member's login email. A
+    person who is not an active member answers 404 `member_not_found`.
+  - `POST /v1/interview/links`: new `recipient.user_id` and
+    `recipient.members_only`, which limits the link to that recipient; the
+    response says `members_only`.
+  - `POST /v1/projects/{project_id}/interviews/from-reviews`: new
+    `participant.members_only` for a participant given by `user_id` or `email`;
+    `link.members_only` in the response.
+  - `GET /v1/interview/sendables` (each link) and
+    `GET /v1/interview/sendables/links/{link_id}/result`: new `members_only`,
+    `members` and `taken_by`, the member who signed in and took the link.
+  - Answers a members-only link lands on review flags
+    (`interview_answers` on `GET /v1/knowledge/wiki/proposals/{proposal_id}`)
+    name that member in `answered_by` and carry their `answered_by_user_id`; on
+    a link anyone can open, `answered_by` stays the link's label and
+    `answered_by_user_id` is null.
 - An interview drafted from a project's review flags
   (`POST /v1/projects/{project_id}/interviews/from-reviews`) can be drafted
   from the flags an answer would settle rather than the newest ones. Where it
@@ -39,6 +172,66 @@ Each release lists the public API changes it supports, taken from the API change
   in `proposal_ids` asks about them whatever the judgment would say, and
   `max_questions` still caps the questions. Clients that ignore the new fields
   are unaffected.
+
+### Commands
+
+- `beakr kb search` is the first read for a need in words, under the name every
+  door now uses: the Knowledge door's `find` is also `search`, on the MCP
+  servers too. A server without the new name is asked for `find`, as before.
+- **Changed:** `beakr kb search --json` prints the results, one JSON object per
+  line with the full text of each (`need`, `address`, `page_id`, `title`,
+  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
+  `also_recorded`). It printed a list of pages; `--pages --json` still does.
+- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
+  evidence, not the whole card; several addresses are separated by commas.
+  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
+  takes as a page is unchanged.
+- A search line the server cut ends with the `beakr kb cat` command that opens
+  it in full.
+- `beakr kb --help` starts with which command to use for what you have.
+- `beakr upload FILE --origin-url URL [--origin-title TEXT]` links the record
+  one file was made from in another system (an http or https link, checked
+  before anything is sent); citations of the file link that record too. `beakr
+  files show` and `beakr files versions` print it, and the stdio MCP server's
+  source records keep a citation's `origin_record`.
+- `beakr usage` is on the installed CLI and reports who used Beakr, where and
+  how much: `--group-by` (`-g`) takes `user`, `project`, `model`, `day` and
+  `key` together (`-g user,project,day`); each row shows the people active,
+  reads (searches/page views/research runs), Knowledge writes
+  (proposals/facts added/accepts/edits), model calls and cost. `--org` reports
+  everyone (organization admins), `--project` one project, and `--csv` (with
+  `--output FILE`) exports every row; on a terminal, control characters in
+  names are shown, not run. It follows the report's pages.
+- **Installs beside beakr-sdk 0.10.** The CLI now takes
+  `beakr-sdk>=0.2.0,<0.11`. It needs nothing newer than 0.2.0, so an older SDK
+  already installed keeps working.
+- `beakr whoami` names the organization requests act in (`GET
+  /v1/me/organization`): the one `BEAKR_ORG_ID` or `beakr auth set-org` names,
+  else the key's, else your active organization in the web app. It printed your
+  personal organization whatever the commands read. `--json` adds `active_org`.
+- `beakr sources attach` takes Notion links on `notion.com`
+  (`https://app.notion.com/p/...`), which Notion's web app now copies, as it
+  takes `notion.so` links.
+- The Sources list of `beakr kb` and `beakr mcp` labels words an agent or
+  another program supplied "Added by an agent:", as the engine marks them
+  (`by_agent` beside `excerpt_kind: person`). `beakr kb cat` and `sources`
+  printed them in quotation marks, as the source's own words, and `beakr mcp`
+  as "Added by a person".
+- The `research` tool of `beakr mcp` takes `web_search` only as true or false.
+  A string such as `"yes"` or `"true"`, or a number, is refused before any
+  request, as the API refuses it with `invalid_web_search`; it used to be read
+  as true and searched the web.
+- In `beakr kb search`, the "also states" line ends with the `beakr kb search
+  ... --card` command that opens a card's rows by field name, not the MCP call.
+  `beakr kb search --help` shows the `[cut: ...]` marker it explains.
+- `beakr kb sections`: a section that shows only some of its rows says how to
+  read on with the `beakr kb search ... --card` and `beakr kb cat ...
+  --section-id` commands for that section, not the MCP calls.
+- `beakr kb sections` names the `beakr kb cat ... --section-id` and `beakr kb
+  sources` commands, with `--project` when the command had one, where it named
+  MCP calls: over a cut selection and its "Not shown" list, in a hit cut to fit,
+  in the documents legend and in the closing line. `beakr kb grep`'s closing
+  line does the same. `--json` still prints the server's reply unchanged.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

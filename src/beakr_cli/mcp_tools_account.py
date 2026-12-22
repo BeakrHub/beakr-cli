@@ -96,6 +96,16 @@ async def setup(
             )
         ),
     ] = None,
+    purpose: Annotated[
+        Literal["setup", "join"] | None,
+        Field(
+            description=(
+                "setup (the default) to set Beakr up; join when the person was shared a "
+                "project (they followed https://docs.thebeakr.com/join) and only wants to "
+                "start using it."
+            )
+        ),
+    ] = None,
 ) -> str | dict[str, Any]:
     """Where the person stands, then the setup guide (described in the shared surface)."""
     lines = [
@@ -108,7 +118,7 @@ async def setup(
         ),
         await _plan_line(),
     ]
-    guide = await _call(lambda sdk: sdk.setup.guide(client=client))
+    guide = await _call(lambda sdk: sdk.setup.guide(client=client, purpose=purpose))
     return setup_text.setup_text(lines, guide)
 
 

@@ -241,4 +241,129 @@ def accept_link_text(answer: Any, invitation_id: str) -> str:
     )
 
 
+# --- sharing outward: the person confirms in their browser ----------------------
+
+#: What a role is called when a project is shared outside the organization.
+OUTSIDE_ROLES = {"viewer": "Viewer", "member": "Editor"}
+
+
+def confirm_share_text(url: str, person: str, role: str) -> str:
+    """The link where the person confirms a project share outside their organization."""
+    return (
+        f"{person} is not in this organization, so the person confirms this share "
+        f"themselves: {url}\n"
+        f"Give them this link to open and press Share. It shares this one project with "
+        f"{person} as {OUTSIDE_ROLES.get(role, role)}; nothing is shared until they do. "
+        f"{person} then gets an email, and can set up from their own agent with "
+        "https://docs.thebeakr.com/join. Afterwards project_access shows the share."
+    )
+
+
+def confirm_org_invite_text(url: str, person: str, organization: Any) -> str:
+    """The link where an organization admin confirms inviting someone to all of it."""
+    return (
+        f"To invite {person} to {organization}, an organization admin confirms it: {url}\n"
+        "Give the person this link to open and press Send invitation; nothing is sent "
+        "until they do. It makes the invited person a member of the whole organization. To "
+        "share one project instead, use add_project_member."
+    )
+
+
+# --- project_access -------------------------------------------------------------
+
+
+def access_rows(
+    members: list[dict[str, Any]],
+    grants: list[dict[str, Any]],
+    pending: list[dict[str, Any]],
+    shares: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Everyone with access to a project, or invited to it, one row per way they have it.
+
+    ``kind`` names how it is taken back: a ``member``, an access ``grant``
+    (someone outside the organization), or an ``invitation`` not accepted yet.
+    """
+    rows: list[dict[str, Any]] = []
+    for m in members:
+        if m.get("revoked_at"):
+            continue
+        rows.append(
+            {
+                "kind": "member",
+                "id": str(m.get("principal_id")),
+                "principal_type": m.get("principal_type") or "user",
+                "name": m.get("name"),
+                "email": m.get("email"),
+                "role": m.get("role"),
+            }
+        )
+    for g in grants:
+        rows.append(
+            {
+                "kind": "grant",
+                "id": str(g.get("id")),
+                "principal_id": str(g.get("principal_id")),
+                "name": g.get("grantee_name"),
+                "email": g.get("grantee_email"),
+                "role": g.get("access_level"),
+                "outside": bool(g.get("is_external")),
+            }
+        )
+    seen: set[str] = set()
+    for inv in [*pending, *shares]:
+        invitation_id = str(inv.get("invitation_id") or inv.get("id"))
+        if invitation_id in seen or inv.get("accepted_at"):
+            continue
+        seen.add(invitation_id)
+        rows.append(
+            {
+                "kind": "invitation",
+                "id": invitation_id,
+                "name": None,
+                "email": inv.get("invitee_email"),
+                "role": inv.get("role") or inv.get("role_name"),
+            }
+        )
+    return rows
+
+
+def access_label(row: dict[str, Any]) -> str:
+    name, email = row.get("name"), row.get("email")
+    if name and email and name != email:
+        return f"{name} <{email}>"
+    return str(name or email or row.get("principal_id") or row.get("id"))
+
+
+def access_text(rows: list[dict[str, Any]], unread: list[str]) -> str:
+    """Who has access to the project, and who is still invited."""
+    lines = []
+    for row in rows:
+        note = ""
+        if row["kind"] == "invitation":
+            note = ", invited, not accepted yet"
+        elif row.get("outside"):
+            note = ", outside the organization"
+        lines.append(f"- {access_label(row)}: {row.get('role') or 'access'}{note}")
+    text = "Who has access to this project:\n" + ("\n".join(lines) or "- nobody listed")
+    if unread:
+        text += f"\nNot shown, this connection may not read them: {', '.join(unread)}."
+    return text
+
+
+def find_access(rows: list[dict[str, Any]], person: str) -> list[dict[str, Any]]:
+    """Every row that is ``person``: by email, else id, else exact name."""
+    wanted = person.strip().casefold()
+    for fields in (("email",), ("id", "principal_id"), ("name",)):
+        found = [r for r in rows if any(str(r.get(f) or "").casefold() == wanted for f in fields)]
+        if found:
+            return found
+    return []
+
+
+def ambiguous_access(found: list[dict[str, Any]]) -> bool:
+    """Whether the rows are more than one person (two people with one name)."""
+    people = {str(r.get("email") or r.get("principal_id") or r.get("id")).casefold() for r in found}
+    return len(people) > 1
+
+
 DECLINED_TEXT = "Declined. The invitation is gone from the person's list."

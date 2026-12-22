@@ -437,6 +437,67 @@ def _read_call(record: dict[str, Any]) -> str:
     )
 
 
+#: An ``integrations`` call as Beakr itself prints it, after one of its own
+#: lead-ins: a Sources line (`` · read with integrations command='call' ...``),
+#: a Knowledge ``fetch:`` line, a cited span's view (``read the source itself
+#: with ...``, ``kb_read_v2.citation_view``), read_file's refusal of a connected
+#: item (``Re-read it with ...``). Its arguments are the provider's own scalar ids. Only these
+#: are rewritten: the same words inside Knowledge prose or a file's text are the
+#: source's, and must come back as stored.
+_INTEGRATIONS_CALL = re.compile(
+    r"(?P<lead>\u00b7 read with |fetch: |read the source itself with |Re-read it with )"
+    r"integrations command='call' "
+    r"tool='(?P<tool>[A-Za-z0-9_]+)' arguments=(?P<arguments>\{[^{}]*\})"
+)
+#: The Knowledge ``next`` step that says to make such a call
+#: (``kb_result_coverage._OUTSIDE_NEXT_ON_SUCCESS``).
+_FETCH_STEP = "making the integrations call its `fetch:` line gives, as written"
+#: How a person names the service a connected item's read tool belongs to (its
+#: prefix: ``gcalendar_get_event``); else the prefix as it is.
+_READ_TOOL_SERVICES = {
+    "box": "Box",
+    "confluence": "Confluence",
+    "drive": "Google Drive",
+    "dropbox": "Dropbox",
+    "gcalendar": "Google Calendar",
+    "github": "GitHub",
+    "gmail": "Gmail",
+    "granola": "Granola",
+    "jira": "Jira",
+    "linear": "Linear",
+    "notion": "Notion",
+    "onedrive": "OneDrive",
+    "outlook": "Outlook",
+    "sharepoint": "SharePoint",
+    "slack": "Slack",
+}
+
+
+def without_integrations_calls(text: str) -> str:
+    """``text`` with each ``integrations`` call Beakr printed pointed at the client's own connector.
+
+    For a connection that is not offered the ``integrations`` tool (Octant R6),
+    so a reply never sends its agent to a tool it cannot see. The provider and
+    its own ids stay, since the client's connector needs them (a share link's
+    id is refused): ``read it with your client's own Granola connector, if it
+    has one: {"note_id": "not_..."}``. Only a call after one of Beakr's own
+    lead-ins is rewritten (:data:`_INTEGRATIONS_CALL`).
+    """
+
+    def own(match: re.Match[str]) -> str:
+        prefix = match["tool"].split("_", 1)[0]
+        service = _READ_TOOL_SERVICES.get(prefix, prefix)
+        lead = match["lead"].replace("read with ", "read it with ")
+        return f"{lead}your client's own {service} connector, if it has one: {match['arguments']}"
+
+    text = _INTEGRATIONS_CALL.sub(own, text)
+    return text.replace(
+        _FETCH_STEP,
+        "reading it with your client's own connector for that service, by the ids its "
+        "`fetch:` line gives",
+    )
+
+
 #: What each ``approval_state`` of a staged write means for the agent that made it.
 _APPROVAL_STATES = {
     "pending": "waiting for review; accept_proposal applies it only when the user asks",
@@ -576,22 +637,30 @@ def _document_lines(entry: dict[str, Any]) -> list[str]:
 _QUOTE = "quote"
 _DESCRIPTION = "description"
 _PERSON = "person"
+_AGENT = "agent"
 #: The words before an excerpt that is not the source's own: who wrote it. The
 #: values of ``beakr.services.evidence.display.EXCERPT_LABELS``, restated because
 #: this module loads standalone and imports nothing from beakr
-#: (``tests/services/evidence/test_excerpt_display.py`` pins them equal).
-EXCERPT_LABELS = {_DESCRIPTION: "Described by Beakr", _PERSON: "Added by a person"}
+#: (``tests/engines/tools/graph/test_citation_origin_labels.py`` pins them equal).
+EXCERPT_LABELS = {
+    _DESCRIPTION: "Described by Beakr",
+    _PERSON: "Added by a person",
+    _AGENT: "Added by an agent",
+}
 
 
 def _excerpt_kind(evidence: dict[str, Any], outside_record: bool = False) -> str:
-    """Whose words an excerpt is: the source's (``quote``), Beakr's or a person's.
+    """Whose words an excerpt is: the source's (``quote``), Beakr's, a person's or an agent's.
 
-    The engine says so in ``excerpt_kind`` and sends no excerpt it would not
+    The engine says so in ``excerpt_kind`` (an agent's words are a ``person``
+    excerpt with ``by_agent``) and sends no excerpt it would not
     show. The rest reads a record from an engine released before that field:
     an outside record's words are its writer's, and ``authored`` (or the origin
     and kind it stood for) marks Beakr's own wording.
     """
     kind = str(evidence.get("excerpt_kind") or "").strip().lower()
+    if kind == _PERSON and evidence.get("by_agent") is True:
+        return _AGENT
     if kind in (_QUOTE, _DESCRIPTION, _PERSON):
         return kind
     if outside_record:

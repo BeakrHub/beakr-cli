@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-__all__ = ["READ_TOOLS", "native_read_call", "with_read_call"]
+__all__ = ["READ_TOOLS", "native_read_call", "with_agent_mark", "with_read_call"]
 
 #: Every provider read tool the API attaches to a cited item (the engine's
 #: ``native_source_fetch.NATIVE_FETCH_TOOLS``). A read call that exists only as
@@ -99,3 +99,39 @@ def with_read_call(record: dict[str, Any], source: dict[str, Any]) -> dict[str, 
     if native_read_call(forwarded) is None:
         del record["retrieval"]
     return record
+
+
+def with_agent_mark(record: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
+    """``record`` with each excerpt the engine says an agent supplied marked as such.
+
+    The engine marks words an agent or another program supplied with
+    ``by_agent: true`` beside ``excerpt_kind: person``, on ``evidence`` and on each
+    compact ``excerpts[]`` item. ``beakr_sdk.sources.public_source`` drops
+    ``by_agent`` (and an older SDK the kind too), so the Sources list
+    (``mcp_render._excerpt_kind``) printed an agent's words as a person's, or in
+    quotation marks as the source's own. Only an excerpt the engine itself states
+    is an agent's is marked, so a quote never is.
+    """
+    evidence, raw_evidence = record.get("evidence"), source.get("evidence")
+    if isinstance(evidence, dict) and evidence.get("excerpt") and _agents(raw_evidence):
+        evidence.update(_AGENT_MARK)
+    raw = [e for e in source.get("excerpts") or [] if isinstance(e, dict) and e.get("text")]
+    kept = record.get("excerpts")
+    if isinstance(kept, list) and len(kept) == len(raw):
+        for shown, excerpt in zip(kept, raw, strict=True):
+            if isinstance(shown, dict) and _agents(excerpt):
+                shown.update(_AGENT_MARK)
+    return record
+
+
+#: How the public contract states an agent's words (the engine's ``public_excerpt_fields``).
+_AGENT_MARK = {"excerpt_kind": "person", "by_agent": True}
+
+
+def _agents(evidence: object) -> bool:
+    """Whether the engine states ``evidence`` is words an agent supplied."""
+    return (
+        isinstance(evidence, dict)
+        and str(evidence.get("excerpt_kind") or "").strip().lower() == "person"
+        and evidence.get("by_agent") is True
+    )

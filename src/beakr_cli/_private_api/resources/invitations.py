@@ -49,3 +49,19 @@ class Invitations(Resource[M]):
     def decline(self, invitation_id: str) -> Any:
         """Decline an invitation sent to the caller."""
         return self._run(ops.build_invitations_decline_invitation(invitation_id))
+
+    @returns_all(ops.build_invitations_list_pending_invitations)
+    def for_project(self, project_id: str) -> Any:
+        """The invitations to one project that nobody has accepted yet."""
+        return self._list_all(
+            ops.build_invitations_list_pending_invitations(resource_id=project_id)
+        )
+
+    @returns_all(ops.build_access_grants_list_grants)
+    def grants(self, project_id: str) -> Any:
+        """One project's access grants: the people outside the organization it is shared with."""
+        return self._list_all(ops.build_access_grants_list_grants(resource_id=project_id))
+
+    @returns(ops.build_access_grants_delete_grant)
+    def revoke_grant(self, grant_id: str) -> Any:
+        return self._run(ops.build_access_grants_delete_grant(grant_id))

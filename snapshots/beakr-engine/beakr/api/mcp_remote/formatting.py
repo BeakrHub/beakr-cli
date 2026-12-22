@@ -21,8 +21,9 @@ from beakr.services.citation_filer import PUBLIC_FILER_FIELDS
 from beakr.services.evidence import (
     EXCERPT_KIND_DESCRIPTION,
     EXCERPT_KIND_QUOTE,
-    EXCERPT_KIND_VALUES,
+    public_excerpt_fields,
     source_record_excerpt_kind,
+    stated_excerpt_kind,
 )
 from beakr.services.public_sources import UPLOAD_PROVIDER
 from beakr.services.source_locations.sandbox_copies import source_path
@@ -446,8 +447,7 @@ def _result_text(result: Any) -> str:
 
 def _excerpt_kind(source: dict, evidence: dict) -> str | None:
     """Whose words an excerpt is, or None when it is not shown."""
-    stated = str(evidence.get("excerpt_kind") or "").strip().lower()
-    if stated in EXCERPT_KIND_VALUES:
+    if stated := stated_excerpt_kind(evidence):
         return stated
     if evidence.get("authored") is True:
         # A record written before ``excerpt_kind``: Beakr's own wording.
@@ -533,14 +533,14 @@ def public_source(source: dict, *, citation_key: str | None = None) -> dict:
             )
         },
     }
-    # Whose words the excerpt is (quote, description or person), and no check
+    # Whose words the excerpt is (quote, description, person or agent), and no check
     # state: the Sources list quotes only the source's own words, and text that
     # is nobody's to show is left out (``beakr.services.evidence.display``). The
     # engine's public record says so itself; a raw record is put through the
     # same rule.
     if groups["evidence"].get("excerpt"):
         kind = _excerpt_kind(source, nested["evidence"])
-        groups["evidence"]["excerpt_kind"] = kind
+        groups["evidence"].update(public_excerpt_fields(kind))
         if kind is None:
             del groups["evidence"]["excerpt"]
     for key, value in groups.items():
@@ -559,7 +559,7 @@ def public_source(source: dict, *, citation_key: str | None = None) -> dict:
             },
             # Only text that is not the source's own says whose it is.
             **(
-                {"excerpt_kind": kind}
+                public_excerpt_fields(kind)
                 if (kind := _excerpt_kind({}, excerpt)) not in (None, EXCERPT_KIND_QUOTE)
                 else {}
             ),
@@ -629,6 +629,11 @@ def public_source(source: dict, *, citation_key: str | None = None) -> dict:
         if authors:
             public_written["authors"] = authors
         item["written_by"] = public_written
+    # The record a cited file was made from (``SourceRecord.origin_record``): a link only.
+    from beakr.api.dto.upload_origin import clean_origin
+
+    if (origin := clean_origin(source.get("origin_record"))) is not None:
+        item["origin_record"] = origin
     return {key: value for key, value in item.items() if value not in (None, "")}
 
 

@@ -54,7 +54,7 @@ from beakr_cli.commands.kb import app as kb_app
 from beakr_cli.commands.workspace import app as workspace_app
 from beakr_cli.errors import BeakrGroup
 from beakr_cli.project_ref import project_ref_callback
-from beakr_cli.research_modes import HAVE_HELP, MODE_HELP
+from beakr_cli.research_modes import HAVE_HELP, MODE_HELP, WEB_HELP
 
 internal_app = typer.Typer(
     name="beakr",
@@ -371,6 +371,7 @@ def research(
     ),
     mode: str | None = typer.Option(None, "--mode", help=MODE_HELP),
     have: list[str] | None = typer.Option(None, "--have", help=HAVE_HELP),
+    web: bool = typer.Option(False, "--web", help=WEB_HELP),
 ) -> None:
     """Ask a question and get a researched answer with citations."""
     from beakr_cli.cited_answer import print_research_result, research_lines
@@ -385,7 +386,7 @@ def research(
     # A refusal goes to the root group, like every other command's: its message
     # (never a wrong host's HTML page), exit code and --json error.
     data = public_research(
-        researched(query, project_id=project_id, quick=quick, mode=mode, have=have)
+        researched(query, project_id=project_id, quick=quick, mode=mode, have=have, web_search=web)
     )
 
     if machine_output(

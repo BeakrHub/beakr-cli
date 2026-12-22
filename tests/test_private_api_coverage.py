@@ -29,6 +29,9 @@ ORG = "org1"
 
 # (allowlisted operation, private-client call). Path params use fixed sample ids.
 MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
+    ("POST /v1/organizations/me/active", lambda c: c.setup.switch_org(ORG)),
+    ("GET /v1/access-grants", lambda c: c.invitations.grants("p1")),
+    ("DELETE /v1/access-grants/{}", lambda c: c.invitations.revoke_grant("g1")),
     ("GET /v1/knowledge/wiki/work-board", lambda c: c.knowledge.work_board(project_id="p1")),
     ("GET /v1/organizations/{}/audit", lambda c: c.org.audit.list(org_id=ORG)),
     ("GET /v1/auth/config", lambda c: c.auth.config()),
@@ -133,7 +136,6 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
         lambda c: c.org.credentials.revoke("api_key", "cr1", org_id=ORG),
     ),
     ("GET /v1/trace/{}/{}", lambda c: c.trace.get("page", "pg1")),
-    ("GET /v1/usage", lambda c: c.usage.get()),
     ("GET /v1/workflows/configs", lambda c: c.workflows.configs()),
     ("POST /v1/workflows/configs", lambda c: c.workflows.create_config("tpl1", name="Weekly")),
     ("PATCH /v1/workflows/configs/{}", lambda c: c.workflows.schedule("wc1", "0 9 * * 1")),

@@ -80,6 +80,9 @@ WRITE_TOOLS = frozenset(
         "connect_integration",
         "billing",
         "invitations",
+        # Switches where the next calls act; lists and removes project access.
+        "organizations",
+        "project_access",
     }
 )
 #: Reads that reach a connected service, or PyPI.

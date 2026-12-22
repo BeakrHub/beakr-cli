@@ -1,6 +1,256 @@
 {
  "components": {
   "schemas": {
+   "AccessGrantOut": {
+    "description": "Serialized access grant details returned by the API.\n\nAttributes:\n    id: Access grant identifier.\n    resource_id: Resource the grant provides access to.\n    principal_type: Type of principal (user, group, org).\n    principal_id: ID of the principal.\n    access_level: Level of access granted.\n    expires_at: When the grant expires (null for no expiration).\n    granted_by: User who created the grant.\n    granted_at: When the grant was created.\n    grantee_name: Display name of the grantee (user, group, or org).\n    grantee_email: Email of the grantee (for users).\n    is_external: Whether the grantee is from a different org.\n    is_guest: Whether the grantee is a cross-org guest of the resource's org\n        (a live role='guest' membership). Strictly narrower than is_external:\n        an external user with no membership at all is_external but not_guest.\n    resource_name: Received grants only: the resource's display name.\n    resource_org_id: Received grants only: the organization that owns the resource.\n    resource_org_name: Received grants only: that organization's name.\n    resource_org_member: Received grants only: whether the caller holds a live\n        membership (a real or guest seat) in the resource's organization, so\n        a client can switch into it to open the resource.\n    granted_by_name: Received grants only: display name of who shared it.",
+    "properties": {
+     "access_level": {
+      "description": "Level of access granted.",
+      "title": "Access Level",
+      "type": "string"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the grant expires (null for no expiration).",
+      "title": "Expires At"
+     },
+     "external_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For an external user: the id its product gave it. Shown to organization admins and service accounts; null otherwise.",
+      "title": "External Id"
+     },
+     "granted_at": {
+      "description": "When the grant was created.",
+      "format": "date-time",
+      "title": "Granted At",
+      "type": "string"
+     },
+     "granted_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "User who created the grant.",
+      "title": "Granted By"
+     },
+     "granted_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Received grants only: display name of who shared it.",
+      "title": "Granted By Name"
+     },
+     "grantee_email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Email of the grantee (for users).",
+      "title": "Grantee Email"
+     },
+     "grantee_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Display name of the grantee (user, group, or org).",
+      "title": "Grantee Name"
+     },
+     "id": {
+      "description": "Access grant identifier.",
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "is_external": {
+      "default": false,
+      "description": "Whether the grantee is from a different org.",
+      "title": "Is External",
+      "type": "boolean"
+     },
+     "is_guest": {
+      "default": false,
+      "description": "Whether the grantee is a cross-org guest of the resource's org (a live role='guest' membership). Strictly narrower than is_external: an external user with no membership at all is_external but not_guest.",
+      "title": "Is Guest",
+      "type": "boolean"
+     },
+     "principal_id": {
+      "description": "ID of the principal.",
+      "format": "uuid",
+      "title": "Principal Id",
+      "type": "string"
+     },
+     "principal_kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "user",
+         "external_user",
+         "service_account"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For a user principal: `user` (a person), `service_account`, or `external_user` (an end user of a product built on Beakr).",
+      "title": "Principal Kind"
+     },
+     "principal_type": {
+      "description": "Type of principal (user, group, org).",
+      "title": "Principal Type",
+      "type": "string"
+     },
+     "resource_id": {
+      "description": "Resource the grant provides access to.",
+      "format": "uuid",
+      "title": "Resource Id",
+      "type": "string"
+     },
+     "resource_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Resource kind.",
+      "title": "Resource Kind"
+     },
+     "resource_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Received grants only: the resource's display name.",
+      "title": "Resource Name"
+     },
+     "resource_org_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Received grants only: the organization that owns the resource.",
+      "title": "Resource Org Id"
+     },
+     "resource_org_member": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Received grants only: whether the caller holds a live membership (a real or guest seat) in the resource's organization, so a client can switch into it to open the resource.",
+      "title": "Resource Org Member"
+     },
+     "resource_org_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Received grants only: that organization's name.",
+      "title": "Resource Org Name"
+     }
+    },
+    "required": [
+     "id",
+     "resource_id",
+     "principal_type",
+     "principal_id",
+     "access_level",
+     "expires_at",
+     "granted_by",
+     "granted_at"
+    ],
+    "title": "AccessGrantOut",
+    "type": "object"
+   },
+   "AccessGrantOutPage": {
+    "properties": {
+     "data": {
+      "description": "The items on this page.",
+      "items": {
+       "$ref": "#/components/schemas/AccessGrantOut"
+      },
+      "title": "Data",
+      "type": "array"
+     },
+     "has_more": {
+      "default": false,
+      "description": "Whether another page follows.",
+      "title": "Has More",
+      "type": "boolean"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pass as `cursor` to read the next page; null on the last page.",
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "AccessGrantOutPage",
+    "type": "object"
+   },
    "AccessStatus": {
     "description": "Access status for an external source attachment.\n\nIndicates whether the current user can access the attached resource.\n\nAccess checking is on-demand - we only verify actual access when the user\nexplicitly clicks \"Check Access\". On initial load, we only check if the user\nhas a connection to the provider.\n\nAttributes:\n    accessible: Access status:\n        - None: Connected but not yet verified (user should click \"Check Access\")\n        - True: Access verified (user clicked Check Access and it succeeded)\n        - False: No access (not connected, or Check Access failed)\n    reason: Status reason:\n        - 'not_connected': User hasn't connected this provider\n        - 'connected': User has provider connected but access not verified\n        - 'verified': Access verified via Check Access\n        - 'no_access': User's token can't access this resource\n        - 'not_found': Resource no longer exists\n    message: Human-readable message explaining the access status.",
     "properties": {
@@ -281,6 +531,18 @@
    },
    "AuthPolicyIn": {
     "properties": {
+     "allow_mcp_api_keys": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the organization's API keys (personal and service-account) may connect to the remote MCP server at /mcp. False refuses them there; OAuth sign-ins and the REST API are unaffected. Omitted or null means unchanged; never set, keys are allowed unless allowed_agent_clients limits the organization's agent clients (the policy's read-only allow_mcp_api_keys_effective says which applies).",
+      "title": "Allow Mcp Api Keys"
+     },
      "allow_non_expiring_keys": {
       "anyOf": [
        {
@@ -1818,17 +2080,6 @@
       "title": "Supports Wiki Ingest",
       "type": "boolean"
      },
-     "sync_coverage": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/SourceCoverageOut"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Sync coverage."
-     },
      "sync_failure_reason": {
       "anyOf": [
        {
@@ -2664,6 +2915,41 @@
     "title": "InterviewResumeTurn",
     "type": "object"
    },
+   "InterviewScreenNote": {
+    "description": "Something a live interview showed on the person's screen, or that they did there.",
+    "properties": {
+     "after_event_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The conversation turn this follows (an ``event_id`` in ``prior_turns``, or the pending question's), so a client can place it in the conversation; null when it came before any turn.",
+      "title": "After Event Id"
+     },
+     "text": {
+      "description": "The line a reader sees, e.g. what was shown or tapped.",
+      "title": "Text",
+      "type": "string"
+     },
+     "timestamp": {
+      "description": "When it happened.",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "timestamp"
+    ],
+    "title": "InterviewScreenNote",
+    "type": "object"
+   },
    "InterviewSessionState": {
     "description": "A single session's resume state: where the interview is and whether it is\nstill going, so the client can restore it authoritatively after a refresh.",
     "properties": {
@@ -2794,6 +3080,14 @@
       "description": "Until when an interrupted upload can resume.",
       "title": "Resume Until"
      },
+     "screen_notes": {
+      "description": "For a live voice interview: what was shown on the person's screen and what they did there, in order. Not anyone's speech; never part of ``prior_turns``.",
+      "items": {
+       "$ref": "#/components/schemas/InterviewScreenNote"
+      },
+      "title": "Screen Notes",
+      "type": "array"
+     },
      "session_id": {
       "description": "Id of the session.",
       "format": "uuid",
@@ -2808,6 +3102,19 @@
       ],
       "title": "Status",
       "type": "string"
+     },
+     "takeaway": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For a live voice interview: what the person gave, folded from the screen record: ``counts``, ``highlights`` (up to three captured lines), ``sections`` of captured lines by kind, ``variations`` (near misses they decided), ``marked_exceptions`` and resolved test ``cases``. Null when nothing was worked out on screen.",
+      "title": "Takeaway"
      },
      "title": {
       "anyOf": [
@@ -4567,6 +4874,127 @@
     "title": "OrgCredentialPage",
     "type": "object"
    },
+   "OrgOut": {
+    "description": "Serialized organization details returned by the API.\n\nAttributes:\n    id: Organization identifier.\n    name: Human-readable organization name.\n    slug: URL-safe organization slug.\n    is_personal: Flag indicating whether the organization is a personal workspace.\n    phi_mode: Whether PHI compliance mode is enabled for the organization.\n    settings: Organization settings (background_color, logo_url, etc.).\n    created_at: Timestamp when the organization was created.\n    updated_at: Timestamp of the most recent update in the database.",
+    "properties": {
+     "created_at": {
+      "description": "Timestamp when the organization was created.",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "enterprise_sso_connection_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The identity provider's id for the enterprise connection to sign in through, when single sign-on is required; null otherwise.",
+      "title": "Enterprise Sso Connection Id"
+     },
+     "id": {
+      "description": "Organization identifier.",
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "is_personal": {
+      "description": "Flag indicating whether the organization is a personal workspace.",
+      "title": "Is Personal",
+      "type": "boolean"
+     },
+     "name": {
+      "description": "Human-readable organization name.",
+      "title": "Name",
+      "type": "string"
+     },
+     "org_type": {
+      "default": "personal",
+      "description": "Kind of organization.",
+      "title": "Org Type",
+      "type": "string"
+     },
+     "phi_mode": {
+      "description": "Whether PHI compliance mode is enabled for the organization.",
+      "title": "Phi Mode",
+      "type": "boolean"
+     },
+     "seat_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Kind of seat the person holds.",
+      "title": "Seat Type"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Organization settings (background_color, logo_url, etc.).",
+      "title": "Settings"
+     },
+     "slug": {
+      "description": "URL-safe organization slug.",
+      "title": "Slug",
+      "type": "string"
+     },
+     "sso_provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The identity provider of that connection (okta, microsoft, google ...); null when single sign-on is not required.",
+      "title": "Sso Provider"
+     },
+     "sso_required": {
+      "default": false,
+      "description": "Whether the organization requires signing in through its enterprise single sign-on.",
+      "title": "Sso Required",
+      "type": "boolean"
+     },
+     "sso_satisfied": {
+      "default": true,
+      "description": "Whether the caller's current session satisfies the organization's single sign-on requirement; always true when none is required.",
+      "title": "Sso Satisfied",
+      "type": "boolean"
+     },
+     "updated_at": {
+      "description": "Timestamp of the most recent update in the database.",
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "slug",
+     "is_personal",
+     "phi_mode",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "OrgOut",
+    "type": "object"
+   },
    "OutputSourceReadOut": {
     "description": "One source an agent run had read when it wrote an output.",
     "properties": {
@@ -4646,7 +5074,7 @@
         "type": "null"
        }
       ],
-      "description": "The Knowledge page's revision when the output was written (`version_basis` is `current_at_generation`).",
+      "description": "The Knowledge page's revision: the one the run read when it read the page directly (`version_basis` is `read`), else the page's revision when the output was written (`version_basis` is `current_at_generation`).",
       "title": "Page Revision"
      },
      "source_kind": {
@@ -6146,115 +6574,20 @@
     "title": "SelfUpgradeRequest",
     "type": "object"
    },
-   "SourceCoverageOut": {
+   "SetActiveOrgRequest": {
+    "description": "Schema for setting the active organization.",
     "properties": {
-     "checked_at": {
-      "description": "When it was checked (ISO 8601, UTC).",
-      "format": "date-time",
-      "title": "Checked At",
+     "org_id": {
+      "description": "Organization ID to set as active",
+      "format": "uuid",
+      "title": "Org Id",
       "type": "string"
-     },
-     "discovered_count": {
-      "default": 0,
-      "description": "Number of discovered.",
-      "minimum": 0.0,
-      "title": "Discovered Count",
-      "type": "integer"
-     },
-     "discovery_complete": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Discovery complete.",
-      "title": "Discovery Complete"
-     },
-     "failed_count": {
-      "default": 0,
-      "description": "Number of failed.",
-      "minimum": 0.0,
-      "title": "Failed Count",
-      "type": "integer"
-     },
-     "gap_count": {
-      "default": 0,
-      "description": "Number of gap.",
-      "minimum": 0.0,
-      "title": "Gap Count",
-      "type": "integer"
-     },
-     "ingestion_complete": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Ingestion complete.",
-      "title": "Ingestion Complete"
-     },
-     "processed_count": {
-      "default": 0,
-      "description": "Number of processed.",
-      "minimum": 0.0,
-      "title": "Processed Count",
-      "type": "integer"
-     },
-     "reasons": {
-      "description": "Reasons.",
-      "items": {
-       "type": "string"
-      },
-      "maxItems": 5,
-      "title": "Reasons",
-      "type": "array"
-     },
-     "reference_count": {
-      "default": 0,
-      "description": "Number of reference.",
-      "minimum": 0.0,
-      "title": "Reference Count",
-      "type": "integer"
-     },
-     "resource_count": {
-      "default": 0,
-      "description": "Number of resource.",
-      "minimum": 0.0,
-      "title": "Resource Count",
-      "type": "integer"
-     },
-     "selected_count": {
-      "default": 0,
-      "description": "Number of selected.",
-      "minimum": 0.0,
-      "title": "Selected Count",
-      "type": "integer"
-     },
-     "skipped_count": {
-      "default": 0,
-      "description": "Number of skipped.",
-      "minimum": 0.0,
-      "title": "Skipped Count",
-      "type": "integer"
-     },
-     "unchanged_count": {
-      "default": 0,
-      "description": "Number of unchanged.",
-      "minimum": 0.0,
-      "title": "Unchanged Count",
-      "type": "integer"
      }
     },
     "required": [
-     "checked_at"
+     "org_id"
     ],
-    "title": "SourceCoverageOut",
+    "title": "SetActiveOrgRequest",
     "type": "object"
    },
    "SourceOut": {
@@ -10044,9 +10377,184 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/v1/access-grants": {
+   "get": {
+    "description": "List access grants, newest first.\n\nIf resource_id is provided, returns grants for that resource.\nIf no resource_id, returns grants where the current user is the recipient\n(items shared with the current user).",
+    "operationId": "list_grants_route_v1_access_grants_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "resource_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Resource Id"
+      }
+     },
+     {
+      "description": "Opaque cursor from a previous page's `next_cursor`.",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Opaque cursor from a previous page's `next_cursor`.",
+       "title": "Cursor"
+      }
+     },
+     {
+      "description": "Page size, 1 to 200.",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "description": "Page size, 1 to 200.",
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantOutPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "List access grants, newest first",
+    "tags": [
+     "access-grants",
+     "public"
+    ],
+    "x-beakr-scope": "projects:read"
+   }
+  },
+  "/v1/access-grants/{grant_id}": {
+   "delete": {
+    "description": "Delete an access grant.\n\nCan be used by:\n- Resource owners/admins to revoke access they granted\n- Users to decline/remove access granted to them\n- Group admins to remove grants for their group\n- Org admins to remove grants for their org",
+    "operationId": "delete_grant_route_v1_access_grants__grant_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "grant_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Grant Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Delete an access grant",
+    "tags": [
+     "access-grants",
+     "public"
+    ],
+    "x-beakr-destructive": true,
+    "x-beakr-scope": "projects:admin"
+   }
+  },
   "/v1/agent/setup-guide": {
    "get": {
-    "description": "The setup guide an agent follows to set Beakr up for the person, with its version.",
+    "description": "The guide an agent follows to set Beakr up for the person, or join a shared project.\n\n``self_serve`` says whether the steps an agent takes for the person (connect a\nservice, upgrade, answer an invitation, switch organization) are open to them.",
     "operationId": "get_setup_guide_v1_agent_setup_guide_get",
     "parameters": [
      {
@@ -10065,6 +10573,24 @@
        ],
        "description": "The app the agent runs in, one of claude_code, codex, cursor, claude, chatgpt, other; tailors one step.",
        "title": "Client"
+      }
+     },
+     {
+      "description": "Which guide, one of setup, join: setup (the default) walks a person through setting Beakr up; join walks someone a project was shared with into it.",
+      "in": "query",
+      "name": "purpose",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Which guide, one of setup, join: setup (the default) walks a person through setting Beakr up; join walks someone a project was shared with into it.",
+       "title": "Purpose"
       }
      }
     ],
@@ -10117,7 +10643,7 @@
       "bearer": []
      }
     ],
-    "summary": "The setup guide an agent follows to set Beakr up for the person, with its version",
+    "summary": "The guide an agent follows to set Beakr up for the person, or join a shared project",
     "tags": [
      "agent",
      "public"
@@ -13898,6 +14424,74 @@
     "x-beakr-scope": "profiles:write"
    }
   },
+  "/v1/organizations/me/active": {
+   "post": {
+    "description": "Set the current user's active (selected) organization.\n\nAn agent (a scoped credential) may switch only where ``agent_self_serve_setup``\nis on; the person's web session always may. An API key or token bound to one\norganization always acts there, so for it a switch is refused: it would move\nonly the person's web app, and the key would report a switch that never happened.",
+    "operationId": "set_active_org_route_v1_organizations_me_active_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SetActiveOrgRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrgOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Set the current user's active (selected) organization",
+    "tags": [
+     "organizations",
+     "public"
+    ]
+   }
+  },
   "/v1/organizations/{org_id}/audit": {
    "get": {
     "description": "The organization's audit trail, newest first, one page at a time.",
@@ -15668,136 +16262,6 @@
      "trace",
      "usage"
     ]
-   }
-  },
-  "/v1/usage": {
-   "get": {
-    "description": "Model usage (calls, cost, tokens) grouped by key, project, model or day.",
-    "operationId": "get_usage_v1_usage_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "group_by",
-      "required": false,
-      "schema": {
-       "default": "day",
-       "enum": [
-        "key",
-        "project",
-        "model",
-        "day"
-       ],
-       "title": "Group By",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "from",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "format": "date-time",
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "From"
-      }
-     },
-     {
-      "in": "query",
-      "name": "to",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "format": "date-time",
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "To"
-      }
-     },
-     {
-      "description": "`org` needs organization admin.",
-      "in": "query",
-      "name": "scope",
-      "required": false,
-      "schema": {
-       "default": "self",
-       "description": "`org` needs organization admin.",
-       "enum": [
-        "self",
-        "org"
-       ],
-       "title": "Scope",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Usage V1 Usage Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "Validation error: `error.details.errors` lists every failing field."
-     },
-     "4XX": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "The request was refused; `error.code` says why."
-     },
-     "5XX": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      },
-      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
-     }
-    },
-    "security": [
-     {
-      "bearer": []
-     }
-    ],
-    "summary": "Model usage (calls, cost, tokens) grouped by key, project, model or day",
-    "tags": [
-     "public",
-     "trace",
-     "usage"
-    ],
-    "x-beakr-scope": "usage:read"
    }
   },
   "/v1/workflows/ai/generate": {

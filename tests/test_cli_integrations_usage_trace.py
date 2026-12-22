@@ -114,28 +114,157 @@ def test_integrations_scope_refusal_maps_to_an_auth_exit_code():
     assert result.exit_code == 3
 
 
-@respx.mock
-def test_usage_groups_and_totals(rendered):
-    route = respx.get(f"{API}/v1/usage").respond(
-        200,
-        json={
-            "group_by": "model",
-            "from": "2026-09-01T00:00:00+00:00",
-            "to": "2026-10-01T00:00:00+00:00",
-            "scope": "org",
-            "data": [{"model": "claude-x", "calls": 3, "cost_usd": 1.5, "tokens": 900}],
-            "total": {"calls": 3, "cost_usd": 1.5, "tokens": 900},
+def _usage_page(rows, *, cursor=None, total=None):
+    return {
+        "group_by": "user,project",
+        "dimensions": ["user", "project"],
+        "from": "2026-09-01T00:00:00+00:00",
+        "to": "2026-10-01T00:00:00+00:00",
+        "scope": "org",
+        "data": rows,
+        "next_cursor": cursor,
+        "has_more": cursor is not None,
+        "total": total
+        or {
+            "active_users": 2,
+            "reads": {"searches": 5, "page_views": 3, "research_runs": 1},
+            "writes": {"proposals": 4, "facts_added": 2, "accepts": 1, "edits": 0},
+            "calls": 3,
+            "tokens": 900,
+            "cost_usd": 1.5,
         },
+    }
+
+
+def _usage_row(name, project, searches):
+    return {
+        "user": "u-" + name,
+        "user_name": name,
+        "user_email": f"{name}@example.com",
+        "project": "p1",
+        "project_name": project,
+        "active_users": 1,
+        "reads": {"searches": searches, "page_views": 1, "research_runs": 0},
+        "writes": {"proposals": 2, "facts_added": 1, "accepts": 0, "edits": 0},
+        "calls": 1,
+        "tokens": 300,
+        "cost_usd": 0.5,
+    }
+
+
+@respx.mock
+def test_usage_groups_by_person_and_project_and_follows_the_cursor(rendered):
+    route = respx.get(f"{API}/v1/usage").mock(
+        side_effect=[
+            httpx.Response(200, json=_usage_page([_usage_row("Ada", "Assays", 3)], cursor="c2")),
+            httpx.Response(200, json=_usage_page([_usage_row("Lin", "Assays", 2)])),
+        ]
     )
-    result = runner.invoke(app, ["usage", "--group-by", "model", "--org", "--from", "2026-09-01"])
+    result = runner.invoke(
+        app, ["usage", "--group-by", "user,project", "--org", "--from", "2026-09-01"]
+    )
     assert result.exit_code == 0, result.output
-    assert "claude-x" in result.output and "Total: 3 calls" in result.output
-    params = route.calls.last.request.url.params
-    assert params["scope"] == "org" and params["from"] == "2026-09-01"
+    assert "Ada" in result.output and "Lin" in result.output and "Assays" in result.output
+    assert "Total: 2 active, 5 searches" in result.output
+    first, second = (call.request.url.params for call in route.calls)
+    assert first["group_by"] == "user,project" and first["scope"] == "org"
+    assert first["from"] == "2026-09-01" and "cursor" not in first
+    assert second["cursor"] == "c2"
+
+
+@respx.mock
+def test_usage_says_what_your_own_report_leaves_out(rendered):
+    # `usage -P <project>` showed part of a project's cost with no word that other
+    # people and Beakr's own upkeep were not counted.
+    page = _usage_page([_usage_row("Ada", "Assays", 3)])
+    respx.get(f"{API}/v1/usage").mock(
+        side_effect=[
+            httpx.Response(200, json={**page, "scope": "self"}),
+            httpx.Response(200, json={**page, "scope": "org"}),
+        ]
+    )
+    mine = runner.invoke(app, ["usage"])
+    everyone = runner.invoke(app, ["usage", "--org"])
+    text = " ".join(mine.output.split())
+    assert "This is your own usage. It never counts other people's usage" in text
+    assert "--org" in text
+    assert "your own usage" not in everyone.output
+
+
+@respx.mock
+def test_usage_csv_writes_the_export(tmp_path):
+    body = "user,user_name\r\nu-Ada,Ada\r\n"
+    route = respx.get(f"{API}/v1/usage").respond(
+        200, text=body, headers={"content-type": "text/csv"}
+    )
+    target = tmp_path / "usage.csv"
+    result = runner.invoke(app, ["usage", "-g", "user", "--org", "--csv", "--output", str(target)])
+    assert result.exit_code == 0, result.output
+    assert target.read_bytes() == body.encode()
+    assert route.calls.last.request.url.params["format"] == "csv"
+
+
+@respx.mock
+def test_usage_csv_to_a_pipe_is_the_bytes_the_server_sent():
+    body = "user,user_name\r\nu-Ada,Ada\r\n"
+    respx.get(f"{API}/v1/usage").respond(200, text=body, headers={"content-type": "text/csv"})
+    result = runner.invoke(app, ["usage", "-g", "user", "--org", "--csv"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == body.encode()
+
+
+def test_usage_tells_two_people_with_one_name_apart():
+    # The table wraps names, so this checks the label each row gets.
+    from beakr_cli.commands.usage import _label
+
+    ada, other = _usage_row("Ada", "Assays", 1), _usage_row("Ada", "Assays", 2)
+    other["user"], other["user_email"] = "u-ada2", "ada2@example.com"
+    shared = frozenset({"Ada"})
+    assert _label(ada, "user", shared_names=shared) == "Ada <Ada@example.com>"
+    assert _label(other, "user", shared_names=shared) == "Ada <ada2@example.com>"
+    assert _label(other, "user") == "Ada"
+
+
+@respx.mock
+def test_usage_refuses_a_page_that_says_more_follow_without_a_cursor():
+    respx.get(f"{API}/v1/usage").respond(
+        200, json={**_usage_page([_usage_row("Ada", "Assays", 1)]), "has_more": True}
+    )
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "no cursor" in result.output
+
+
+@respx.mock
+def test_usage_stops_on_a_repeated_cursor():
+    page = _usage_page([_usage_row("Ada", "Assays", 1)], cursor="same")
+    route = respx.get(f"{API}/v1/usage").respond(200, json=page)
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code != 0
+    assert "repeated" in result.output
+    assert route.call_count == 2
+
+
+@respx.mock
+def test_usage_keeps_a_name_on_one_line(rendered):
+    row = _usage_row("Ada", "Assays", 1)
+    row["user_name"] = "Ada\nFAKE ROW 9999"
+    respx.get(f"{API}/v1/usage").respond(200, json=_usage_page([row]))
+    result = runner.invoke(app, ["usage", "-g", "user", "--org"])
+    assert result.exit_code == 0, result.output
+    # The name's newline became a space: "Ada" and "FAKE" share a line.
+    assert "Ada FAKE" in result.output
+
+
+def test_usage_takes_csv_or_json_not_both():
+    result = runner.invoke(app, ["usage", "--csv", "--json"])
+    assert result.exit_code == 2
 
 
 def test_usage_rejects_an_unknown_grouping():
     result = runner.invoke(app, ["usage", "--group-by", "week"])
+    assert result.exit_code == 2
+    result = runner.invoke(app, ["usage", "--group-by", "user,week"])
     assert result.exit_code == 2
 
 

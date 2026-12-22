@@ -17,12 +17,19 @@ from beakr_cli._private_api._generated import operations as ops
 
 class Setup(Resource[M]):
     @returns(ops.build_agent_get_setup_guide)
-    def guide(self, *, client: str | None = None) -> Any:
+    def guide(self, *, client: str | None = None, purpose: str | None = None) -> Any:
         """``{version, published, client, text, standing_instructions}``.
 
         ``client`` (the app the agent runs in) tailors the standing-instructions step.
         """
-        return self._run(ops.build_agent_get_setup_guide(client=client or None))
+        return self._run(
+            ops.build_agent_get_setup_guide(client=client or None, purpose=purpose or None)
+        )
+
+    @returns(ops.build_organizations_set_active_org)
+    def switch_org(self, org_id: str) -> Any:
+        """Make ``org_id`` the person's active organization, as the web app's switcher does."""
+        return self._run(ops.build_organizations_set_active_org(body={"org_id": org_id}))
 
 
 class Billing(Resource[M]):

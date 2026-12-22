@@ -1982,7 +1982,7 @@
       "type": "string"
      },
      {
-      "description": "Who the link is for. A label only: Beakr never contacts them.",
+      "description": "Who the link is for; a member's link opens only for them. Beakr never emails them.",
       "name": "recipient",
       "required": false,
       "type": "object"
@@ -2027,6 +2027,12 @@
       "name": "label",
       "required": false,
       "type": "string"
+     },
+     {
+      "description": "Make the link members-only: it opens only for one of these members of your organization (each a `user_id`, or an `email` that is a member's login email), signed in to Beakr as themself, and never for anyone else holding it. The first of them to open it takes it, and its interview and answers are recorded as theirs (`taken_by`). Up to 20. Omitted: anyone holding the link can open it, and `label` is only a label.",
+      "name": "members",
+      "required": false,
+      "type": "object"
      },
      {
       "description": "Password the participant must enter (at least 8 characters).",
@@ -3564,6 +3570,13 @@
       "name": "research_set_id",
       "required": false,
       "type": "string"
+     },
+     {
+      "default": false,
+      "description": "Also search and read the public web, with each page used cited by its address. Off by default, because the searches are sent to a web search provider outside your organization. Only the full researcher has it: sent with `quick: true` or a `mode`, the request is refused with `web_search_needs_full_research`.",
+      "name": "web_search",
+      "required": false,
+      "type": "boolean"
      }
     ],
     "media": "json",
@@ -3879,6 +3892,7 @@
        "help",
        "query",
        "orient",
+       "search",
        "find"
       ],
       "name": "command",
@@ -4103,7 +4117,7 @@
       "type": "string"
      },
      {
-      "description": "find: the most facts from one card per need (default 3, at most 12).",
+      "description": "search: the most lines one card may give a need (default 3, max 12).",
       "name": "per_card",
       "required": false,
       "type": "integer"
@@ -4115,7 +4129,7 @@
       "type": "string"
      },
      {
-      "description": "find: what you need, in plain words, up to 8 needs in one call (or `query` for one). Each is answered on its own.",
+      "description": "search: up to 8 needs in plain words, answered one after another. `query` takes one.",
       "multiple": true,
       "name": "queries",
       "required": false,
@@ -4150,6 +4164,12 @@
       "name": "rev2",
       "required": false,
       "type": "integer"
+     },
+     {
+      "description": "cat: the address a search reply gives to open a line, or several separated by commas: just those rows, whole, with their evidence. Instead of `page`.",
+      "name": "row",
+      "required": false,
+      "type": "string"
      },
      {
       "description": "log, proposals: a run, exactly.",
@@ -7714,6 +7734,18 @@
       "type": "string"
      },
      {
+      "description": "The original record's short name there, such as `Batch 42` (at most 300 characters), shown as the link's text. Needs `origin_url`.",
+      "name": "origin_title",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "A link to the record this file was made from, in the system it lives in (an http or https URL, at most 2,048 characters, with no user name or password). The version this upload lands on keeps it, and every citation of the file names and links that record as well as the uploaded copy. Beakr stores it as given and never fetches it. A version uploaded without one keeps the file's. Knowledge compiled before the link was stated (an upload whose bytes the file already has is not compiled again) carries it from the file's next compile.",
+      "name": "origin_url",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "The parts.",
       "name": "parts",
       "required": false,
@@ -7981,6 +8013,83 @@
    "response": "json",
    "scope": "uploads:write",
    "summary": "Get upload part URLs"
+  },
+  {
+   "action": "get-usage",
+   "anonymous": false,
+   "area": "usage",
+   "body": null,
+   "destructive": false,
+   "method": "GET",
+   "op": "GET /v1/usage",
+   "paginated": true,
+   "path": "/v1/usage",
+   "path_params": [],
+   "query": [
+    {
+     "description": "Opaque cursor from a previous page's `next_cursor`.",
+     "name": "cursor",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "json",
+     "description": "`csv` answers every row as a CSV file instead of a page of JSON.",
+     "enum": [
+      "json",
+      "csv"
+     ],
+     "name": "format",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "description": "Start of the window (ISO 8601), rounded down to a UTC day; default 30 days before `to`. No earlier than 1970-01-01.",
+     "name": "from",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "day",
+     "description": "Dimensions to group by, comma-separated and combinable: `user`, `project`, `model`, `day`, `key` (for example `user,project,day`).",
+     "name": "group_by",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": 50,
+     "description": "Page size, 1 to 200.",
+     "name": "limit",
+     "required": false,
+     "type": "integer"
+    },
+    {
+     "description": "Only usage in this project.",
+     "name": "project_id",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "default": "self",
+     "description": "`self`: your own usage. `org`: everyone's, for organization admins.",
+     "enum": [
+      "self",
+      "org"
+     ],
+     "name": "scope",
+     "required": false,
+     "type": "string"
+    },
+    {
+     "description": "End of the window (ISO 8601), rounded up to a UTC day; default now. At most 92 days after `from`, and no later than the end of tomorrow (UTC).",
+     "name": "to",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "response": "json",
+   "scope": "usage:read",
+   "summary": "Report usage by person and project"
   }
  ],
  "source": "docs/api/public-openapi.json",

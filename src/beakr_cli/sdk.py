@@ -19,7 +19,7 @@ import re
 import uuid
 from collections.abc import Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from beakr_cli import __version__, agent_session
@@ -209,7 +209,7 @@ def connect_timeout() -> float:
 
 
 def get_async_sdk(
-    *, client_name: str = MCP_CLIENT_NAME, timeout: float = 170.0
+    *, client_name: str = MCP_CLIENT_NAME, timeout: float = 170.0, without_session: bool = False
 ) -> AsyncPrivateBeakr:
     """The async client for the stdio MCP server.
 
@@ -221,14 +221,29 @@ def get_async_sdk(
     reached answers a tool call with "can't reach" in seconds, not minutes.
     Writes carry ``BEAKR_RUN`` when a script declares one, else a Codex
     subagent's own thread (:func:`attribution`), else this process's run label.
+
+    ``without_session`` sends no agent session at all (no ``X-Beakr-Session``,
+    not even ``BEAKR_SESSION``'s, and no ``X-Beakr-Parent-*``): for a request
+    the server makes on its own, such as its start-up check, which must never
+    join or start an agent session.
     """
     who = attribution()
+    if without_session:
+        who = replace(who, session=None, parent_agent=None, parent_session=None)
     run = who.run or (MCP_RUN_LABEL if client_name == MCP_CLIENT_NAME else None)
-    return AsyncPrivateBeakr(
-        client_name=client_name,
-        agent=who.agent,
-        run=run,
-        timeout=timeout,
-        connect_timeout=min(timeout, connect_timeout()),
-        default_headers=_headers(who),
-    )
+    options: dict[str, Any] = {
+        "client_name": client_name,
+        "agent": who.agent,
+        "run": run,
+        "timeout": timeout,
+        "connect_timeout": min(timeout, connect_timeout()),
+        "default_headers": _headers(who),
+    }
+    if without_session:
+        try:
+            # "" sends none even when BEAKR_SESSION is set.
+            return AsyncPrivateBeakr(**options, session="")
+        except TypeError:
+            # An SDK from before ``session=``, which sends none of its own.
+            pass
+    return AsyncPrivateBeakr(**options)

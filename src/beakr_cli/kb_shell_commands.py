@@ -138,6 +138,19 @@ _PAGE_AUTHOR = {
     for what in ("by", "via", "since")
 }
 
+_SEARCH = _Spec(
+    "kb search",
+    "query",
+    options={
+        "page": "--card",
+        "page_type": "--type",
+        "limit": "--limit",
+        "per_card": "--per-card",
+    },
+)
+#: ``cat`` by a result's address, which names its card: no page goes with it.
+_CAT_ROW = _Spec("kb cat", options={"row": "--row"})
+
 #: Every door command ``beakr kb`` has a command for, with the door arguments
 #: that command has a flag for. A call with any other argument is spelled as the
 #: generic door command instead: a hint must never drop part of the call.
@@ -166,17 +179,9 @@ COMMANDS: dict[str, _Spec] = {
         # `--sources none` is the door's `include_sources: false`; the list is on by default.
         switches={("include_sources", False): "--sources none", ("include_sources", True): ""},
     ),
-    # The one command whose name differs: `beakr kb search` is the door's `find`.
-    "find": _Spec(
-        "kb search",
-        "query",
-        options={
-            "page": "--card",
-            "page_type": "--type",
-            "limit": "--limit",
-            "per_card": "--per-card",
-        },
-    ),
+    "search": _SEARCH,
+    # Its first name, which an older server's hints still use.
+    "find": _SEARCH,
     "grep": _Spec(
         "kb grep",
         "query",
@@ -369,12 +374,12 @@ def shell_command(
     given = {key: value for key, value in (arguments or {}).items() if value is not None}
     if unprintable(command) or unprintable(given):
         raise Unprintable(command)
-    spec = COMMANDS.get(command)
+    spec = _CAT_ROW if command == "cat" and "row" in given else COMMANDS.get(command)
     if spec is None or not spec.fits(given):
         return _generic(command, given)
     words = [f"beakr {spec.path}"]
     needs = given.get("queries")
-    if command == "find" and "query" not in given and _all_text(needs):
+    if command in ("search", "find") and "query" not in given and _all_text(needs):
         # `kb search` takes each need as its own argument.
         del given["queries"]
         given["query"] = needs[0]

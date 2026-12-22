@@ -166,7 +166,7 @@ beakr auth login                   # browser sign-in; works with SSO and MFA
 beakr init --create "Research"     # bind this directory to a new project
 beakr upload docs/ notes.pdf       # folders keep their structure
 beakr research "what did we decide about the launch date?"   # quick; --deep for the full researcher
-beakr kb sections "launch date"    # find the card
+beakr kb search "launch date"      # the facts that answer, and their cards
 beakr kb cat "Launch Plan"
 ```
 
@@ -536,7 +536,7 @@ beakr kb review interview -P Research --for "Dana Reyes" --email dana@example.co
 Project-map cards hold Facts, Connections and dated Findings. Knowledge reads
 four ways, and they combine: as a file system (`kb ls`, `kb cat`, `kb grep`), a
 graph (links, hover, timeline), a database (`kb rows`) or by meaning (`kb
-sections`). `kb rows` is every card's rows as one table; each row shows its
+search`). `kb rows` is every card's rows as one table; each row shows its
 entity (card title), entity_type (page type), the field, the value (or to),
 When and sources, and the header names the table. `--match exact|similar|meaning`
 sets how `--attribute` finds a field. Without `--match`, a field with exactly
@@ -817,7 +817,7 @@ disagree.
 
 ### The Python SDK dependency
 
-`pyproject.toml` requires `beakr-sdk>=0.1.0,<0.2` from PyPI, and `uv.lock` pins
+`pyproject.toml` requires `beakr-sdk>=0.2.0,<0.11` from PyPI, and `uv.lock` pins
 the release CI tests against. To take a newer SDK release:
 
 ```bash
@@ -861,7 +861,9 @@ beakr kb ls --roots              # top-level pages only
 beakr kb ls --parent "My Page"   # children of a page
 beakr kb cat "Page Title"
 beakr kb search "authentication flow" "who owns sign-in"   # the facts that answer, several needs at once
-beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # open the cards behind them
+beakr kb cat --row 2ea42e2f:9c41d07be2,7c01aa9e:b51e88a0f3   # open two of those results in full, with their evidence
+beakr kb search --ids "authentication flow" | head -5 | beakr kb cat -   # the same, piped
+beakr kb search --json "authentication flow"               # one JSON object per result, with its full text
 beakr kb cat "Sign-in" --for "session length"              # only the lines of one card that answer
 beakr kb search --pages "authentication flow"              # a list of pages instead
 beakr documents search "who covers losses from defects"   # the original files, by meaning
@@ -878,6 +880,9 @@ beakr kb log --parent-session current --view sessions   # a swarm's workers
 
 # Ask a question
 beakr research "what's our deploy process?"
+# Let it use the public web as well (the full researcher, up to 150 seconds). Off by
+# default: search queries go to an outside search provider
+beakr research "what does the current label say about our lead's dose?" --web
 # A question whose answer is a list of items: rows instead of prose. `list` returns
 # the cards that could fit (about 75 seconds); `evidence` also reads each source and
 # returns a checked quote per row (up to 150 seconds). Each says what it covered, and
