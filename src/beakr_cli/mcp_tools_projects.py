@@ -55,6 +55,7 @@ from beakr_cli import (
     connected_sources,
     review_interview,
 )
+from beakr_cli.capabilities import NOT_PROVIDED_CODE
 from beakr_cli.mcp_errors import ApiCallError, call_api
 from beakr_cli.mcp_result import page_result
 from beakr_cli.mcp_tools_platform import (
@@ -1433,6 +1434,7 @@ async def tracked_items(
     since: str | None = None,
     cursor: str = "",
     limit: PageLimit = MAX_LIST_ITEMS,
+    why_missing: str | None = None,
 ) -> str | dict[str, Any]:
     """List a source's tracked items and why skipped ones were set aside (described in the
     shared surface)."""
@@ -1440,6 +1442,19 @@ async def tracked_items(
     if not attachment:
         return _error(*connected_sources.NAME_SOURCE)
     project_id = await _project_id(project)
+    missing = " ".join(str(why_missing or "").split())
+    if missing:
+        asked = {} if missing == connected_sources.ALL_MISSING else {"search": missing}
+        try:
+            found = await call_api(
+                lambda sdk: connected_sources.missing_items_page(sdk, project_id, attachment, asked)
+            )
+        except ApiCallError as exc:
+            # not_provided would hide the whole tool, and listing still works.
+            if exc.fields.get("error_code") == NOT_PROVIDED_CODE:
+                return _error(*connected_sources.NO_MISSING_ITEMS)
+            raise
+        return connected_sources.missing_items_text(_dict(found), most=MAX_LIST_ITEMS)
     page_size, reduced = _bounded_limit(limit)
     params: dict[str, Any] = {"limit": page_size}
     given_cursor = str(cursor or "").strip()
