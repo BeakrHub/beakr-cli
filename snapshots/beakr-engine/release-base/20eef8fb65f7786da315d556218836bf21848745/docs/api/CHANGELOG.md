@@ -11,11 +11,35 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=79e23b0bbf2ea14da1f398055c9adb0fda9c87d7015b106cb4f13d004a35855f changelog sha256=6e56f7cb1cd7501b07100274d5c3c557bb5b60662dc363fcdfb5f488d6b8b9d7 -->
+<!-- contract-stamp: public-openapi sha256=b0671d9fb673312f8e0886f92a0897c837c2875e46b442de928f0bfbec72c44d changelog sha256=44c5a4d678c9c05f72c41aca44d5d5cf7ffeba5771a2ad4cd236b44c728b5176 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- An upload can link the record it was made from in another system.
+  `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
+  `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
+  2,048 characters, with no user name or password) and `origin_title` (the
+  record's short name, at most 300 characters; needs `origin_url`). The
+  version the upload lands on keeps them, and the file keeps the latest one
+  stated: `ArtifactOut`, `CreatedArtifactOut` and `ArtifactVersionOut` return
+  `origin_url` and `origin_title`. A version uploaded without them keeps the
+  file's. `GET /v1/artifacts/{artifact_id}/versions` reports each version's
+  own. Every citation Knowledge compiles from such a file carries
+  `origin_record` (`SourceOriginRecord`: `url`, `title`) on its source record,
+  so a reader can open the original record as well as the uploaded copy;
+  Knowledge compiled before the link was stated (bytes the file already has
+  are not compiled again) carries it from the file's next compile. The link is
+  stored as given and never fetched; a backslash or an invisible or control
+  character is refused.
+- `POST /v1/knowledge/wiki/command`: new read command `find`. Send `queries`,
+  up to 8 things you need in plain words, or `query` for one. The reply lists
+  the facts that answer each, best first and one per line: the card and line
+  it comes from, the field and value, its date and source, whether a source
+  disputes it, and other values the card records for that field. `limit` sets
+  the facts per need (default 18, at most 60) and `per_card` the facts from one
+  card (default 3, at most 12). With `page`, only that card is read. Use `grep`
+  for an exact id or phrase and `sections` for a whole passage.
 - `GET /v1/projects/{project_id}/sources/{attachment_id}/tracked-items`: a
   failed item's `reason_code` may be `read_failed`: Beakr hit an error reading
   it from the source, so nothing of it reached Knowledge, and the next sync
@@ -29,6 +53,210 @@ The first public version.
   are revoked. A key that reaches more projects than the one that opened the
   session is refused with `403 session_opened_by_another_key`; start a new
   session.
+- `GET /v1/usage` is documented: usage by person, project, model, day and key.
+  `group_by` takes several dimensions, comma-separated (`user,project,day`).
+  Each row holds `active_users`; `reads` (`searches`, `page_views`,
+  `research_runs`); `writes` (`proposals`, `facts_added`, `accepts`, `edits`);
+  and the model `calls`, `tokens` and `cost_usd` credited to the people in it,
+  including Ask turns in the web app and work a person started, such as a
+  compile of a file they uploaded. Rows grouped by `user` carry `user_name` and
+  `user_email`, by `project` `project_name`. `project_id` limits the report to
+  one project, and a key limited to projects sees usage in those projects
+  only. `scope=org` (organization admins) reports everyone. The window is whole
+  UTC days (`from` rounded down, `to` up). Rows now come a page at a time
+  (`cursor`, `limit`, default 50; `next_cursor`, `has_more`), and `total` covers
+  every page; `format=csv` answers every row as a CSV file. Rows come newest
+  day first when `day` is grouped, then by the other dimensions in `group_by`
+  order (people and projects by name), in the same order on every page and in
+  the CSV; usage recorded while you page can repeat a row on the next page, so
+  tell rows apart by their dimension values. A project the caller can't open
+  reports its `project` id with `project_name` null. Needs the `usage:read`
+  scope. Page views count each page once per person, key and UTC day; reads
+  are counted from this release on.
+- **Changed: an interview link to a member is theirs by default.** When the
+  participant of `POST /v1/projects/{project_id}/interviews/from-reviews` or the
+  recipient of `POST /v1/interview/links` is an active member of your
+  organization other than you (by `user_id`, or an `email` that is a member's
+  login email), the link now opens only for them, once they sign in to Beakr,
+  and they get a Beakr notification with it; the interview and its answers are
+  recorded as theirs. Before, such a link opened for anyone holding it. Set
+  `participant.members_only` or `recipient.members_only` to `false` to keep a
+  link anyone holding it can open; `true` still requires a member. A person
+  who is not an active member (outside your organization, suspended, or a
+  guest) gets a link anyone holding it can open, as before.
+  - A members-only link is taken by the first of its members to start the
+    interview or send a file, not the first to open the page; another member
+    who only opened it can still take it until then, and afterwards answers
+    403 `link_taken`.
+  - Answers on review flags (`interview_answers` on
+    `GET /v1/knowledge/wiki/proposals/{proposal_id}`) carry `answered_by_verified`:
+    `true` when the member signed in, `false` when `answered_by` is only the
+    name and email the sender gave.
+- Members-only interview links. A link anyone holding it can open is unchanged;
+  a link can now instead open only for named members of your organization, once
+  they sign in to Beakr, and its interview and answers are recorded as theirs:
+  - `POST /v1/interview/sendables/{sendable_id}/links`: new `members`, up to 20
+    members, each a `user_id` or an `email` that is a member's login email. A
+    person who is not an active member answers 404 `member_not_found`.
+  - `POST /v1/interview/links`: new `recipient.user_id` and
+    `recipient.members_only`, which limits the link to that recipient; the
+    response says `members_only`.
+  - `POST /v1/projects/{project_id}/interviews/from-reviews`: new
+    `participant.members_only` for a participant given by `user_id` or `email`;
+    `link.members_only` in the response.
+  - `GET /v1/interview/sendables` (each link) and
+    `GET /v1/interview/sendables/links/{link_id}/result`: new `members_only`,
+    `members` and `taken_by`, the member who signed in and took the link.
+  - Answers a members-only link lands on review flags
+    (`interview_answers` on `GET /v1/knowledge/wiki/proposals/{proposal_id}`)
+    name that member in `answered_by` and carry their `answered_by_user_id`; on
+    a link anyone can open, `answered_by` stays the link's label and
+    `answered_by_user_id` is null.
+- `POST /v1/knowledge/research` with `mode: "list"`, `"evidence"` or
+  `"challenge"`:
+  - List and evidence now follow Knowledge links one step, both ways, from
+    every card the screen keeps; links from the entities the question names are
+    also read both ways, and a named entity no card has exactly is looked up by
+    title. The screen and the source check
+    see each card's links, so a criterion about how an item relates to another
+    record (included in a package, reported by a review) is met by the link
+    when the item's own source does not say it. An evidence row that relied on
+    a link carries it in the new `via_links`.
+  - The screen is shown the Facts rows that mention the question, not a card's
+    first rows, and the source check reads the card's document whose name and
+    cited passages best match the question; when it does not fit and the card
+    has another readable document, that one is checked too.
+  - New response fields: `stages` (the count at each step, from searches to
+    sources checked and rows not shown), `rejected` (evidence: the cards whose
+    source was read and judged not to fit, with the reason) and
+    `research_set_id`.
+  - New request fields `research_set_id` and `offset`: a later list or evidence
+    call continues from a set without searching again. With `mode: "evidence"`
+    it checks the sources of the set's cards not checked yet; with
+    `mode: "list"` it returns the set's cards from `offset`. `query` may be left
+    out then. Sets are kept 24 hours for the person who made them; an unknown
+    or expired one is 404 `research_set_not_found` and is not charged. Misuse
+    is refused with `research_set_needs_mode`, `invalid_research_set_id`,
+    `offset_needs_research_set`, `invalid_offset` or `offset_not_read_by_mode`.
+  - `mode: "challenge"`: a Facts row giving the claim's attribute for a
+    different condition, subgroup, population, version or time is listed apart,
+    as `stance: "qualified"` with its `condition`, instead of against the claim.
+
+- `POST /v1/knowledge/research` with `mode: "evidence"`: a card whose sources
+  are connected items (a Slack channel, a calendar event, meeting notes) is now
+  checked too. Beakr does not keep a connected item's text, so the check reads
+  the passages the card cites from one such item (the source's own words, at
+  most 12), where it used to skip the card as having no readable text. Such a
+  row has the item as `source_name`, cites the card's own citation of the
+  passage, and `quote_verified` still means the quote occurs in the text that
+  was read. `answer` says how many rows rest on a connected item, `checked`
+  counts documents and connected items apart, and `not_checked` names those
+  rows and says that only the cited passages were read, not the whole item. A
+  connected item is read only through a project of the run that tracks it. No
+  field was added or removed.
+- `POST /v1/knowledge/research`: the new optional `mode` does the search work
+  for a question whose answer is a list of items, in one call. It runs many
+  narrow searches over Knowledge, follows links from the entities the question
+  names (up to 3,000 linked cards each) and screens every candidate card, first
+  on its title and then on its facts. `mode: "list"`
+  returns the cards that could fit as rows within about 75 seconds, with no
+  source read; `mode: "evidence"` also reads each kept card's source document
+  and returns one row per source that fits, with what the source says and one
+  sentence quoted from it (up to 150 seconds). The rows are a table in `answer`
+  and `text` and objects in the new `evidence` field (`title`, `page_id`,
+  `page_type`, `fits`, `citation_key`; a list row adds `sources`, an evidence
+  row adds `source_name`, `finding`, `quote` and `quote_verified`).
+  `quote_verified` is false, and `quote` empty, when the quoted sentence does
+  not occur in the source text that was read. `checked`, `not_checked` and
+  `stopped_early` say what was searched, screened and read and what was not;
+  the list may be incomplete. `engine` is `research_list` or
+  `research_evidence`. `mode` cannot be sent with `quick` (422
+  `mode_conflicts_with_quick`), an unknown value is 422 `invalid_mode`, and an
+  organization without the feature gets 422 `mode_unavailable`. A request
+  without `mode` is unchanged, and a `mode` call uses one research credit like
+  any other.
+- `POST /v1/knowledge/research`: with `mode`, the new optional `have` is a list
+  of what the caller already has (card titles or page ids, and source file
+  names; at most 500 entries of 300 characters). A card named there, or resting
+  on a source named there, is left out of the rows and counted in `checked`, so
+  the call returns what the caller has not seen. Names are matched exactly,
+  ignoring case. In `evidence` no source is read for a card named there, and a
+  source file named there is not checked and does not count toward the limit
+  on sources checked. A malformed list is 422 `invalid_have`, and `have`
+  without `mode` is 422 `have_needs_mode`. A long `have` is not repeated in the
+  reply's `next_calls`.
+- `POST /v1/knowledge/research` with `mode`: an `evidence` row whose card holds a
+  Facts value a source disputes carries `disputed`, a list of `Field: value`
+  (at most four), and `answer` names those cards after the table. A row with no
+  disputed value has no `disputed` key.
+- `POST /v1/knowledge/research` with `mode: "challenge"`: when the card records
+  that a source contradicts the row that states the claim, the row that source
+  backs is now always listed `against`, with the new `stance_from` on that
+  `evidence` row: `card_record` when the row, read on its own, was not judged
+  to oppose the claim (it then has no `quote`), or `reading_and_card_record`
+  when it was. `stance_from` is absent on a row whose stance comes from reading
+  it alone. `checked` and `answer` say how many rows are listed on the card's
+  record. A claim that names a row's attribute in its own words is now checked
+  against that attribute's rows even when the claim does not quote a value
+  word for word.
+- `POST /v1/knowledge/research`: `mode` has a third value, `challenge`, for
+  checking a claim. Send the claim as `query` (name its card by title and state
+  the value as the card writes it). The reply lists the Facts rows that state
+  the claim and the ones that give a different value for the same attribute,
+  newest first, within about 30 seconds; it lists both sides and does not
+  decide between them. Each `evidence` row carries `stance` (`for` or
+  `against`), `on_claim_card` (false for a row on another card the search
+  found, which may concern a different subject), `field`, `value`, `date` when
+  the row is dated, `source_name` and `quote` when the card records them, and
+  `citation_key`. The new `contradiction_flags` lists the open contradiction
+  flags on the claim's card (`title`, `page_id`, `reason`) that the caller may
+  see. Only Facts rows are judged and no source document is opened;
+  `not_checked` says so. `engine` is `research_challenge`. `have` is not read
+  by this mode (422 `have_not_read_by_mode`), and an organization without the
+  feature gets 422 `mode_unavailable`.
+- Review flags have one more kind, `notable`: a result worth a second look that
+  asks for no decision (the wiki compiler raises it when an organization has the
+  feature). It is returned wherever a flag's `kind` is: the `kind` of a review
+  flag and the `flags` of a research row. Review interviews never ask about a
+  notable flag, and its `conflict_kind` is `review`.
+- `POST /v1/knowledge/research` with `mode`: a row in `evidence` whose card has open
+  review flags carries `flags`, a list of `{kind, reason}` (at most four, oldest
+  first). `kind` is `contradiction`, `unverifiable`, `likely_error`, `ambiguity`,
+  `review` for an older flag that names none, or a kind added later. Filter rows
+  on `kind` to read the result as a view, for example the cards a question
+  reaches that carry a contradiction. A card with no open flag has no `flags` key.
+- `POST /v1/knowledge/wiki/command`, commands `log` and `proposals`: new options
+  `run` (the run a write recorded, matched exactly) and `parent_session` (writes
+  whose session runs under this full session id, matched exactly), and `session`
+  is now declared: a full session id, the short label as printed (a prefix, or
+  the last 8 hex characters of a UUIDv7 id), or `current`. `since` and `until`
+  also take a span back from now (`24h`, `7d`, `2w`). `via` matches every
+  spelling of a known agent (`claude_code`, `claude-code`, `Claude Code`).
+  Command `log` takes `view: "sessions"`: one line per person, agent and
+  session, with its first and last write, its applied and pending changes, the
+  projects it wrote to and its parent session, newest first. Attribution lines
+  print the whole session id and name how the write came ("via Beakr CLI",
+  "via Connector", "via SDK", "via API key").
+- `POST /v1/runs`: a new `client_context.dashboard_selection` names the
+  dashboard widgets a message is about: `{canvas_id, dashboard?, widgets:
+  [{widget_id, title?, type?}]}`, on one dashboard. The agent treats them as what
+  "this" means in the message. Widgets past the first 10, repeated ones and ones
+  without a usable `widget_id` are ignored, and a `canvas_id` that is not a UUID
+  makes the whole selection ignored; neither is an error.
+  `GET /v1/threads/{thread_id}`: a user message sent with one carries the new
+  `dashboard_selection` field (the dashboard's `canvas_id` and title, and each
+  widget's `widget_id`, `title` and `type`); it is null on every other message.
+- `POST /v1/knowledge/wiki/command`, command `rows`: new options
+  `changed_since` (`YYYY-MM-DD`) and `change` (`added`, `ended` or `any`, the
+  default). With `changed_since`, `rows` returns only the rows that changed on
+  their cards on or after that day: rows that first appeared there (`added`), or
+  rows whose When gained an end or, on facts, that a newer value replaced
+  (`ended`). Each returned row carries a `change` column saying how it changed.
+  The options combine with every other `rows` filter. `change: ended` is refused
+  on `table: findings`, and `changed_since` is refused with `view: fields`,
+  `view: groups` and `view: conflicts`. Rows already on a card before this
+  release are not reported as added. When the scope's rows index is not ready,
+  `changed_since` returns the error code `index_unavailable`; retry shortly.
 - `POST /v1/knowledge/wiki/command`, command `links`: `direction` takes the
   new value `both`, which lists the first page of links into the page and then
   of links from it (`offset` is refused with `both`; page one direction at a

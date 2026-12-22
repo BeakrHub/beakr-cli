@@ -780,8 +780,8 @@ def test_a_self_hosted_build_ignores_a_pypi_latest_a_public_cli_cached(monkeypat
     # beakr update". PyPI's beakr-cli is a different client it is never upgraded to.
     _pypi_must_not_be_asked(monkeypatch)
     # (A newer one than this build's own, so it reads as an upgrade; this package is
-    # 0.10.0 since the line's release for Full 1.0.12, which `beakr version` prints.)
-    _write_cache("0.11.0", timedelta(minutes=5))
+    # 0.11.1 on this line, which `beakr version` prints.)
+    _write_cache("0.12.0", timedelta(minutes=5))
     monkeypatch.setattr(updates, "__version__", _SELF_HOSTED_VERSION)
 
     for status in (
@@ -798,11 +798,11 @@ def test_a_self_hosted_build_ignores_a_pypi_latest_a_public_cli_cached(monkeypat
     assert mcp_server._update_notice() == ""
     assert check_version()["status"] == "ok"
     version = CliRunner().invoke(app, ["version"])
-    assert "0.11.0" not in version.output and "beakr update" not in version.output
+    assert "0.12.0" not in version.output and "beakr update" not in version.output
 
     # The same cache still tells a public build it is behind.
     monkeypatch.setattr(updates, "__version__", "0.5.0")
-    assert "0.11.0 is available" in _stale_notice(monkeypatch)
+    assert "0.12.0 is available" in _stale_notice(monkeypatch)
 
 
 def test_a_public_build_still_checks_pypi(monkeypatch) -> None:

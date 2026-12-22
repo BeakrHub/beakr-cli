@@ -33,6 +33,12 @@ NAME_SOURCE = (
     "Name the source by its attachment_id, a UUID.",
     "Pass attachment_id exactly as project_sources prints it.",
 )
+#: ``why_missing`` on an engine without the missing-items route.
+NO_MISSING_ITEMS = (
+    "unsupported",
+    "This Beakr installation cannot say why an item is missing yet.",
+    "Leave why_missing out to list what the source tracks and why items were skipped.",
+)
 #: The refusal for an attachment_id the project's listing does not hold.
 NOT_ATTACHED = (
     "not_found",
@@ -109,6 +115,14 @@ def tracked_items_page(
     Through the SDK's ``request``: the released beakr-sdk predates a typed method.
     """
     return sdk.request("GET", tracked_items_path(project_id, attachment_id), params=params)
+
+
+def missing_items_page(
+    sdk: Any, project_id: str, attachment_id: str, params: dict[str, Any]
+) -> Any:
+    """Why a name is not there, or what a source's syncs left out (awaitable, as above)."""
+    path = f"/v1/projects/{segment(project_id)}/sources/{segment(attachment_id)}/missing-items"
+    return sdk.request("GET", path, params=params)
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -282,6 +296,79 @@ def tracked_items_text(page: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     if not rows:
         lines.append("No tracked items match.")
     lines.extend(tracked_item_line(row) for row in rows)
+    return "\n".join(lines)
+
+
+#: ``why_missing`` for everything the source left out, rather than one name.
+ALL_MISSING = "*"
+
+_COUNT_WORDS = {
+    "waiting_turn": "picked and waiting for a later sync",
+    "not_about_project": "left out as not about this project",
+    "passed_over": "seen by the automatic search and not picked",
+    "outside_filter": "taken out because the source's filter no longer returns them",
+    "outside_connection": "taken out because the connection no longer covers them",
+    "gone": "no longer there when a sync checked",
+    "folder_skipped": "place(s) the automatic search skipped",
+    "folder_put_off": "place(s) the automatic search has not reached",
+}
+
+
+def _missing_line(row: dict[str, Any]) -> str:
+    line = f"- {row.get('title')} [{row.get('code')}]: {row.get('text')}"
+    if row.get("external_id"):
+        line += f" external_id {row['external_id']}."
+    return f"{line} {row['next_step']}" if row.get("next_step") else line
+
+
+def _search_lines(search: dict[str, Any]) -> list[str]:
+    """When Beakr last looked here, so a name it has no record of is not read as refused."""
+    said = [
+        f"{words} {search[key]}."
+        for key, words in (
+            ("last_looked_at", "Last looked for new items"),
+            ("last_ran_at", "Automatic search last ran"),
+            ("due_from", "It may run again, when there is something new, from"),
+        )
+        if search.get(key)
+    ]
+    if search and not search.get("last_ran_at"):
+        said.append("The automatic search has not run here.")
+    if search.get("skipped_text"):
+        said.append(str(search["skipped_text"]))
+    return [" ".join(said)] if said else []
+
+
+def missing_items_text(page: dict[str, Any], *, most: int) -> str:
+    """Why something is not there, or what a source's syncs left out, in lines."""
+    answer = _dict(page.get("answer"))
+    items = [_dict(row) for row in page.get("items") or []]
+    lines = [_missing_line(answer)] if answer else []
+    if answer and items:
+        lines.append("Other matches:")
+    counts = _dict(page.get("counts"))
+    said = [f"{counts[name]} {words}" for name, words in _COUNT_WORDS.items() if counts.get(name)]
+    if not answer:
+        lines.append(
+            f"Recorded as left out of this source: {'; '.join(said)}."
+            if said
+            else "Nothing is recorded as left out of this source."
+        )
+        lines.extend(_search_lines(_dict(page.get("automatic_search"))))
+        if page.get("truncated"):
+            lines.append(
+                "Only the latest are listed. Asking by name may find an older one."
+                if page.get("names_visible")
+                else "More were left out than this counts; Beakr keeps only the latest."
+            )
+        if not page.get("names_visible"):
+            lines.append(
+                f"Their names are shown only to {page.get('owner_name') or 'the owner'}, whose "
+                "connection it is."
+            )
+    lines.extend(_missing_line(row) for row in items[:most])
+    if len(items) > most:
+        lines.append(f"{len(items) - most} more not shown; ask about one by name.")
     return "\n".join(lines)
 
 

@@ -4,6 +4,46 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## beakr-cli 0.11.1 (2026-12-22)
+
+### Changes
+
+- `GET /v1/projects/{project_id}/sources/{attachment_id}/missing-items`: new.
+  Explains why something from a source is not in the project. With `search` (a
+  name), `answer` gives a `code`, a sentence and a `next_step`: in Knowledge,
+  pending, skipped, failed, left out by a sync and why, or no record that Beakr
+  looked at it (`no_record`, which is not a rejection).
+  Without it, `items` lists what the source's syncs left out (at most 200).
+  `counts` gives totals by recorded reason, and `truncated` says when there is more.
+  `automatic_search` says when Beakr last looked for new items, when its search
+  last ran and, if it repeats, may run again, and why the last look did not lead to one.
+  Names of left-out items go only to the person whose connection it is
+  (`names_visible`); a search by anyone else never says whether such an item
+  exists.
+- Source records say when an agent supplied a cited passage. In `sources[]` of
+  `POST /v1/knowledge/wiki/command` and of research answers, `evidence` and each
+  `excerpts[]` item carry `by_agent: true` beside `excerpt_kind: person` when the
+  words came from an agent or another program (an MCP client, the CLI, an SDK or
+  an API call) rather than from a person in Beakr. Absent otherwise.
+  `excerpt_kind` keeps its three values. A citation of a file or connected item
+  in words that were not located in it now carries `filed_by` too.
+- `filed_by` on proposals (the proposals routes, and `proposal`/`proposals` in a
+  `POST /v1/knowledge/wiki/command` write reply) no longer carries `credential`,
+  the id of the sign-in or API key the proposal came through. `client`, `agent`,
+  `run` and `text` still say what filed it.
+- `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
+  when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
+
+### CLI and SDK
+
+- The `tracked_items` MCP tool takes `why_missing`: a name, to hear why it is not
+  there, or `"*"` for everything left out. An installation without the
+  missing-items route answers that it cannot say; the listing works as before.
+- The `update_source` MCP tool says what turning Knowledge on does: automatic
+  syncing goes on too, unless `nightly_sync` is false. No sync starts at once;
+  `sync_source` or the next automatic sync reads the source.
+- `beakr mcp` labels an agent's words "Added by an agent" in a Sources list.
+
 ## beakr-cli 0.10.0 (2026-12-14)
 
 ### Changes

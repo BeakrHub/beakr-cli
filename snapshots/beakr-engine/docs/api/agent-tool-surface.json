@@ -697,7 +697,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Change a connected source (attachment_id): turn reading it into Knowledge on or off, turn nightly sync on or off, set its filter (in the service's own terms) and its guidance (what this project cares about from it). Turning Knowledge on starts reading the source and spends the organization's ingest budget, so ask the person first. clear_filter and clear_guidance remove a saved one; an empty value changes nothing.",
+      "description": "Change a connected source (attachment_id): turn reading it into Knowledge on or off, turn automatic syncing on or off (nightly_sync), set its filter (in the service's own terms) and its guidance (what this project cares about from it). Turning Knowledge on turns automatic syncing on too, unless nightly_sync is false. It starts no sync itself: sync_source does, or the next automatic one, which can be soon. Syncs spend the organization's ingest budget, so ask the person first. clear_filter and clear_guidance remove a saved one; an empty value changes nothing.",
       "name": "update_source",
       "surfaces": [
         "remote",
@@ -777,7 +777,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the items a connected source (attachment_id) tracks and what became of each, with its external_id: ingested into Knowledge, partial (in Knowledge with changes that did not land), pending, skipped, failed or removed. A skipped, failed or partial item says why (reason_code and a sentence), including when Knowledge read it and found nothing to add; a pending one says what it waits for and when Beakr next tries. Filter by state, reason_code, search (title text) or since (synced at or after a time). Reads only; recompile_source sends items again. Results come one page at a time: the result's coverage says whether more exist, and passing its next_cursor as cursor returns the next page.",
+      "description": "List the items a connected source (attachment_id) tracks and what became of each, with its external_id: ingested into Knowledge, partial (in Knowledge with changes that did not land), pending, skipped, failed or removed. A skipped, failed or partial item says why (reason_code and a sentence), including when Knowledge read it and found nothing to add; a pending one says what it waits for and when Beakr next tries. Filter by state, reason_code, search (title text) or since (synced at or after a time). Pass why_missing with a name to hear why something is not there: left out as not about the project, passed over by the automatic search, taken out by the source's filter, or no record of it. Names of left-out items are shown only to the person whose connection it is. Reads only; recompile_source sends items again. Results come one page at a time: the result's coverage says whether more exist, and passing its next_cursor as cursor returns the next page.",
       "name": "tracked_items",
       "surfaces": [
         "remote",
