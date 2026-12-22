@@ -817,7 +817,7 @@ disagree.
 
 ### The Python SDK dependency
 
-`pyproject.toml` requires `beakr-sdk>=0.2.0,<0.11` from PyPI, and `uv.lock` pins
+`pyproject.toml` requires `beakr-sdk>=0.2.0,<0.12` from PyPI, and `uv.lock` pins
 the release CI tests against. To take a newer SDK release:
 
 ```bash
