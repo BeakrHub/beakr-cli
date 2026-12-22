@@ -16,6 +16,7 @@ an empty filter or guidance never clears a saved one.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 import respx
@@ -789,10 +790,13 @@ async def test_an_engine_without_missing_items_keeps_the_listing():
     asked = {"project": PROJECT, "attachment_id": SOURCE}
     refused = await mcp_client.call_tool("tracked_items", {**asked, "why_missing": "*"})
     assert "cannot say why an item is missing yet" in str(refused)
-    # The refusal did not hide the tool, and neither does the engine's own document.
+    # The refusal did not hide the tool.
     assert "tracked_items" in {tool.name for tool in await mcp_server.mcp.list_tools()}
-    served = capabilities.TOOL_OPERATIONS["tracked_items"]
-    assert not any("missing-items" in path for _, path in served)
+    # Nor does an engine whose document lacks the route, as 1.0.12's does. (Stood in
+    # for: which routes the installed SDK can judge depends on its version.)
+    for without, hidden in (("missing-items", set()), ("tracked-items", {"tracked_items"})):
+        older = SimpleNamespace(serves=lambda _, path, gone=without: not path.endswith(gone))
+        assert capabilities.unserved_tools(older, ["tracked_items"]) == hidden
     # A source that is not there keeps the engine's own answer.
     respx.get(f"{ONE}/missing-items").respond(
         404, json={"error": {"code": "not_found", "message": "Source not found"}}

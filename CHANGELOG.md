@@ -4,7 +4,7 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.10.0 (2026-12-14)
+## beakr-cli 0.11.1 (2026-12-22)
 
 ### Changes
 
@@ -33,12 +33,21 @@ Each release lists the public API changes it supports, taken from the API change
   `run` and `text` still say what filed it.
 - `GET /v1/knowledge/wiki/search` returns `updated_at` on each `WikiSearchHit`:
   when the page last changed, as `GET /v1/knowledge/wiki/pages` reports it.
+
+### CLI and SDK
+
 - The `tracked_items` MCP tool takes `why_missing`: a name, to hear why it is not
-  there, or `"*"` for everything left out.
+  there, or `"*"` for everything left out. An installation without the
+  missing-items route answers that it cannot say; the listing works as before.
 - The `update_source` MCP tool says what turning Knowledge on does: automatic
   syncing goes on too, unless `nightly_sync` is false. No sync starts at once;
   `sync_source` or the next automatic sync reads the source.
 - `beakr mcp` labels an agent's words "Added by an agent" in a Sources list.
+
+## beakr-cli 0.10.0 (2026-12-14)
+
+### Changes
+
 - An upload can link the record it was made from in another system.
   `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
   `POST /v1/bulk/complete` take `origin_url` (an http or https link, at most
