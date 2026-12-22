@@ -236,8 +236,9 @@ def accept_link_text(answer: Any, invitation_id: str) -> str:
     return (
         f"To accept {invitation_line(row)}, the person opens {row.get('accept_url')} and "
         "accepts it there, signed in to Beakr. Joining an organization is theirs to do: an "
-        "agent never accepts an invitation for them. When they have, list_projects shows "
-        "what they can open."
+        "agent never accepts an invitation for them. When they have, "
+        "organizations command='switch' to the sender's organization, and list_projects "
+        "shows what they can open there."
     )
 
 
