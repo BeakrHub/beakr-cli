@@ -4238,7 +4238,7 @@
         "type": "null"
        }
       ],
-      "description": "The Knowledge page's revision when the output was written (`version_basis` is `current_at_generation`).",
+      "description": "The Knowledge page's revision: the one the run read when it read the page directly (`version_basis` is `read`), else the page's revision when the output was written (`version_basis` is `current_at_generation`).",
       "title": "Page Revision"
      },
      "source_kind": {
