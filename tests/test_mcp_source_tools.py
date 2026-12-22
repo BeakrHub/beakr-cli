@@ -20,7 +20,7 @@ import json
 import pytest
 import respx
 
-from beakr_cli import mcp_server, mcp_tools_platform, mcp_tools_projects, tool_surface
+from beakr_cli import capabilities, mcp_server, mcp_tools_platform, mcp_tools_projects, tool_surface
 from tests import mcp_client
 
 API = "https://api.test"
@@ -779,6 +779,26 @@ async def test_tracked_items_says_why_a_name_is_missing_or_lists_everything_left
     assert dict(route.calls.last.request.url.params) == {}
     assert "2 seen by the automatic search and not picked" in said
     assert "shown only to Ana" in said
+
+
+@respx.mock
+async def test_an_engine_without_missing_items_keeps_the_listing():
+    _project()
+    respx.get(f"{ONE}/missing-items").respond(404, json={"detail": "Not Found"})
+    respx.get(f"{ONE}/tracked-items").respond(json={**TRACKED_PAGE, "has_more": False})
+    asked = {"project": PROJECT, "attachment_id": SOURCE}
+    refused = await mcp_client.call_tool("tracked_items", {**asked, "why_missing": "*"})
+    assert "cannot say why an item is missing yet" in str(refused)
+    # The refusal did not hide the tool, and neither does the engine's own document.
+    assert "tracked_items" in {tool.name for tool in await mcp_server.mcp.list_tools()}
+    served = capabilities.TOOL_OPERATIONS["tracked_items"]
+    assert not any("missing-items" in path for _, path in served)
+    # A source that is not there keeps the engine's own answer.
+    respx.get(f"{ONE}/missing-items").respond(
+        404, json={"error": {"code": "not_found", "message": "Source not found"}}
+    )
+    refused = await mcp_client.call_tool("tracked_items", {**asked, "why_missing": "*"})
+    assert "Source not found" in str(refused)
 
 
 @respx.mock

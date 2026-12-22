@@ -33,6 +33,12 @@ NAME_SOURCE = (
     "Name the source by its attachment_id, a UUID.",
     "Pass attachment_id exactly as project_sources prints it.",
 )
+#: ``why_missing`` on an engine without the missing-items route.
+NO_MISSING_ITEMS = (
+    "unsupported",
+    "This Beakr installation cannot say why an item is missing yet.",
+    "Leave why_missing out to list what the source tracks and why items were skipped.",
+)
 #: The refusal for an attachment_id the project's listing does not hold.
 NOT_ATTACHED = (
     "not_found",

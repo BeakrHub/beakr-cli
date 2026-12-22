@@ -36,7 +36,8 @@ Each release lists the public API changes it supports, taken from the API change
 - The `tracked_items` MCP tool takes `why_missing`: a name, to hear why it is not
   there, or `"*"` for everything left out.
 - The `update_source` MCP tool says what turning Knowledge on does: automatic
-  syncing goes on too, unless `nightly_sync` is false, and no sync starts by itself.
+  syncing goes on too, unless `nightly_sync` is false. No sync starts at once;
+  `sync_source` or the next automatic sync reads the source.
 - `beakr mcp` labels an agent's words "Added by an agent" in a Sources list.
 - An upload can link the record it was made from in another system.
   `POST /v1/uploads/{upload_id}/complete` and each `files[]` item of
