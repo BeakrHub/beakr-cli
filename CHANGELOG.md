@@ -4,22 +4,15 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.14.0 (2026-12-20)
-
-### Setting Beakr up from an agent
-
-- Six MCP tools, the same as the hosted server's: `setup` (where the person stands, and the
-  steps to finish; `purpose="join"` for someone who was shared a project),
-  `connect_integration` (a link to connect one of their own accounts), `billing` (plan
-  status, and links to upgrade or manage billing), `invitations` (the invitations sent to
-  them, a link to accept one, and decline), `organizations` (list, switch, and a link to
-  confirm inviting someone) and `project_access` (who can open a project, and take it back).
-- `add_project_member` answers a link where the person confirms sharing the project with
-  someone outside the organization; it used to refuse. Nothing is sent until they confirm.
-- Where an organization has not turned this on, each answers with the page to use instead.
+## beakr-cli 0.16.0 (2026-12-23)
 
 ### Changes
 
+- `GET /v1/jobs/{job_id}`: the `result` of an `integration_sync` job can now hold
+  `sync_paused`, set while a monthly limit is holding the source's items back:
+  `used`, `limit`, how many are `waiting`, `resets_at`, whether upgrading to Pro
+  lifts it (`upgrade_lifts_it`), and a `message` to show the person. Such a sync
+  used to answer a plain `completed`.
 - Three new scopes, for setting Beakr up from an agent. Each opens an action
   that answers a link or acts on the caller's own invitation; the step that
   changes anything stays the person's (approving at the service, paying at
@@ -33,6 +26,31 @@ Each release lists the public API changes it supports, taken from the API change
 - `DELETE /v1/projects/{project_id}/pending-invitations/{invitation_id}` also
   cancels an invitation that shares the project with someone outside the
   organization, for a caller who manages the project; it answered `404` for one.
+
+### Interviews
+
+- `GET /v1/interview/sendables/links/{link_id}/result`: each `transcript` turn
+  adds `event_id`, and `write_up.text` cites the answers a line rests on as
+  `{{interview:<event_id>}}` after that line. Keep a citation with its line when
+  you save an edit; remove them to show the text as plain prose. The PDF and Word
+  exports number them and quote the answers.
+
+### CLI and SDK
+
+- Six MCP tools, the same as the hosted server's: `setup` (where the person stands, and the
+  steps to finish; `purpose="join"` for someone who was shared a project),
+  `connect_integration` (a link to connect one of their own accounts), `billing` (plan
+  status, and links to upgrade or manage billing), `invitations` (the invitations sent to
+  them, a link to accept one, and decline), `organizations` (list, switch, and a link to
+  confirm inviting someone) and `project_access` (who can open a project, and take it back).
+- `add_project_member` answers a link where the person confirms sharing the project with
+  someone outside the organization; it used to refuse. Nothing is sent until they confirm.
+- Where an organization has not turned this on, each answers with the page to use instead.
+
+## beakr-cli 0.15.0 (2026-12-22)
+
+### Changes
+
 - `GET /v1/projects/{project_id}/sources/{attachment_id}/missing-items`: new.
   Explains why something from a source is not in the project. With `search` (a
   name), `answer` gives a `code`, a sentence and a `next_step`: in Knowledge,
@@ -83,6 +101,55 @@ Each release lists the public API changes it supports, taken from the API change
   With `quick: true` or a `mode` it is refused with
   `web_search_needs_full_research`; a value that is not true or false is refused
   with `invalid_web_search`.
+
+### Commands
+
+- `beakr kb search` is the first read for a need in words, under the name every
+  door now uses: the Knowledge door's `find` is also `search`, on the MCP
+  servers too. A server without the new name is asked for `find`, as before.
+- **Changed:** `beakr kb search --json` prints the results, one JSON object per
+  line with the full text of each (`need`, `address`, `page_id`, `title`,
+  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
+  `also_recorded`). It printed a list of pages; `--pages --json` still does.
+- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
+  evidence, not the whole card; several addresses are separated by commas.
+  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
+  takes as a page is unchanged.
+- A search line the server cut ends with the `beakr kb cat` command that opens
+  it in full.
+- `beakr kb --help` starts with which command to use for what you have.
+- `beakr whoami` names the organization requests act in (`GET
+  /v1/me/organization`): the one `BEAKR_ORG_ID` or `beakr auth set-org` names,
+  else the key's, else your active organization in the web app. It printed your
+  personal organization whatever the commands read. `--json` adds `active_org`.
+- `beakr sources attach` takes Notion links on `notion.com`
+  (`https://app.notion.com/p/...`), which Notion's web app now copies, as it
+  takes `notion.so` links.
+- The Sources list of `beakr kb` and `beakr mcp` labels words an agent or
+  another program supplied "Added by an agent:", as the engine marks them
+  (`by_agent` beside `excerpt_kind: person`). `beakr kb cat` and `sources`
+  printed them in quotation marks, as the source's own words, and `beakr mcp`
+  as "Added by a person".
+- The `research` tool of `beakr mcp` takes `web_search` only as true or false.
+  A string such as `"yes"` or `"true"`, or a number, is refused before any
+  request, as the API refuses it with `invalid_web_search`; it used to be read
+  as true and searched the web.
+- In `beakr kb search`, the "also states" line ends with the `beakr kb search
+  ... --card` command that opens a card's rows by field name, not the MCP call.
+  `beakr kb search --help` shows the `[cut: ...]` marker it explains.
+- `beakr kb sections`: a section that shows only some of its rows says how to
+  read on with the `beakr kb search ... --card` and `beakr kb cat ...
+  --section-id` commands for that section, not the MCP calls.
+- `beakr kb sections` names the `beakr kb cat ... --section-id` and `beakr kb
+  sources` commands, with `--project` when the command had one, where it named
+  MCP calls: over a cut selection and its "Not shown" list, in a hit cut to fit,
+  in the documents legend and in the closing line. `beakr kb grep`'s closing
+  line does the same. `--json` still prints the server's reply unchanged.
+
+## beakr-cli 0.14.0 (2026-12-18)
+
+### Changes
+
 - `GET /v1/knowledge/wiki/pages/{page_id}/sources` returns `agent_written` on
   each `WikiPageSource`: true when Beakr wrote the cited document (a workflow
   output or an agent's document), so it can be told apart from primary
@@ -190,20 +257,6 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Commands
 
-- `beakr kb search` is the first read for a need in words, under the name every
-  door now uses: the Knowledge door's `find` is also `search`, on the MCP
-  servers too. A server without the new name is asked for `find`, as before.
-- **Changed:** `beakr kb search --json` prints the results, one JSON object per
-  line with the full text of each (`need`, `address`, `page_id`, `title`,
-  `page_type`, `section_id`, `field`, `value`, `when`, `sources`, `disputed`,
-  `also_recorded`). It printed a list of pages; `--pages --json` still does.
-- `beakr kb cat --row 2ea42e2f:9c41d07be2` opens the row at that address with its
-  evidence, not the whole card; several addresses are separated by commas.
-  `beakr kb search --ids "a need" | beakr kb cat -` opens rows too. What `kb cat`
-  takes as a page is unchanged.
-- A search line the server cut ends with the `beakr kb cat` command that opens
-  it in full.
-- `beakr kb --help` starts with which command to use for what you have.
 - `beakr upload FILE --origin-url URL [--origin-title TEXT]` links the record
   one file was made from in another system (an http or https link, checked
   before anything is sent); citations of the file link that record too. `beakr
@@ -220,33 +273,6 @@ Each release lists the public API changes it supports, taken from the API change
 - **Installs beside beakr-sdk 0.10.** The CLI now takes
   `beakr-sdk>=0.2.0,<0.11`. It needs nothing newer than 0.2.0, so an older SDK
   already installed keeps working.
-- `beakr whoami` names the organization requests act in (`GET
-  /v1/me/organization`): the one `BEAKR_ORG_ID` or `beakr auth set-org` names,
-  else the key's, else your active organization in the web app. It printed your
-  personal organization whatever the commands read. `--json` adds `active_org`.
-- `beakr sources attach` takes Notion links on `notion.com`
-  (`https://app.notion.com/p/...`), which Notion's web app now copies, as it
-  takes `notion.so` links.
-- The Sources list of `beakr kb` and `beakr mcp` labels words an agent or
-  another program supplied "Added by an agent:", as the engine marks them
-  (`by_agent` beside `excerpt_kind: person`). `beakr kb cat` and `sources`
-  printed them in quotation marks, as the source's own words, and `beakr mcp`
-  as "Added by a person".
-- The `research` tool of `beakr mcp` takes `web_search` only as true or false.
-  A string such as `"yes"` or `"true"`, or a number, is refused before any
-  request, as the API refuses it with `invalid_web_search`; it used to be read
-  as true and searched the web.
-- In `beakr kb search`, the "also states" line ends with the `beakr kb search
-  ... --card` command that opens a card's rows by field name, not the MCP call.
-  `beakr kb search --help` shows the `[cut: ...]` marker it explains.
-- `beakr kb sections`: a section that shows only some of its rows says how to
-  read on with the `beakr kb search ... --card` and `beakr kb cat ...
-  --section-id` commands for that section, not the MCP calls.
-- `beakr kb sections` names the `beakr kb cat ... --section-id` and `beakr kb
-  sources` commands, with `--project` when the command had one, where it named
-  MCP calls: over a cut selection and its "Not shown" list, in a hit cut to fit,
-  in the documents legend and in the closing line. `beakr kb grep`'s closing
-  line does the same. `--json` still prints the server's reply unchanged.
 
 ## beakr-cli 0.13.1 (2026-12-13)
 

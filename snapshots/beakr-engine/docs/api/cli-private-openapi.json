@@ -2092,6 +2092,17 @@
       "description": "Why the latest sync failed, in plain words (for example, the connection has expired); set only while `failing_since` is set.",
       "title": "Sync Failure Reason"
      },
+     "sync_paused": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SyncPausedOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set while a monthly limit is holding this source's items back; null otherwise. The limit belongs to the person who attached the source."
+     },
      "sync_status": {
       "anyOf": [
        {
@@ -7142,6 +7153,58 @@
     "title": "SourceSyncOutcomes",
     "type": "object"
    },
+   "SourceSyncPaused": {
+    "properties": {
+     "limit": {
+      "description": "The most items to return.",
+      "title": "Limit",
+      "type": "integer"
+     },
+     "message": {
+      "description": "The same in words, to show the person.",
+      "title": "Message",
+      "type": "string"
+     },
+     "resets_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Time of the resets (ISO 8601, UTC).",
+      "title": "Resets At"
+     },
+     "upgrade_lifts_it": {
+      "description": "Whether the limit is the free plan's, which upgrading to Pro removes.",
+      "title": "Upgrade Lifts It",
+      "type": "boolean"
+     },
+     "used": {
+      "description": "Used.",
+      "title": "Used",
+      "type": "integer"
+     },
+     "waiting": {
+      "description": "Items this sync found but could not bring in.",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "used",
+     "limit",
+     "waiting",
+     "upgrade_lifts_it",
+     "message"
+    ],
+    "title": "SourceSyncPaused",
+    "type": "object"
+   },
    "SourceSyncQueued": {
     "properties": {
      "job_id": {
@@ -7362,6 +7425,18 @@
       "default": null,
       "description": "Current status of the source sync status.",
       "title": "Status"
+     },
+     "sync_paused": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SourceSyncPaused"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Set while a monthly limit is holding this source's items back."
      }
     },
     "required": [
@@ -7370,6 +7445,58 @@
      "files_failed"
     ],
     "title": "SourceSyncStatus",
+    "type": "object"
+   },
+   "SyncPausedOut": {
+    "description": "A monthly limit is holding a source's items back until it resets or is raised.",
+    "properties": {
+     "limit": {
+      "description": "Synced items allowed in the current period.",
+      "title": "Limit",
+      "type": "integer"
+     },
+     "message": {
+      "description": "The same in words, to show the person.",
+      "title": "Message",
+      "type": "string"
+     },
+     "resets_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the limit resets; null when it does not.",
+      "title": "Resets At"
+     },
+     "upgrade_lifts_it": {
+      "description": "Whether the limit is the free plan's, which upgrading to Pro removes.",
+      "title": "Upgrade Lifts It",
+      "type": "boolean"
+     },
+     "used": {
+      "description": "Synced items counted against the limit so far.",
+      "title": "Used",
+      "type": "integer"
+     },
+     "waiting": {
+      "description": "Items the last sync found but could not bring in.",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "used",
+     "limit",
+     "waiting",
+     "upgrade_lifts_it",
+     "message"
+    ],
+    "title": "SyncPausedOut",
     "type": "object"
    },
    "UndoRunRequest": {
