@@ -72,6 +72,22 @@ async def test_setup_answers_the_status_then_the_served_guide() -> None:
 
 
 @respx.mock
+async def test_setup_gives_a_person_still_waiting_for_access_one_step_and_its_link() -> None:
+    # Root cause (sandbox, 2026-12-23): a new account without an access code got
+    # five refusals and a guide it could not follow, and no link for the code.
+    respx.get(f"{API}/v1/me").respond(
+        json={"user": {"primary_email": "dana@lab.example", "admission_status": "pending"}}
+    )
+    respx.get(f"{API}/v1/agent/setup-guide").respond(
+        json={"text": "Beakr setup guide", "activate_url": "https://app.example/activate"}
+    )
+    text = await mcp_tools_account.setup(client="codex")
+    assert "https://app.example/activate" in text
+    assert "dana@lab.example" in text
+    assert "Beakr setup guide" not in text and "could not read" not in text
+
+
+@respx.mock
 async def test_connect_integration_asks_for_the_persons_own_connection() -> None:
     route = respx.post(f"{API}/v1/me/integrations/slack/connect").respond(
         json={"connect_url": "https://connect.example/abc", "scope": "user"}

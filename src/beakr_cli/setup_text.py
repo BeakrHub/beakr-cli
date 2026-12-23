@@ -140,6 +140,27 @@ def plan_line(status: Any, credits: Any) -> str:
     return f"- Plan: {_plan(status, credits)}"
 
 
+def awaiting_access(me: Any) -> bool:
+    """Whether the account still needs an access code, so nothing else opens for it yet."""
+    return _dict(_dict(me).get("user")).get("admission_status") == "pending"
+
+
+def activate_text(me: Any, guide: Any) -> str:
+    """The one step left for a person whose account still needs an access code."""
+    user = _dict(_dict(me).get("user"))
+    email = user.get("primary_email") or "their email address"
+    where = _dict(guide).get("activate_url") or "the Beakr web app"
+    return (
+        f"Beakr is connected as {email}, and one step is left: this account needs an access "
+        "code before anything in Beakr opens.\n"
+        f"Give the person this link to open, signed in as {email}: {where}\n"
+        "There they enter their code. Without one, they choose 'I do not have a code' and the "
+        "Beakr team emails one after reading the request. If a project was shared with them, "
+        "it is waiting and opens once the account is active. They do not need to reconnect "
+        "you: when they say it is done, call setup again and carry on from there."
+    )
+
+
 def setup_text(lines: list[str], guide: Any) -> str:
     """The status lines, then the guide the route served."""
     text = str(_dict(guide).get("text") or "")

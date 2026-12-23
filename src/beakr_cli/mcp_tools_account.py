@@ -108,8 +108,21 @@ async def setup(
     ] = None,
 ) -> str | dict[str, Any]:
     """Where the person stands, then the setup guide (described in the shared surface)."""
+    try:
+        me = await _call(lambda sdk: sdk.me.get())
+    except ApiCallError as exc:
+        account = setup_text.refused_line(
+            "Account", exc.fields.get("error_code"), str(exc.fields.get("message") or exc)
+        )
+    else:
+        # Every other read is refused until the person has an access code, so the
+        # answer is that one step, not a status of refusals and a guide.
+        if setup_text.awaiting_access(me):
+            guide = await _call(lambda sdk: sdk.setup.guide(client=client, purpose=purpose))
+            return setup_text.activate_text(me, guide)
+        account = setup_text.account_line(me)
     lines = [
-        await _line("Account", lambda sdk: sdk.me.get(), setup_text.account_line),
+        account,
         await _line("Organization", lambda sdk: sdk.me.active_org(), setup_text.organization_line),
         await _line("Invitations", lambda sdk: sdk.invitations.mine(), setup_text.invitations_line),
         await _line("Projects", lambda sdk: sdk.projects.list(), setup_text.projects_line),
