@@ -17,6 +17,11 @@
     "import_conversation",
     "org_audit_log",
     "integrations",
+    "setup",
+    "connect_integration",
+    "billing",
+    "invitations",
+    "organizations",
     "create_project",
     "set_project_profile",
     "edit_card_type",
@@ -25,6 +30,7 @@
     "upload_files",
     "upload_status",
     "add_project_member",
+    "project_access",
     "knowledge_queue",
     "cancel_compiles",
     "cancel_sync",
@@ -466,6 +472,86 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Set Beakr up for the person, step by step: answers where they stand (account, organization, invitations waiting, projects, connected services, plan) and the versioned guide to follow from there, one step at a time with their yes before anything changes. Call it first when the person asks to set Beakr up or is new to it, and again to pick up where they left off. Pass `client` (the app you run in) for the step that gives you standing instructions.",
+      "name": "setup",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Set Beakr up"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "Start connecting one of the person's own accounts at a service (Slack, Google Drive, Gmail, Notion, Linear, Jira, GitHub, ...): answers a link the person opens to approve the connection at the service itself. The connection is theirs alone, never organization-wide. Ask the person first; afterwards integrations command='list' shows it, and attach_source brings what they choose into a project.",
+      "name": "connect_integration",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Connect a service"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "description": "The person's plan: command='status' (the default) reads the plan, subscription and credits; command='upgrade' answers a Stripe Checkout link for Beakr Pro (annual=true for yearly) that the person opens to pay; command='manage' answers the billing portal link for an existing subscription. Nothing is charged until the person pays at Stripe. Offer an upgrade only when they ask or a plan limit stops them.",
+      "name": "billing",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Plan and billing"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Invitations sent to the person's own email: command='list' (the default) shows each with what it is for and who sent it, names quoted as the sender wrote them; command='accept' with its invitation_id answers the link where the person accepts it themselves, in the browser (an agent never joins them to an organization); command='decline' declines it, on the person's answer.",
+      "name": "invitations",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Your invitations"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "The person's organizations: command='list' (the default) shows each one they belong to (team organization, personal workspace, or guest where they were shared a project) and which one this connection acts in; command='switch' with its slug moves this connection there, the same choice the web app's organization switcher makes; command='invite' with an email answers the link where an organization admin confirms inviting that person to the whole organization. Switch or invite only on the person's answer. A connection pinned to one organization (its address ends in /o/<slug>) cannot switch.",
+      "name": "organizations",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Your organizations"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
         "readOnlyHint": false
       },
       "description": "Create a Beakr project, for files and Knowledge on one subject. Ask the person first, and use an existing project (list_projects) when one fits. Then agree its Knowledge profile with the person and save it with set_project_profile, entity types first, before any upload; the result says when the organization requires one. Optional `card_types` chooses which card types the project is offered (`inherit`: 'organization', 'builtin' or 'own'; `own` needs `copy_types_from`, a project whose own card types to copy) and whether Beakr may change them (`agent_may_change`); card_type_settings changes it later. Needs permission to create projects.",
@@ -580,7 +666,7 @@
         "openWorldHint": true,
         "readOnlyHint": false
       },
-      "description": "Add a person to a project, by email (or user id, or exact name). Someone already in the organization is added at once; anyone else is sent an invitation by email and joins on first sign-in, which only works for the organization's own sign-in domains. Without role, someone new joins as member and an existing member keeps theirs. Needs permission to manage the project's members. Ask the person before adding anyone.",
+      "description": "Add a person to a project, by email (or user id, or exact name). Someone already in the organization is added at once; someone at the organization's own sign-in domains is sent an invitation by email and joins on first sign-in. For anyone else it answers a link where the person confirms sharing this one project with them, as viewer unless role='member' (can edit). Without role, a colleague joins as member and an existing member keeps theirs. Needs permission to manage the project's members. Ask the person before adding anyone.",
       "name": "add_project_member",
       "surfaces": [
         "remote",
@@ -588,6 +674,22 @@
       ],
       "tier": "discovery",
       "title": "Add a project member"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Who can open a project: command='list' (the default) shows its members, the people outside the organization it is shared with, and invitations not accepted yet; command='remove' with a person's email takes their access back, or cancels their invitation. Remove only on the person's yes. Needs permission to manage the project's members.",
+      "name": "project_access",
+      "surfaces": [
+        "remote",
+        "stdio"
+      ],
+      "tier": "discovery",
+      "title": "Project access"
     },
     {
       "annotations": {

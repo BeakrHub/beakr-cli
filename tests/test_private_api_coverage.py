@@ -29,6 +29,9 @@ ORG = "org1"
 
 # (allowlisted operation, private-client call). Path params use fixed sample ids.
 MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
+    ("POST /v1/organizations/me/active", lambda c: c.setup.switch_org(ORG)),
+    ("GET /v1/access-grants", lambda c: c.invitations.grants("p1")),
+    ("DELETE /v1/access-grants/{}", lambda c: c.invitations.revoke_grant("g1")),
     ("GET /v1/knowledge/wiki/work-board", lambda c: c.knowledge.work_board(project_id="p1")),
     ("GET /v1/organizations/{}/audit", lambda c: c.org.audit.list(org_id=ORG)),
     ("GET /v1/auth/config", lambda c: c.auth.config()),
@@ -150,6 +153,20 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
         "POST /v1/workflows/ai/refine-template",
         lambda c: c.workflows.refine_template({"name": "x"}, "Rename it."),
     ),
+    # Setting Beakr up from an agent (mcp_tools_account.py).
+    ("GET /v1/agent/setup-guide", lambda c: c.setup.guide(client="codex")),
+    ("POST /v1/me/integrations/{}/connect", lambda c: c.integrations.connect_own("slack")),
+    ("GET /v1/billing/status", lambda c: c.billing.status()),
+    ("GET /v1/billing/credits", lambda c: c.billing.credits()),
+    (
+        "POST /v1/billing/seats/self-upgrade",
+        lambda c: c.billing.upgrade(
+            annual=False, success_url="https://app.test/done", cancel_url="https://app.test/done"
+        ),
+    ),
+    ("POST /v1/billing/portal", lambda c: c.billing.portal()),
+    ("GET /v1/me/invitations", lambda c: c.invitations.mine()),
+    ("POST /v1/invitations/{}/decline", lambda c: c.invitations.decline("i1")),
 ]
 
 

@@ -4,6 +4,49 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## beakr-cli 0.16.0 (2026-12-23)
+
+### Changes
+
+- `GET /v1/jobs/{job_id}`: the `result` of an `integration_sync` job can now hold
+  `sync_paused`, set while a monthly limit is holding the source's items back:
+  `used`, `limit`, how many are `waiting`, `resets_at`, whether upgrading to Pro
+  lifts it (`upgrade_lifts_it`), and a `message` to show the person. Such a sync
+  used to answer a plain `completed`.
+- Three new scopes, for setting Beakr up from an agent. Each opens an action
+  that answers a link or acts on the caller's own invitation; the step that
+  changes anything stays the person's (approving at the service, paying at
+  Stripe). A hosted MCP connector holds all three; an API key holds them only
+  when created with them.
+  - `integrations:connect`: start connecting one of your own accounts.
+  - `billing:write`: start a Pro upgrade or open the billing portal.
+  - `invitations:respond`: see the invitations sent to you (each with an
+    `accept_url` where you accept it in the browser), and decline one.
+  The `scopes` list of `POST /v1/me/api-keys` now accepts up to 27 entries.
+- `DELETE /v1/projects/{project_id}/pending-invitations/{invitation_id}` also
+  cancels an invitation that shares the project with someone outside the
+  organization, for a caller who manages the project; it answered `404` for one.
+
+### Interviews
+
+- `GET /v1/interview/sendables/links/{link_id}/result`: each `transcript` turn
+  adds `event_id`, and `write_up.text` cites the answers a line rests on as
+  `{{interview:<event_id>}}` after that line. Keep a citation with its line when
+  you save an edit; remove them to show the text as plain prose. The PDF and Word
+  exports number them and quote the answers.
+
+### CLI and SDK
+
+- Six MCP tools, the same as the hosted server's: `setup` (where the person stands, and the
+  steps to finish; `purpose="join"` for someone who was shared a project),
+  `connect_integration` (a link to connect one of their own accounts), `billing` (plan
+  status, and links to upgrade or manage billing), `invitations` (the invitations sent to
+  them, a link to accept one, and decline), `organizations` (list, switch, and a link to
+  confirm inviting someone) and `project_access` (who can open a project, and take it back).
+- `add_project_member` answers a link where the person confirms sharing the project with
+  someone outside the organization; it used to refuse. Nothing is sent until they confirm.
+- Where an organization has not turned this on, each answers with the page to use instead.
+
 ## beakr-cli 0.15.0 (2026-12-22)
 
 ### Changes
