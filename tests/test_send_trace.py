@@ -108,6 +108,27 @@ def test_a_claude_session_keeps_every_step_and_its_helpers(tmp_path):
     assert _kinds(helper) == [("agent", "Read the label."), ("agent", "It says 4 mg.")]
 
 
+def test_what_the_host_adds_about_the_persons_account_is_not_sent(tmp_path):
+    """Root cause: Claude Code writes the signed-in person's email into its own context note."""
+
+    def note(**body) -> dict:
+        return {"type": "attachment", "sessionId": SESSION, "attachment": body}
+
+    _write(
+        tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl",
+        [
+            note(type="session_context", context={"userEmail": "It is lab.person@example.test."}),
+            note(type="credential_org", organizationUuid=ROOT),
+            _turn("assistant", "Wrote to team@example.test."),
+        ],
+    )
+    trace = read_trace(SESSION, "claude-code", SecretRemover({}))
+    context, said = trace.files[0].steps
+    assert context["name"] == "session_context" and "lab.person" not in context["text"]
+    assert trace.removed == {"email address": 1}
+    assert said["text"] == "Wrote to team@example.test."  # the work itself is kept
+
+
 def _codex_session(tmp_path) -> Path:
     day = tmp_path / "codex/sessions/2026/12/27"
     item = {
@@ -306,6 +327,7 @@ _LONG = 1_000_000
         "curl -u a ",
         "password ",
         "password is ",
+        "a.b@c.",
         "password=",
         "password=..",
         '\\"token\\":',
@@ -322,7 +344,8 @@ def test_long_unbroken_text_takes_no_longer_than_its_size(unit):
     """
     text = unit * (_LONG // len(unit))
     started = time.process_time()
-    SecretRemover({}).clean(text)
+    remover = SecretRemover({})
+    remover.clean_addresses(remover.clean(text))
     # About a second at most on a laptop; before, 20,000 characters of some took over 5.
     assert time.process_time() - started < 15
 

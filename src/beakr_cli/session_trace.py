@@ -49,6 +49,8 @@ STEP_CHARS = (20_000, 4_000, 1_000)
 MAX_FILES = 500
 #: What the host added to the agent's input is kept short: it is mostly instructions.
 _HOST_NOTE_CHARS = 2_000
+#: Which account the host was signed in with: nothing the agent was told or did.
+_ACCOUNT_NOTES = {"credential_org"}
 _KEY = re.compile(r"[^A-Za-z0-9._:-]+")
 _ROLLOUT = re.compile(r"rollout-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)-(.+?)\.jsonl(?:\.zst)?$")
 
@@ -245,6 +247,8 @@ def _claude_steps(
         if kind == "attachment":
             note = item.get("attachment")
             name = note.get("type") if isinstance(note, dict) else None
+            if name in _ACCOUNT_NOTES:
+                continue
             yield _step("host", "", line, at, name=name), note
             continue
         if kind == "system" and item.get("content"):
@@ -407,8 +411,11 @@ def _fill(file: TraceFile, contents: list[Any], secrets: SecretRemover) -> None:
     before = sum(secrets.removed.values())
     steps = []
     for step, content in zip(file.steps, secrets.clean_repeats(contents), strict=True):
+        text = _as_text(content).replace("\x00", "")
+        if step["kind"] == "host":
+            text = secrets.clean_addresses(text)
         text, cut = shorten(
-            _as_text(content).replace("\x00", ""),
+            text,
             _HOST_NOTE_CHARS if step["kind"] == "host" else STEP_CHARS[0],
         )
         if not text.strip() and step["kind"] not in ("tool_call", "tool_result"):

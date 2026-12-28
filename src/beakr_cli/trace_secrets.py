@@ -106,6 +106,7 @@ _PASSWORD_NAME = re.compile(r"(?i)passw|passphrase|passcode|pwd|secret")
 _LONGEST_PLACEHOLDER = 200
 #: What stands before ``PWD`` when the variable is the shell's own folder, not a password.
 _FOLDER_BEFORE = re.compile(r"(?:^|[^\w-]|\\[nrt])(?:OLD)?$")
+_ADDRESS = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}")
 _SHORTEST = 6  # nothing shorter can match a pattern
 _MIN_REPEATED = 8
 
@@ -244,6 +245,10 @@ class SecretRemover:
         if secret and isinstance(value, int | float) and not isinstance(value, bool):
             return value if _hides_nothing(field, str(value)) else self._take("named secret")
         return value
+
+    def clean_addresses(self, text: str) -> str:
+        """Take email addresses out: for what the host adds, which names the person signed in."""
+        return _ADDRESS.sub(lambda _match: self._take("email address"), text)
 
     def clean_repeats(self, value: Any) -> Any:
         """Take out the values already learnt, wherever else they appear in text or decoded JSON.
