@@ -217,6 +217,21 @@ _HEX = "9f86d081884c7d659a2feaa0c55ad015"
         (f"tool --api-key {_KEY} run", _KEY),
         (f"curl -u admin:{_KEY} https://example.test", _KEY),
         (f"ghp_{_KEY[:14]}\\\n{_KEY[14:]}", _KEY[14:]),
+        # A value that only starts like a placeholder is still a password.
+        ("password=string-Horse7", "Horse7"),
+        ("password=nonesuch99", "nonesuch99"),
+        ("password: $ecret99", "ecret99"),
+        ("password = 12345678", "12345678"),
+        # JSON inside a shell command or a log line, escaped once or twice.
+        ('curl -d "{\\"password\\": \\"Tiger77!x\\"}"', "Tiger77!x"),
+        ('log: {\\\\"api_key\\\\": \\\\"Tiger77!x\\\\"}', "Tiger77!x"),
+        ("{'password': 'Tig er,77;x'}", "77;x"),
+        ("PASSWORD=Tiger,77x", "77x"),
+        # A URL with no user name, and a password with a slash or an @ in it.
+        ("redis://:Riv3rStone@cache.example.test:6379/0", "Riv3rStone"),
+        ("amqp://lab:Riv3r/Stone@mq.example.test", "Stone"),
+        ("amqp://lab:Riv3r@Stone@mq.example.test", "Stone"),
+        (f"Authorization: Basic {_KEY}", _KEY),
         (f"-----BEGIN RSA PRIVATE KEY-----\n{_KEY}\n-----END RSA PRIVATE KEY-----", _KEY),
     ],
 )
@@ -238,6 +253,11 @@ def test_a_planted_secret_is_taken_out(text, secret):
         "token = get_token(request)",
         "api_key: str | None = None",
         "the password is required for sign-in",
+        "PWD=/Users/x/Projects/lab OLDPWD=/Users/x/Projects",
+        "DB_PASSWORD=$DB_PASSWORD run, or ${DB_PASSWORD}, or password=<your-password>",
+        "password = os.environ.get('DB_PASSWORD')",
+        '{"tokenizer": "cl100k_base", "token_count": 120000}',
+        "open http://localhost:8080/users/a@example.test",
         "mkdir -p some/long/folder && mysql --version",
     ],
 )
@@ -252,9 +272,50 @@ def test_a_secret_of_this_shell_is_taken_out_where_nothing_names_it():
     )
 
 
+def test_a_field_with_a_secrets_name_hides_all_that_is_under_it():
+    remover = SecretRemover({})
+    cleaned = remover.clean_data(
+        {
+            "db_passwd": "maple",
+            "credentials": {"user": "lab", "parts": ["ab1", {"more": "cd2"}]},
+            "password": 12345678,
+            "token_count": 120000,
+            "password=Tiger77!": "x",
+        }
+    )
+    text = json.dumps(cleaned)
+    for secret in ("maple", "lab", "ab1", "cd2", "12345678", "Tiger77"):
+        assert secret not in text, secret
+    assert cleaned["token_count"] == 120000
+
+
+@pytest.mark.parametrize("secret", ['Maple42!\\x"y', "M\u00e4ple42!x"])
+def test_a_copy_is_found_however_it_is_written(secret):
+    remover = SecretRemover({"LAB_PASSWORD": secret})
+    once = json.dumps({"note": secret})
+    for text in (secret, once, json.dumps({"log": once}), json.dumps(secret, ensure_ascii=False)):
+        assert "42" not in remover.clean_repeats(text), text
+
+
+def test_a_copy_that_a_cut_would_split_is_taken_out_first(tmp_path):
+    """Root cause: text was cut to size before the copies of a known secret were looked for.
+
+    The secret is named only in the last step, and the first step's cut falls inside its copy.
+    """
+    secret = "Maple42xRiver"
+    keep = session_trace.STEP_CHARS[0] * 3 // 4
+    long = "a " * ((keep - 6) // 2) + secret + " b" * 10_000
+    _write(
+        tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl",
+        [_turn("assistant", long), _turn("assistant", f"password={secret}")],
+    )
+    trace = read_trace(SESSION, "claude-code", SecretRemover({}))
+    assert trace.files[0].steps[0]["cut"] and "Maple" not in trace.files[0].steps[0]["text"]
+
+
 def _routes() -> respx.Route:
-    respx.post(f"{API}/v1/conversations/import").respond(
-        200, json={"conversation_id": "conv-1", "created": True, "stored": "summary"}
+    respx.post(f"{API}/v1/conversations/traces").respond(
+        200, json={"conversation_id": "conv-1", "created": True}
     )
     return respx.post(f"{API}/v1/conversations/conv-1/trace").respond(
         200, json={"conversation_id": "conv-1", "file": "main", "event_count": 1}
@@ -284,8 +345,11 @@ def test_yes_sends_each_file_cleaned_and_no_message_text_beside_it(
     ]
     everything = b"".join(call.request.content for call in respx.calls)
     assert b"Maple42" not in everything
-    imported = json.loads(respx.calls[0].request.content)
-    assert not imported.get("messages") and not imported.get("summary")
+    # Never an import: one with no messages still changes a session that is already there.
+    assert {call.request.url.path for call in respx.calls} == {
+        "/v1/conversations/traces",
+        "/v1/conversations/conv-1/trace",
+    }
 
 
 @respx.mock
@@ -318,8 +382,8 @@ def test_preview_writes_what_would_be_sent_for_this_person_alone(tmp_path):
 def test_an_organization_without_the_feature_is_told_so(tmp_path, monkeypatch, at_a_terminal):
     _claude_session(tmp_path)
     _routes()
-    respx.post(f"{API}/v1/conversations/conv-1/trace").mock(
-        return_value=httpx.Response(404, json={"detail": "Conversation not found"})
+    respx.post(f"{API}/v1/conversations/traces").mock(
+        return_value=httpx.Response(404, json={"detail": "Full traces are not turned on"})
     )
     monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: True)
     result = CliRunner().invoke(app, ["conversations", "send-trace", SESSION])

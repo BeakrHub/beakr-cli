@@ -359,19 +359,31 @@ def shorten(text: str, limit: int) -> tuple[str, int]:
     return text[:head] + note + text[-tail:], left_out
 
 
-def _read_file(path: Path, client: str, key: str, secrets: SecretRemover) -> TraceFile:
-    file = TraceFile(key=key, path=path)
+def _read_file(
+    path: Path, client: str, key: str, secrets: SecretRemover
+) -> tuple[TraceFile, list[Any]]:
+    """The file's steps, and each one's cleaned content, still to be made its text."""
+    file, contents = TraceFile(key=key, path=path), []
     before = sum(secrets.removed.values())
     read = _claude_steps if client == "claude-code" else _codex_steps
     for step, raw in read(_records(path), key != MAIN):
-        # Read whole, cleaned, and only then cut: a cut could split a secret in two.
-        cleaned = (
-            secrets.clean_data(raw)
-            if not isinstance(raw, list)
-            else [secrets.clean_data(item) for item in raw]
-        )
+        file.steps.append(step)
+        contents.append(secrets.clean_data(raw))
+    file.removed = sum(secrets.removed.values()) - before
+    return file, contents
+
+
+def _fill(file: TraceFile, contents: list[Any], secrets: SecretRemover) -> None:
+    """Each step's text, once every file was read and every secret in them is known.
+
+    Copies of a secret are taken out of the whole content, and only then is it cut: a cut can
+    leave half of a secret, which matches nothing.
+    """
+    before = sum(secrets.removed.values())
+    steps = []
+    for step, content in zip(file.steps, secrets.clean_repeats(contents), strict=True):
         text, cut = shorten(
-            _as_text(cleaned).replace("\x00", ""),
+            _as_text(content).replace("\x00", ""),
             _HOST_NOTE_CHARS if step["kind"] == "host" else STEP_CHARS[0],
         )
         if not text.strip() and step["kind"] not in ("tool_call", "tool_result"):
@@ -379,9 +391,10 @@ def _read_file(path: Path, client: str, key: str, secrets: SecretRemover) -> Tra
         step["text"] = text
         if cut:
             step["cut"] = cut
-        file.steps.append(step)
-    file.removed = sum(secrets.removed.values()) - before
-    return file
+        steps.append(step)
+    file.steps = steps
+    file.title = secrets.clean_repeats(secrets.clean(file.title or ""))[:300] or None
+    file.removed += sum(secrets.removed.values()) - before
 
 
 def _claude_title(path: Path) -> str | None:
@@ -427,17 +440,13 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
             source = _dict(about.get("source")).get("subagent")
             name = _dict(_dict(source).get("thread_spawn")).get("agent_nickname") or source
             titles[path] = name if isinstance(name, str) else None
-    files = [_read_file(main, client, MAIN, secrets)]
+    read = [_read_file(main, client, MAIN, secrets)]
     for path in helpers:
-        file = _read_file(path, client, _KEY.sub("-", keys[path])[:200], secrets)
-        file.title = secrets.clean(titles[path] or "")[:300] or None
-        files.append(file)
-    files = [file for file in files if file.steps or not file.helper]
-    for file in files:
-        before = sum(secrets.removed.values())
-        for step in file.steps:
-            step["text"] = secrets.clean_repeats(step["text"])
-        file.removed += sum(secrets.removed.values()) - before
+        read.append(_read_file(path, client, _KEY.sub("-", keys[path])[:200], secrets))
+        read[-1][0].title = titles[path]
+    for file, contents in read:
+        _fill(file, contents, secrets)
+    files = [file for file, _ in read if file.steps or not file.helper]
     if not files[0].steps:
         raise TraceError(f"{main.name} has no steps this version can read.")
     asked = next((s["text"] for s in files[0].steps if s["kind"] == "person"), None)
