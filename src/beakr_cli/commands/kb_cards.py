@@ -641,10 +641,11 @@ def add_finding(
     disputes: list[str] | None = typer.Option(
         None,
         "--disputes",
-        help="Address of a fact or connection it says is wrong, as search prints it (repeat).",
+        help="Address of a fact or connection in the same project that it says is wrong, "
+        "as search prints it (repeat).",
     ),
     rests_on: list[str] | None = typer.Option(
-        None, "--rests-on", help="Address of a row it relied on (repeat)."
+        None, "--rests-on", help="Address of a row in the same project it relied on (repeat)."
     ),
     cite_conversation: str | None = _conversation_opt,
     cite_record: str | None = _record_opt,
