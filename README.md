@@ -605,6 +605,14 @@ retry never sends it as more interactive, and withdrawing the opt-in sends
 pending retries as `false`. `beakr conversations import` sends `false` unless
 you pass `--interactive`, which is refused for a transcript recorded as
 headless.
+`beakr conversations send-trace <session>` keeps a session's whole record
+instead: every step, its tool calls and results, and its helper agents'. It is
+private to you, and it is never sent by a hook. The command takes out what looks
+like a secret, shows what is left and asks you at a terminal. Some secrets can be
+missed (a bare hexadecimal token, or a password that nothing in the sentence
+names), so read it first with `--preview FILE`. A `.jsonl.zst` session needs
+`zstd` installed on Python 3.13 or older.
+
 `beakr setup --uninstall` removes the hooks and the Codex block along with the
 skills and MCP server.
 

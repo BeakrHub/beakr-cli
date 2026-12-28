@@ -15,6 +15,7 @@ from beakr_sdk.resources.conversations import CONVERSATION_CLIENTS
 from rich.markup import escape
 
 from beakr_cli.chatgpt_export import ChatGPTExportError, parse_chatgpt_export
+from beakr_cli.commands.send_trace import send_trace
 from beakr_cli.compounding import import_and_compound
 from beakr_cli.output import console, emit, err_console, print_table, short
 from beakr_cli.project_binding import resolve_project
@@ -27,6 +28,7 @@ compound_app = typer.Typer(
     help="Control a conversation's compounding (`beakr compound` starts it)."
 )
 app.add_typer(compound_app, name="compound")
+app.command("send-trace")(send_trace)
 
 #: What each ``compound_status`` means for the person reading it. ``none`` is
 #: the engine's state for a conversation never sent to the compounder (its

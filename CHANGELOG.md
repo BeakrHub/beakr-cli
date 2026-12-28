@@ -4,6 +4,17 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
+## Unreleased
+
+### Changes
+
+- `beakr conversations send-trace <session>`: new. Keeps a Claude Code or Codex
+  session's whole record in Beakr, private to you: every message, tool call and
+  result, and its helper agents'. Likely secrets are taken out first, and nothing
+  is sent until you have seen what is left and said yes at a terminal. `--preview
+  FILE` writes exactly what would be sent. It needs full traces to be turned on
+  for your organization.
+
 ## beakr-cli 0.15.0 (2026-12-22)
 
 ### Changes
