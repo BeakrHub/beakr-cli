@@ -30,7 +30,15 @@ from beakr_cli.proposal_view import staged_proposal_lines
 from beakr_cli.sdk import get_sdk
 from beakr_cli.terminal_text import visible
 
-_FINDING_KINDS = ("result", "lesson", "decision", "question", "correction")
+_FINDING_KINDS = (
+    "result",
+    "lesson",
+    "decision",
+    "question",
+    "correction",
+    "hypothesis",
+    "failure",
+)
 _ROW_TABLES = ("facts", "connections", "findings")
 _MATCH_MODES = ("exact", "similar", "meaning")
 _ROW_VIEWS = ("values", "fields", "groups", "conflicts")
@@ -584,12 +592,25 @@ def add_connection(
 def add_finding(
     page: str = typer.Argument(..., help="Card title, slug or ID."),
     date: str = typer.Option(..., "--date", help="YYYY-MM-DD the finding was reached."),
-    kind: str = typer.Option(..., "--kind", help="result|lesson|decision|question|correction."),
+    kind: str = typer.Option(
+        ...,
+        "--kind",
+        help="result|lesson|decision|question|correction|hypothesis (not yet tested)|"
+        "failure (tried, did not work).",
+    ),
     text: str = typer.Option(..., "--text", help="The finding."),
     evidence: str | None = _evidence_opt,
     about: list[str] | None = typer.Option(None, "--about", help="What it is about (repeat)."),
     finding_scope: str | None = typer.Option(None, "--finding-scope", help="Where it holds."),
     supersedes: str | None = typer.Option(None, "--supersedes", help="Finding it replaces."),
+    disputes: list[str] | None = typer.Option(
+        None,
+        "--disputes",
+        help="Address of a fact or connection it says is wrong, as search prints it (repeat).",
+    ),
+    rests_on: list[str] | None = typer.Option(
+        None, "--rests-on", help="Address of a row it relied on (repeat)."
+    ),
     cite_conversation: str | None = _conversation_opt,
     cite_record: str | None = _record_opt,
     record_system: str | None = _record_system_opt,
@@ -621,6 +642,8 @@ def add_finding(
             about=about_value,
             finding_scope=finding_scope,
             supersedes=supersedes,
+            disputes=disputes or None,
+            rests_on=rests_on or None,
             rationale=rationale,
             scope=(project := _scope(scope)),
         )
