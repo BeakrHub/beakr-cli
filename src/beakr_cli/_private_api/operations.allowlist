@@ -20,6 +20,10 @@ GET /v1/conversations/settings
 PUT /v1/conversations/settings
 GET /v1/conversations/{conversation_id}/freshness
 
+# Full traces: keep a session's whole record (beakr conversations upload).
+POST /v1/conversations/traces
+POST /v1/conversations/{conversation_id}/trace
+
 # Integrations: coverage, sync and read scope of a connection.
 GET /v1/integrations/{connector_id}/coverage
 POST /v1/integrations/{connector_id}/sync

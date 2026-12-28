@@ -31,6 +31,7 @@ from beakr_cli._private_api.client import AsyncPrivateBeakr, PrivateBeakr
 #: lists only documented creates, so the client resends these after an
 #: ambiguous failure only once they are registered.
 REPLAYING_CREATES: tuple[str, ...] = (
+    "/v1/conversations/traces",
     "/v1/interview/requests",
     "/v1/invitations",
     "/v1/knowledge/profiles",

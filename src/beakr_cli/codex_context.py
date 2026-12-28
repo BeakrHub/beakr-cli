@@ -56,6 +56,7 @@ def _repository_root(directory: Path) -> Path:
 def capture_notice(directory: Path) -> str:
     """The capture line for sessions started in ``directory``, from local state only."""
     from beakr_cli.project_binding import capture_enabled
+    from beakr_cli.session_upload import full_enabled
 
     directory = directory.resolve()
     binding = read_binding(directory)
@@ -67,6 +68,13 @@ def capture_notice(directory: Path) -> str:
             "`beakr init` and then `beakr hooks capture on` in that repository."
         )
     project = binding.get("name") or binding.get("project_id")
+    if full_enabled(directory):
+        return (
+            f"Beakr keeps Codex sessions in full for {repository} (project {project}): one "
+            "started there with `beakr codex` is saved to your private Beakr conversations after "
+            "it ends, tool calls and results included, and not added to Knowledge. Turn it off "
+            "with `beakr hooks capture off` in that repository."
+        )
     if capture_enabled(directory):
         return (
             f"Beakr session capture is on for {repository} (project {project}): Codex "

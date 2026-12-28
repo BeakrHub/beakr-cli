@@ -50,6 +50,17 @@ def confirm_or_require_yes(prompt: str, yes: bool) -> None:
         raise typer.Exit(EXIT_ERROR)
 
 
+def person_agrees(prompt: str) -> bool:
+    """Ask a question that only a person may answer: there is no flag that says yes.
+
+    For sending a person's own session text, which an agent running the command
+    must not be able to approve. No TTY exits 2.
+    """
+    if not _output.is_interactive():
+        _refuse("Nothing was sent. Run this at a terminal to say yes.")
+    return typer.confirm(prompt, default=False, err=True)
+
+
 def confirm_if_interactive(prompt: str, *, default: bool) -> bool:
     """Ask an optional yes/no question; without a TTY the answer is "no".
 

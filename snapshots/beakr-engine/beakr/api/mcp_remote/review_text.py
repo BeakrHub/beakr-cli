@@ -69,7 +69,34 @@ def _row_lines(option: dict[str, Any]) -> list[str]:
             lines.append(f"   New row: {_short(cells, _EDIT_CHARS)}")
     if operation.get("reason"):
         lines.append(f"   Reason: {_short(operation['reason'], _EDIT_CHARS)}")
+    for change in option.get("table_changes") or []:
+        lines.extend(_rows_changed(change))
     return lines
+
+
+def _rows_changed(change: dict[str, Any]) -> list[str]:
+    """Each row one table's change deletes or adds, with its card, field, value and date."""
+
+    def told(row: dict[str, Any]) -> str:
+        when = (row.get("cells") or {}).get("when") or "undated"
+        value = _short(row.get("value"), _EDIT_CHARS)
+        return f"{change.get('entity')}, {row.get('field')}: {value} ({when})"
+
+    deleted = [told(row) for row in change.get("removed") or []]
+    added = [told(row) for row in change.get("added") or []]
+    sources = []
+    for row in change.get("changed") or []:
+        before, after = told(row["before"]), told(row["after"])
+        if set(row.get("changed_cells") or []) == {"evidence"}:
+            sources.append(after)
+        else:
+            deleted.append(before)
+            added.append(after)
+    return [
+        *(f"   Deletes: {row}" for row in deleted),
+        *(f"   Adds: {row}" for row in added),
+        *(f"   Changes the sources of: {row}" for row in sources),
+    ]
 
 
 def _change_lines(option: dict[str, Any]) -> list[str]:
@@ -152,10 +179,40 @@ def decided_text(flag: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def outcome_lines(proposal_id: Any, removes: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """What each outcome of a contradiction between card rows removes, with each value's date.
+
+    ``removes`` is outcome -> the values it deletes (``wiki_conflict_told``), each told with its
+    card, since a dispute can be on several; empty for a flag no outcome settles.
+    """
+    if not any(removes.values()):
+        return []
+    lines = [
+        "",
+        f"Or settle it on every card with resolve_review(proposal_id='{proposal_id}', "
+        "outcome='<outcome>'), only after the user chooses:",
+    ]
+    for outcome, values in removes.items():
+        named = dict.fromkeys(
+            f"{value['page_title']}, {value['field']}: {value['value']} "
+            f"({value['when'] or 'undated'})"
+            for value in values
+        )
+        if named or outcome == "both_valid":
+            lines.append(f"- {outcome} removes {'; '.join(named) or 'nothing'}")
+    return lines
+
+
 def options_text(
-    conflict: dict[str, Any], drafted: dict[str, Any], flag: dict[str, Any] | None = None
+    conflict: dict[str, Any],
+    drafted: dict[str, Any],
+    flag: dict[str, Any] | None = None,
+    removes: dict[str, list[dict[str, Any]]] | None = None,
 ) -> str:
-    """The flag, the interview answers on it, and its drafted options with how to apply one."""
+    """The flag, the interview answers on it, and its drafted options with how to apply one.
+
+    ``removes`` is what each outcome of a contradiction between card rows deletes.
+    """
     proposal_id = drafted.get("proposal_id") or conflict.get("proposal_id")
     revision = drafted.get("current_revision", conflict.get("current_revision"))
     lines = [f"Review flag {proposal_id}"]
@@ -176,6 +233,7 @@ def options_text(
     if not options:
         reason = drafted.get("no_draft_reason") or "no options"
         lines.append(f"No drafted options ({reason}). Resolve it with your own section text.")
+        lines.extend(outcome_lines(proposal_id, removes or {}))
         return "\n".join(lines)
     lines.append("")
     for number, option in enumerate(options, start=1):
@@ -189,6 +247,7 @@ def options_text(
         f"Apply one with resolve_review(proposal_id='{proposal_id}', option_id='<id>', "
         f"expected_revision={revision}), only after the user chooses it."
     )
+    lines.extend(outcome_lines(proposal_id, removes or {}))
     if answers:
         lines.append(
             "Applying the option an answer points to makes the row or section it leaves cite "
@@ -203,7 +262,12 @@ def resolved_text(result: dict[str, Any]) -> str:
     if "updated" in result:
         updated = result.get("updated") or []
         skipped = result.get("skipped") or []
-        if result.get("status") != "resolved":
+        if result.get("status") == "partly_resolved":
+            head = (
+                f"Changed {len(updated)} card(s) of review {proposal_id}, which is still pending "
+                "for the skipped ones."
+            )
+        elif result.get("status") != "resolved":
             head = f"Review {proposal_id} is still pending: no card changed."
         else:
             head = f"Resolved review {proposal_id} on {len(updated)} card(s)."
@@ -211,8 +275,10 @@ def resolved_text(result: dict[str, Any]) -> str:
         for card in updated:
             lines.append(f"Updated: {card.get('page_title') or card.get('page_id')}")
         for card in skipped:
-            name = card.get("page_title") or card.get("page_id") or "a card you cannot see"
-            lines.append(f"Skipped: {name} ({card.get('reason')})")
+            name = card.get("page_title") or card.get("page_id")
+            lines.append(
+                f"Skipped: {name} ({card.get('reason')})" if name else str(card.get("message"))
+            )
         return "\n".join(lines)
     text = (
         f"Resolved review flag {proposal_id}: section {result.get('section_id')} changed; "

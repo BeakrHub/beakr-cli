@@ -27,6 +27,7 @@ from beakr_cli.output import console, err_console, print_json
 from beakr_cli.project_binding import AUTO, capture_enabled, resolve_project
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
+from beakr_cli.session_upload import full_enabled, upload_from_hook
 from beakr_cli.transcripts import parse_transcript
 
 #: ``X-Beakr-Client`` for hook traffic, so the API can tell automated capture
@@ -38,6 +39,12 @@ HOOK_CLIENT_NAME = "claude-code-hook"
 CAPTURE_NOTICE = (
     "Beakr session capture is on for this project: new messages from this session are "
     "imported into your private Beakr conversations as it runs (turn off with "
+    "`beakr hooks capture off`)."
+)
+CAPTURE_FULL_NOTICE = (
+    "Beakr keeps this session in full: every message, tool call and result is saved to your "
+    "private Beakr conversations as it runs, with likely secrets taken out. It is not added to "
+    "Knowledge, so save what others should know with the Beakr tools (turn off with "
     "`beakr hooks capture off`)."
 )
 CAPTURE_OFF_NOTICE = (
@@ -160,9 +167,11 @@ def _context_hook(
             raise
         log_hook(f"context hook failed: {type(exc).__name__}: {exc}")
         return
-    notice = (
-        CAPTURE_NOTICE if capture_enabled(payload.get("cwd") or os.getcwd()) else CAPTURE_OFF_NOTICE
-    )
+    where = payload.get("cwd") or os.getcwd()
+    if full_enabled(where):
+        notice = CAPTURE_FULL_NOTICE
+    else:
+        notice = CAPTURE_NOTICE if capture_enabled(where) else CAPTURE_OFF_NOTICE
     additional = f"{content}\n\n{notice}" if content else notice
     print_json(
         {
@@ -306,6 +315,12 @@ def _run_compound(
         if from_transcript is not None:
             if not from_transcript.is_file():
                 raise FileNotFoundError(f"Transcript not found: {from_transcript}")
+            if hook:
+                # A repository that agreed to whole sessions sends those, and only saves them:
+                # nothing is imported or compounded beside it.
+                whole = upload_from_hook(sdk, from_transcript, client, cwd=session_cwd, force=force)
+                if whole is not None:
+                    return whole
             session = parse_transcript(from_transcript, client)
             if session.cwd is None and session_cwd:
                 # The hook says where the session ran when the file does not.

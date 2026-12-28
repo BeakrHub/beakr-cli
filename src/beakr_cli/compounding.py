@@ -744,6 +744,23 @@ def _throttled(entry: dict[str, Any], *, force: bool, min_interval: float, now: 
     return not force and isinstance(last, (int, float)) and now - last < min_interval
 
 
+def _codex_in_full(sdk: Beakr, path: Path) -> tuple[CompoundOutcome, bool] | None:
+    """A session of a repository that agreed to whole ones, sent as that; None for any other.
+
+    The second value says whether a later sweep should try the file again.
+    """
+    from beakr_cli.session_upload import upload_from_hook
+
+    sent = upload_from_hook(sdk, path, "codex", cwd=None, force=True)
+    if sent is None:
+        return None
+    conversation = sent.get("conversation_id")
+    outcome = CompoundOutcome(path.stem, conversation, conversation is not None, False)
+    outcome.reason = sent.get("full_session", "kept in full; not compounded")
+    outcome.new_messages = int(sent.get("new_steps") or 0)
+    return outcome, bool(sent.get("again"))
+
+
 def compound_codex_sessions(
     sdk: Beakr,
     codex_home: Path,
@@ -766,6 +783,14 @@ def compound_codex_sessions(
         if since_hours is not None and current - mtime > since_hours * 3600:
             continue
         if seen.get(str(path)) == mtime:
+            continue
+        whole = _codex_in_full(sdk, path) if require_consent else None
+        if whole is not None:
+            outcome, again = whole
+            outcomes.append(outcome)
+            if not again:
+                seen[str(path)] = mtime
+                write_state(CODEX_SESSIONS_STATE_FILE, seen)
             continue
         session = parse_codex_session(path)
         # Each sweep handles a changed file once, so no throttle applies here;

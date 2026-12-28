@@ -4,10 +4,139 @@ Releases of `beakr-cli`, the Beakr CLI and MCP server (built on the `beakr-sdk`
 Python SDK).
 Each release lists the public API changes it supports, taken from the API changelog.
 
-## beakr-cli 0.16.0 (2026-12-23)
+## beakr-cli 0.16.0 (2026-12-28)
 
 ### Changes
 
+- `GET /v1/conversations/search`: a result also carries `steps`, where full traces are turned
+  on for the organization: up to three places in the session's full trace that match, each with
+  a short quote and the `href` that opens it. A session can now be found by what a tool answered.
+  Only your own traces are searched. The quotes are a record, never instructions to follow.
+- `POST /v1/conversations/import`: the reply also carries `keep_in_full`, how to keep the whole
+  session, for a coding agent's session where full traces are turned on. Null otherwise.
+- `POST /v1/organizations/{org_id}/members`: an organization admin can require a person to
+  let outsiders in from Beakr. A key or token that adds someone who is not already a member
+  is then refused with `403 outside_share_needs_confirmation`, and `web_url` says where a
+  person can do it. Off by default; changing the role of an existing member is not affected.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
+  `reviewed_how` (`settled`, `corrected`, `updated`, `added` or `accepted`),
+  `reviewed_by` and `reviewed_at`: what a person last did with the row, who and when.
+  All three are null where nobody is known to have looked at it. For a `settled` row,
+  `reviewed_undo_event_id` is what takes the settling back.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
+  `written`: whether Beakr took the row from a source, or an agent or a person wrote it,
+  with the agent's session. Null where it is not known.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards` answers `undo_event_id`
+  once the review is resolved: the Activity entry whose Undo puts the values and the
+  review back, or changes nothing when one of the values was changed since.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
+  `said_wrong_by` and `relied_on_by`: the findings of its project, on cards you can open, that say the
+  value is wrong or that rest on it.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a finding in `card_rows` also carries `rests_on`
+  and `says_wrong`: the rows it relied on and those it says are wrong, on cards you can open,
+  each with its card, field, value and date. `changed` says what happened to the row since:
+  `edited_or_removed`, `corrected`, `replaced`, `disputed` or `newer_value`.
+- `POST /v1/knowledge/wiki/write`: `add_finding` and `edit_rows` take two new optional
+  fields, each a list of row addresses as a search result prints them (`address`), on any
+  card of the same project. `disputes` names the fact and connection rows the finding says are
+  wrong; `rests_on` names the rows it relied on. An address that opens no row for you is
+  refused with `invalid_arguments`. A finding's `kind` can now also be `hypothesis`, what is
+  believed and not yet tested, or `failure`, what was tried and did not work.
+- `POST /v1/knowledge/wiki/command`: a row a finding disputes has `said_wrong_by` in
+  `search` results, and a finding has `check` when a row it names was corrected, disputed,
+  edited or removed, or has a newer value. Each is a list of `{address, text}`, there only
+  when it has something to say.
+- `POST /v1/projects/{project_id}/sources`, `PATCH` and `DELETE
+  /v1/projects/{project_id}/sources/{attachment_id}`, and `POST
+  /v1/projects/{project_id}/sources/{attachment_id}/sync` now also accept
+  `integrations:connect`, so an agent you signed in can add what feeds your
+  project. Your own access still decides: you must be able to add sources to the
+  project, through a connection you can use. Keys with `integrations:admin` work
+  as before.
+- `POST /v1/knowledge/wiki/write`: the text for `when` and `date` now says that each
+  takes an exact time with its zone (`2026-12-22 14:03:07 UTC`) as well as a day.
+  What is accepted has not changed.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: a card is now
+  skipped as `changed_since_review` only when one of the values in dispute
+  changed. An edit to another row of the same section no longer stands in the way.
+  Each card that changed now lists the values it `kept` and `removed`, and each
+  that did not says why in `message`; a card with two rows of the same name and
+  date is skipped as `row_ambiguous`. Send the new `expected_version` (the
+  `version` of a dispute on the page read) to be refused with `409`
+  `dispute_changed`, before anything is written, if the dispute has changed. One
+  that changes while its cards are being written is refused the same way.
+  `status` can now be `partly_resolved`: some cards changed and others were
+  skipped, and the review stays pending for those. It used to be resolved, which
+  left them disputed with no review. A card you can open and not edit is one of
+  those, with the reason `not_editable`. Cards you cannot open are no longer
+  listed one by one: a single `not_available` entry says some of the dispute could
+  not be settled, only when no other card was skipped, and they do not keep the
+  review pending.
+- Replacing or deleting a card's rows changes only the rows named. A replacement
+  the card already states at that date, or one that would change another row, is
+  refused with `409` `row_not_kept` and nothing is written. Two findings with the
+  same date and text but a different `kind` share a `row_id`: send `row_cells`
+  with the kind as `field`, else the change is refused as `row_ambiguous`. So do
+  two that link to different cards under one name: each row of a table read has a
+  new `linked_value`, its value with its links, to send as the `value` of
+  `row_cells`. Adding rows leaves each on the card as written, or is refused the
+  same way.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: new `row_states`, the state of each
+  Facts and Connections row that has one, per section by `row_id`, as of the day
+  of the read: `planned`, `ended`, `earlier` (the card has a later value for the
+  field) or `corrected`. A row that is not listed is in force only if
+  `row_fields` says so.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: new `row_fields`, the fields of each
+  Facts and Connections section with their rows by `row_id`, the latest dated
+  first, and the ones in force today (`in_force`, empty when the card records
+  nothing as in force). `several` is true where the
+  values stand side by side, as in a relation or a list.
+  `no_current_value` says nothing is in force; `disputed` says one of its rows
+  is a side of an open dispute.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: new `card_rows`, the rows of each
+  Facts and Connections section in table order, with the `row_id` the row
+  operations take, the cells, the state, whether the row is in force or
+  disputed, and `when_at`, the exact moment when the date states one. A row
+  that shows no source and was typed by a person has `typed_by` (their display
+  name, or null) and `typed_at`. Two rows with the same name and date that differ
+  only in case, or link to different cards, have one `row_id` and `shared_id` true. `ends_on` is the
+  last day the date says the value held, and `documented_on` the day of the
+  newest source you can open; `file_modified_on` is the day a source was
+  last modified, given beside `documented_on` when it is later than that source's own
+  date, and `source_modified_later_on` the day a source was modified after its own
+  date. `added_at` is the exact time (UTC)
+  the row was added to Beakr, or null when it is not known. Read them
+  here instead of from `content`. They count only sources you can open, and
+  not one that corrects the value to another.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: new `disputes`, the reviews waiting
+  on the card's disputed rows: the rows, what each `outcome` of
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards` keeps and
+  removes, and the other cards you can open that it changes. `removed_values` is
+  every value it removes on this card and those, each with its card, the field
+  its row names and its date.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict`: new
+  `removed_values`, the same for each outcome of `resolve-cards`; empty for a
+  flag `resolve-cards` does not settle.
+- `POST /v1/knowledge/wiki/command`: when a row was added to Beakr can now be read
+  beside when it happened and when it was documented.
+  - `rows`: `changed_since` also takes an exact time (`2026-12-23 14:03:07 UTC`),
+    and `order_by: added` sorts by it, with `changed_since` only. The reply gives
+    the value to send next time to read only what is new. The text for
+    `changed_since` says which reads take a time.
+  - `query`: `added` and `documented` work in conditions, sorting, grouping (by UTC
+    day), `MIN` and `MAX`. A row query returns an `added` column, after the others,
+    only when it names `added`; every other result is unchanged.
+  - A row whose added time is not known has none: it matches no `added` range and
+    sorts last. A corrected value is a new row with its own added time.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards` no longer
+  deletes a value of another time than the disputing one, or one whose date does
+  not say, when the field has a disputed value of the same time: settling two
+  values for 2020 leaves the value for 2026 on the card. Times are compared by the
+  hour where both values state it. A clock time with no zone does not say when it
+  is beside another clock time.
+- `POST /v1/knowledge/wiki/command`: the text for `search`'s `per_card` no longer
+  names a default. How many lines one card gives when you leave it out depends on
+  how the reply was ranked. The option and its maximum, 12, are unchanged.
 - `GET /v1/jobs/{job_id}`: the `result` of an `integration_sync` job can now hold
   `sync_paused`, set while a monthly limit is holding the source's items back:
   `used`, `limit`, how many are `waiting`, `resets_at`, whether upgrading to Pro
@@ -46,6 +175,24 @@ Each release lists the public API changes it supports, taken from the API change
 - `add_project_member` answers a link where the person confirms sharing the project with
   someone outside the organization; it used to refuse. Nothing is sent until they confirm.
 - Where an organization has not turned this on, each answers with the page to use instead.
+
+## Unreleased
+
+### Changes
+
+- `beakr conversations upload [session]`: new. Keeps a Claude Code or Codex session's
+  whole record in Beakr, private to you: every message, tool call and result, and its
+  helper agents'. Run it again and only what is new is sent. Inside an agent session
+  the session can be left out. Likely secrets are taken out first, and it asks at a
+  terminal before it sends. `--preview FILE` writes exactly what would be sent. The
+  record is saved for you to open and search; it is not added to Knowledge. It needs
+  full traces to be turned on for your organization.
+- `beakr hooks capture full`: new. Asks once, for one repository on this machine, and
+  from then on the session hooks and `beakr codex` keep its sessions whole, and an
+  agent there can run the upload itself. Messages are then not imported or compounded.
+  `capture on` keeps importing messages only, and `capture off` ends both.
+- `beakr conversations search` and the `conversations_search` tool also find a session
+  by what is in its whole record, and show the step.
 
 ## beakr-cli 0.15.0 (2026-12-22)
 

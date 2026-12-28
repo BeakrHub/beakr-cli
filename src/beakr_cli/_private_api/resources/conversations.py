@@ -1,8 +1,8 @@
-"""Conversation settings and freshness, over unlisted routes."""
+"""Conversation settings, freshness and full traces, over unlisted routes."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from beakr_sdk._resource import M
@@ -36,3 +36,33 @@ class Conversations(_public.Conversations[M]):
         unchecked_pages, unchecked_documents, unchecked_sources, unchecked_files,
         indexed}``. Reads declared at import are checked before any compounding."""
         return self._run(ops.build_conversations_freshness(conversation_id))
+
+    @returns(ops.build_conversations_start_conversation_trace)
+    def start_trace(
+        self,
+        *,
+        client: str,
+        session_id: str,
+        title: str | None = None,
+        project_id: str | None = None,
+    ) -> Any:
+        """The conversation a session's full trace goes to: ``{conversation_id, created, files}``.
+
+        One imported before is returned as it is, unlike an import with no messages."""
+        return self._run(
+            ops.build_conversations_start_conversation_trace(
+                body={
+                    "client": client,
+                    "session_id": session_id,
+                    "title": title,
+                    "project_id": project_id,
+                }
+            )
+        )
+
+    @returns(ops.build_conversations_add_conversation_trace)
+    def add_trace(self, conversation_id: str, batch: Mapping[str, Any]) -> Any:
+        """Store one batch of a file's steps from its ``start``, replacing what was there."""
+        return self._run(
+            ops.build_conversations_add_conversation_trace(conversation_id, body=dict(batch))
+        )
