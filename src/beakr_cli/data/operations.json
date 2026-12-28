@@ -3635,17 +3635,28 @@
    "body": {
     "fields": [
      {
-      "description": "The dispute's `version` as the card page read gave it (`disputes`). If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
+      "description": "The last day the older value was true (YYYY-MM-DD): required for a choice with `needs_date`, refused for any other.",
+      "name": "end_date",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "The dispute's `version` as the card page read gave it (`disputes`), or the `choices_version` of `GET .../conflict`. If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
       "name": "expected_version",
       "required": false,
       "type": "string"
      },
      {
-      "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand.",
+      "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand. For a review whose `GET .../conflict` lists `choices`, the `outcome` of one of them instead.",
       "enum": [
        "keep_disputed",
        "adopt_disputing",
-       "both_valid"
+       "both_valid",
+       "newer_replaced",
+       "newer_wrong",
+       "first_right",
+       "second_right",
+       "both_right"
       ],
       "name": "outcome",
       "required": true,

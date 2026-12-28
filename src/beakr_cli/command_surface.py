@@ -166,6 +166,7 @@ CORE_COMMANDS: frozenset[str] = frozenset(
         "kb query",
         "kb add-fact",
         "kb add-connection",
+        "kb add-why",
         "kb add-finding",
         "kb edit-rows",
         "kb research",

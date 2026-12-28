@@ -196,6 +196,16 @@ Each release lists the public API changes it supports, taken from the API change
   `capture on` keeps importing messages only, and `capture off` ends both.
 - `beakr conversations search` and the `conversations_search` tool also find a session
   by what is in its whole record, and show the step.
+- `beakr kb add-fact` and `beakr kb add-connection` take `--why`, the reason the row is so, and
+  `--why-evidence` when something other than the row's evidence gives it. The reason is saved
+  with the row and tied to it, and reads print it beside the row.
+- `beakr kb add-why`: new. The reason for a row already on a card, named by the address
+  `beakr kb search` prints before it.
+- `beakr kb review options` lists the answers to a review of two values, with what each one ends
+  or deletes on every card, and `beakr kb review resolve --outcome` takes them, with
+  `--choices-version` and, where needed, `--end-date`. The `resolve_review` tool of `beakr mcp`
+  takes the same. It used to say to write the section yourself, which cannot settle these.
+- A server that has none of this yet is named as the reason, and nothing is written.
 
 ## beakr-cli 0.15.0 (2026-12-22)
 

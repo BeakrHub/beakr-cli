@@ -69,6 +69,11 @@ def row_addresses(ref: object) -> list[str]:
     return list(dict.fromkeys(f"{match[1]}:{match[2]}" for match in found if match))
 
 
+def is_row_check(address: str) -> bool:
+    """Whether an address names a row by what it says, not by a line number, which moves."""
+    return len(address.partition(":")[2]) == _CHECK_CHARS
+
+
 def piped_refs(lines: Iterable[str]) -> list[str]:
     """What the lines another command printed name, for ``cat -``: an address for a fact
     line, an id or a title for a listing row. Each once, in order.

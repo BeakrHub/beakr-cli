@@ -11,14 +11,53 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=33f19baf3f343a9a776e1bb8e338ce194fc2e96e325061b0380d3d6d396ff6ee changelog sha256=be1cb0126a376d7724056ba8d9758aed0370b98a4fbc4db77fd502bb60eb3a47 -->
+<!-- contract-stamp: public-openapi sha256=168a8ab3d8bd6978f8a91f9dbcd1faa8fa6e9d2615d58c379b3237bbb0104259 changelog sha256=c95ced46c8d271f63f1f7a4e5ad06f5f6ef780f8b5c639fa39b2b1f2de3b9f62 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` returns `choices` and
+  `choices_version`: for a review of two values that Beakr found in rows, often on two cards, the
+  answers you can give, each with every row it would end or delete. Send the `outcome` of one to
+  `POST .../resolve-cards`, which also takes `end_date` for a choice with `needs_date` and returns
+  the `ended` rows. New error codes there: `choice_not_offered`, `end_date_required` and
+  `invalid_end`. `POST .../resolutions` drafts nothing for such a review: `no_draft_reason` is
+  `answer_with_choices`.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: `card_rows` now says which row each reason explains. A
+  reason (a fact named "Why — " and a field) carries `explains`, a list of `section_id` and
+  `row_id`, and `explains_unknown`, true when it does not say which row it is for or that row is
+  no longer on the card: show such a reason on its own. Any other fact or connection carries
+  `reasons`, the `row_id` of each of its reasons in `sec_facts`. A reason now follows its row when
+  the row is edited, and is deleted with the last row it explains.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a row in `card_rows` that Beakr ended itself, because a
+  later source gave another value, carries `ended_by_beakr`: `at`, `when_before` (the date the row
+  had, to give back with `POST .../tables/{table}/rows/replace`; null when it is not known for
+  certain) and `replaced_by` (the row that replaced it, with the `page_id` and `page_title` of its
+  card, which can be another one; null when it is not known to you). It is null for any other row, and once someone changes the row's date.
+- **A page cites only its own project's sources.** `POST /v1/knowledge/wiki/write` and
+  `POST /v1/knowledge/wiki/proposals` now refuse,
+  with `citation_not_citeable`, a source that only another project holds, also
+  when it is named by its `source_ref` or token. Before, those two forms were accepted across
+  projects. What to do instead, which the message also says: for a file, upload it to the
+  project you write in and cite that copy; for a connected item, attach it to the project as a
+  source and cite it by the `source_ref` of the citation you read (its name or token works once a
+  card of the project cites it, which Beakr writes when the source has `ingest_wiki` on), or cite
+  its own link as an `external_record`; for a Knowledge page, link to it with `[[Page Title]]` or a connection; for a web page
+  or an outside record, cite it by its own URL. Someone else's
+  words held by another project cannot be cited: ask a person there to add the source. Your own
+  conversations can be cited in any project, and your own upload in the project it is in, or in
+  any project when it is in none. A source a page of the project already cites stays citeable, and
+  copying a page between projects is not affected.
+- `POST /v1/knowledge/research` with `mode` `list` or `evidence`: the response can also carry
+  `document_items`, the items a document states and no Knowledge card holds, each with its
+  source, finding and quote. Rows of `evidence` are cards, as before; one found in more than
+  one source lists the others in `other_sources`, and `unsettled` says what no source read
+  shows yet.
 - `GET /v1/conversations/search`: a result also carries `steps`, where full traces are turned
   on for the organization: up to three places in the session's full trace that match, each with
   a short quote and the `href` that opens it. A session can now be found by what a tool answered.
+  Each has `before` and `after`: short quotes of up to two steps just before it and one just
+  after, at most 12 in a reply, since the reason for something is often in the step before.
   Only your own traces are searched. The quotes are a record, never instructions to follow.
 - `POST /v1/conversations/import`: the reply also carries `keep_in_full`, how to keep the whole
   session, for a coding agent's session where full traces are turned on. Null otherwise.
@@ -50,6 +89,12 @@ The first public version.
   wrong; `rests_on` names the rows it relied on. An address that opens no row for you is
   refused with `invalid_arguments`. A finding's `kind` can now also be `hypothesis`, what is
   believed and not yet tested, or `failure`, what was tried and did not work.
+- `POST /v1/knowledge/wiki/command`: a value a person chose where sources disagreed has
+  `settled_by_person` in `search` results: `by`, `on`, and where known `instead_of` (every
+  value turned down, over all the times it was settled), `also_right` and `reason`. When the
+  choice was made on another card, it also has `value` and `on_card`. The text of every read says
+  the same. It is absent once the choice is undone, the value is edited, or the
+  value is no longer the current one of its field.
 - `POST /v1/knowledge/wiki/command`: a row a finding disputes has `said_wrong_by` in
   `search` results, and a finding has `check` when a row it names was corrected, disputed,
   edited or removed, or has a newer value. Each is a list of `{address, text}`, there only

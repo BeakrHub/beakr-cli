@@ -111,7 +111,10 @@ _INSTRUCTIONS_TEMPLATE = (
     "knowledge_base grep or rows on the thing's name; if it exists add one row to it: "
     "add_fact {page, attribute, value, when, evidence} for what a source states, "
     "add_finding {page, date, kind, text, evidence} for what you concluded, decided or "
-    "learned, add_connection {page, relation, to, evidence} for how two things relate; if "
+    "learned, add_connection {page, relation, to, evidence} for how two things relate. When "
+    "a source or a person gives the reason a row is so, send it with the row as why "
+    "(why_evidence: what gives it, if not the row's evidence), never one you guessed; for a "
+    "row already there, add_why {row: its address, why, evidence}. If "
     "it does not exist, create it with action 'new' and the most specific card type from "
     "knowledge_base command='ontology', then add its rows. Then tell the user in one line "
     "what you saved. Writing is safe: every change stages a PROPOSAL (a table sort, which "
@@ -1264,14 +1267,16 @@ async def knowledge_base_write(
       edit_section {page, section_id, new_section_body, citations?, section_meta?,
                     section_title?, after?}  PREFERRED for updating a page. Replaces one
                     section's whole body; a new section_id plus section_title adds one.
-      add_fact     {page, attribute, value, evidence, when?, citations?}
+      add_fact     {page, attribute, value, evidence, when?, why?, why_evidence?, citations?}
                     One Facts row on a project-map card, merged into the live table.
                     attribute is named stably; value is the statement as the source
                     gives it, qualifiers included; when is when it happened or held
                     (YYYY-MM-DD, YYYY-MM, YYYY-Qn or YYYY).
-      add_connection {page, relation, to, evidence, when?, citations?}
+      add_connection {page, relation, to, evidence, when?, why?, why_evidence?, citations?}
                     One Connections row; relation is a short verb phrase carrying any
                     detail; `to` is the other page's title.
+      add_why      {row, why, evidence, when?}  Why a row already on a card is so. row is
+                    the address a read prints before it; the address says which card.
       add_finding  {page, date, kind, text, evidence, about?, finding_scope?, supersedes?}
                     One dated Findings bullet. kind: result|lesson|decision|question|
                     correction. Your conclusions go here, not in Facts. evidence holds
@@ -1458,12 +1463,36 @@ async def resolve_review(
         ),
     ] = "",
     outcome: Annotated[
-        Literal["keep_disputed", "adopt_disputing", "both_valid"] | None,
+        Literal[
+            "keep_disputed",
+            "adopt_disputing",
+            "both_valid",
+            "newer_replaced",
+            "newer_wrong",
+            "first_right",
+            "second_right",
+            "both_right",
+        ]
+        | None,
         Field(
             description="Instead of an option, for a contradiction between cards' rows: "
-            "settle it on every card it lists."
+            "settle it on every card it lists, with an outcome review_options printed."
         ),
     ] = None,
+    choices_version: Annotated[
+        str,
+        Field(
+            description="With an outcome review_options listed under a choices_version: "
+            "that version."
+        ),
+    ] = "",
+    end_date: Annotated[
+        str,
+        Field(
+            description="With an outcome that review_options says needs it: the last day the "
+            "older value was true, YYYY-MM-DD, as the user said it."
+        ),
+    ] = "",
     expected_revision: Annotated[
         int | None,
         Field(
@@ -1474,16 +1503,18 @@ async def resolve_review(
 ) -> str | dict[str, Any]:
     """Resolve a review flag the way the user chose, pinned to the revision they chose against."""
     from beakr_cli.mcp_errors import ApiCallError
-    from beakr_cli.review_flags import resolved_text
+    from beakr_cli.review_flags import CHOICES, resolved_text
     from beakr_cli.review_resolve import (
         PERSON_ONLY_FIX,
         PERSON_ONLY_MESSAGE,
         ResolveRefused,
         base_path,
         checked_choice,
+        choice_request,
         option_request,
         page_changed,
         require_revision,
+        review_changed,
         section_request,
     )
 
@@ -1496,7 +1527,12 @@ async def resolve_review(
             outcome=outcome,
             expected_revision=expected_revision,
         )
-        if how == "outcome":
+        if outcome in CHOICES:
+            conflict = await _call_api(lambda sdk: sdk.request("GET", f"{base}/conflict")) or {}
+            _, path, body = choice_request(
+                proposal_id, conflict, outcome, choices_version, end_date
+            )
+        elif how == "outcome":
             path, body = "/resolve-cards", {"outcome": outcome}
         else:
             conflict = await _call_api(lambda sdk: sdk.request("GET", f"{base}/conflict")) or {}
@@ -1523,6 +1559,8 @@ async def resolve_review(
                 "message": PERSON_ONLY_MESSAGE,
                 "fix": PERSON_ONLY_FIX,
             }
+        if code in ("dispute_changed", "choice_not_offered"):
+            return {**exc.fields, **review_changed(proposal_id, code).fields()}
         if code == "conflict":
             return {**exc.fields, **page_changed(proposal_id).fields(), "error_code": code}
         raise

@@ -3294,6 +3294,68 @@
         "title": "CanvasSummary",
         "type": "object"
       },
+      "CardRowEnding": {
+        "description": "How Beakr came to end a row.",
+        "properties": {
+          "at": {
+            "description": "When Beakr ended it, in UTC.",
+            "title": "At",
+            "type": "string"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowReplacement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row that replaced it. Null when it is not known to you."
+          },
+          "when_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date the row had before. Give it back with the row's replace operation to undo the ending. Null when it is not known for certain.",
+            "title": "When Before"
+          }
+        },
+        "required": [
+          "at",
+          "when_before",
+          "replaced_by"
+        ],
+        "title": "CardRowEnding",
+        "type": "object"
+      },
+      "CardRowExplained": {
+        "description": "A row a reason explains.",
+        "properties": {
+          "row_id": {
+            "description": "Its row there.",
+            "format": "uuid",
+            "title": "Row Id",
+            "type": "string"
+          },
+          "section_id": {
+            "description": "Its section: `sec_facts` or `sec_connections`.",
+            "title": "Section Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "section_id",
+          "row_id"
+        ],
+        "title": "CardRowExplained",
+        "type": "object"
+      },
       "CardRowFinding": {
         "description": "A finding that names a row of a card, on a card the caller can open.",
         "properties": {
@@ -3406,6 +3468,77 @@
           "changed"
         ],
         "title": "CardRowNamed",
+        "type": "object"
+      },
+      "CardRowReplacement": {
+        "description": "The row that replaced one Beakr ended, on a card the caller can open.",
+        "properties": {
+          "changed": {
+            "anyOf": [
+              {
+                "const": "edited_or_removed",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while the row stands as it did. Otherwise do not call it current.",
+            "title": "Changed"
+          },
+          "field": {
+            "description": "The Attribute of a Fact, the Relation of a Connection.",
+            "title": "Field",
+            "type": "string"
+          },
+          "page_id": {
+            "description": "The row's card, which can be another one.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          },
+          "page_title": {
+            "description": "That card's title today.",
+            "title": "Page Title",
+            "type": "string"
+          },
+          "row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row on that card; null when it was edited or removed since.",
+            "title": "Row Id"
+          },
+          "value": {
+            "description": "Its value, cut when long; what it said then, if edited or removed since.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "description": "Its date as written; empty when it has none.",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "page_title",
+          "row_id",
+          "field",
+          "value",
+          "when",
+          "changed"
+        ],
+        "title": "CardRowReplacement",
         "type": "object"
       },
       "CardRowWriter": {
@@ -16109,6 +16242,129 @@
         "title": "ResearchContradictionFlag",
         "type": "object"
       },
+      "ResearchDocumentItem": {
+        "additionalProperties": true,
+        "description": "An item of a ``list`` or ``evidence`` result that a document states and no card holds.",
+        "properties": {
+          "citation_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The key of the document's citation in `sources`.",
+            "title": "Citation Key"
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What the document says on the point the question asks about.",
+            "title": "Finding"
+          },
+          "fits": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One line describing the item. Can be empty.",
+            "title": "Fits"
+          },
+          "other_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The other sources this same item was found in.",
+            "title": "Other Sources"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One sentence copied from the document. Empty when `quote_verified` is false.",
+            "title": "Quote"
+          },
+          "quote_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "True when `quote` occurs in the text that was read. False means no such sentence was found: check the document before relying on the item.",
+            "title": "Quote Verified"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The document the item was found in.",
+            "title": "Source Name"
+          },
+          "title": {
+            "description": "The item's name.",
+            "title": "Title",
+            "type": "string"
+          },
+          "unsettled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What no source read shows yet and the item needs to fit the question. Absent when the sources settle it.",
+            "title": "Unsettled"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ResearchDocumentItem",
+        "type": "object"
+      },
       "ResearchEvidenceRow": {
         "additionalProperties": true,
         "description": "One row of a research ``mode`` result: a Knowledge card and what was found for it.",
@@ -16223,6 +16479,22 @@
             "description": "`mode: \"challenge\"` only: true when the row is on the card the claim is about. A row on another card may concern a different subject; check the card before counting it.",
             "title": "On Claim Card"
           },
+          "other_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The other sources this same item was found in.",
+            "title": "Other Sources"
+          },
           "page_id": {
             "description": "The card's id: pass it as `page` to a Knowledge read (`cat`, `sources`).",
             "examples": [
@@ -16330,6 +16602,19 @@
             "description": "The Knowledge card's title.",
             "title": "Title",
             "type": "string"
+          },
+          "unsettled": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What no source read shows yet and the item needs to fit the question. Absent when the sources settle it.",
+            "title": "Unsettled"
           },
           "value": {
             "anyOf": [
@@ -16507,6 +16792,22 @@
             "default": null,
             "description": "How complete this result is: returned and total counts, and whether more exist.",
             "title": "Coverage"
+          },
+          "document_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ResearchDocumentItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Can be present for `mode: \"list\"` and `mode: \"evidence\"`: items a document states and no Knowledge card holds, so there is no card to open. They are rows of the answer's table too, and count in it.",
+            "title": "Document Items"
           },
           "duration_s": {
             "anyOf": [
@@ -22949,6 +23250,18 @@
             "description": "The day of its newest source, among those you can open; null when none has a day. A source that corrects the value to another one is not a source of it.",
             "title": "Documented On"
           },
+          "ended_by_beakr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowEnding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Set when Beakr ended the row itself, because a later source gave another value. Null for any other row, and once someone changes its date."
+          },
           "ends_on": {
             "anyOf": [
               {
@@ -22965,6 +23278,20 @@
             "description": "Its citation tokens, without those of a source you cannot open.",
             "title": "Evidence",
             "type": "string"
+          },
+          "explains": {
+            "description": "For a reason (a fact named \"Why \u2014 \" and a field): the rows it explains, on this card.",
+            "items": {
+              "$ref": "#/components/schemas/CardRowExplained"
+            },
+            "title": "Explains",
+            "type": "array"
+          },
+          "explains_unknown": {
+            "default": false,
+            "description": "True for a reason that does not say which row it explains, or whose row is no longer on the card. Show it on its own, never as the reason for one of the values.",
+            "title": "Explains Unknown",
+            "type": "boolean"
           },
           "field": {
             "description": "The Attribute of a Fact, the Relation of a Connection.",
@@ -22987,6 +23314,14 @@
             "description": "Whether it is in force today, as in `row_fields`.",
             "title": "In Force",
             "type": "boolean"
+          },
+          "reasons": {
+            "description": "Why this row is so: the `row_id` of each reason, in `sec_facts`. Its words, sources, date and writer are on that row.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
           },
           "relied_on_by": {
             "description": "Findings that rest on this value: the latest, at most three.",
@@ -23294,6 +23629,22 @@
       },
       "WikiConflictCardResult": {
         "properties": {
+          "ended": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WikiConflictEndedRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "After one of the review's `choices`: the rows given an end date.",
+            "title": "Ended"
+          },
           "kept": {
             "anyOf": [
               {
@@ -23403,6 +23754,19 @@
         "additionalProperties": false,
         "description": "Resolve a contradiction review on every card it lists (``services/wiki_conflict_rows.py``).",
         "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day the older value was true (YYYY-MM-DD): required for a choice with `needs_date`, refused for any other.",
+            "title": "End Date"
+          },
           "expected_version": {
             "anyOf": [
               {
@@ -23412,15 +23776,20 @@
                 "type": "null"
               }
             ],
-            "description": "The dispute's `version` as the card page read gave it (`disputes`). If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
+            "description": "The dispute's `version` as the card page read gave it (`disputes`), or the `choices_version` of `GET .../conflict`. If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
             "title": "Expected Version"
           },
           "outcome": {
-            "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand.",
+            "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand. For a review whose `GET .../conflict` lists `choices`, the `outcome` of one of them instead.",
             "enum": [
               "keep_disputed",
               "adopt_disputing",
-              "both_valid"
+              "both_valid",
+              "newer_replaced",
+              "newer_wrong",
+              "first_right",
+              "second_right",
+              "both_right"
             ],
             "title": "Outcome",
             "type": "string"
@@ -23469,7 +23838,7 @@
             "title": "Undo Event Id"
           },
           "updated": {
-            "description": "The cards that changed.",
+            "description": "The cards that changed. After one of the review's `choices`, every card of the review.",
             "items": {
               "$ref": "#/components/schemas/WikiConflictCardResult"
             },
@@ -23484,6 +23853,138 @@
           "skipped"
         ],
         "title": "WikiConflictCardsResolved",
+        "type": "object"
+      },
+      "WikiConflictChoice": {
+        "properties": {
+          "cards": {
+            "description": "What it does on each card of the review.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictChoiceCard"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "end_date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With needs_date, the first day allowed.",
+            "title": "End Date From"
+          },
+          "end_date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With needs_date, the last day allowed.",
+            "title": "End Date To"
+          },
+          "needs_date": {
+            "description": "Whether `end_date` must be sent: the sources do not say on which day the newer value started.",
+            "title": "Needs Date",
+            "type": "boolean"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value that does not hold, or no longer does. Null for both_right, and when no row states it.",
+            "title": "Other"
+          },
+          "outcome": {
+            "description": "What to send to resolve-cards. newer_replaced: the newer value took over, so the older one gets an end date; newer_wrong: the newer value is deleted; first_right and second_right: `right` holds and the other value is deleted, where the dates do not say which is newer; both_right: nothing changes.",
+            "title": "Outcome",
+            "type": "string"
+          },
+          "right": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value that holds. Null for both_right, and when no row states it.",
+            "title": "Right"
+          }
+        },
+        "required": [
+          "outcome",
+          "right",
+          "other",
+          "needs_date",
+          "end_date_from",
+          "end_date_to",
+          "cards"
+        ],
+        "title": "WikiConflictChoice",
+        "type": "object"
+      },
+      "WikiConflictChoiceCard": {
+        "properties": {
+          "ended": {
+            "description": "The rows it gives an end date.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictEndedRow"
+            },
+            "title": "Ended",
+            "type": "array"
+          },
+          "kept": {
+            "description": "The rows in question it leaves alone.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictRowText"
+            },
+            "title": "Kept",
+            "type": "array"
+          },
+          "page_id": {
+            "description": "The card.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          },
+          "page_title": {
+            "description": "The card's title.",
+            "title": "Page Title",
+            "type": "string"
+          },
+          "removed": {
+            "description": "The rows it deletes.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictRowText"
+            },
+            "title": "Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_id",
+          "page_title",
+          "kept",
+          "ended",
+          "removed"
+        ],
+        "title": "WikiConflictChoiceCard",
         "type": "object"
       },
       "WikiConflictDetail": {
@@ -23506,6 +24007,26 @@
             "default": null,
             "description": "Where the flag points on the page as it is now: section (a section of the page), missing (a section the page no longer has) or page (the page as a whole).",
             "title": "Anchor"
+          },
+          "choices": {
+            "description": "For a review of two values that Beakr found in rows, often on two cards: the answers you can give with resolve-cards. Empty for any other flag, and when none can be given: dismiss it then, or correct the cards.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "choices_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Names the review as you read it. Send it as `expected_version`. Null without choices.",
+            "title": "Choices Version"
           },
           "conflict_kind": {
             "anyOf": [
@@ -23605,7 +24126,7 @@
               },
               "type": "array"
             },
-            "description": "What each outcome of resolve-cards deletes, by outcome, on every card you can open, each value with its card, its field and its date. Empty for a flag that resolve-cards does not settle.",
+            "description": "What each outcome of resolve-cards deletes, by outcome, on every card you can open, each value with its card, its field and its date. Empty for a flag that `choices` or no outcome settles.",
             "title": "Removed Values",
             "type": "object"
           },
@@ -23676,9 +24197,50 @@
           "sources",
           "contradicting_sources",
           "supporting_sources",
-          "removed_values"
+          "removed_values",
+          "choices",
+          "choices_version"
         ],
         "title": "WikiConflictDetail",
+        "type": "object"
+      },
+      "WikiConflictEndedRow": {
+        "properties": {
+          "field": {
+            "description": "The row's Attribute or Relation.",
+            "title": "Field",
+            "type": "string"
+          },
+          "value": {
+            "description": "Its value.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its date with the end it is given. Null while the last day is still to be given (`needs_date`).",
+            "title": "When"
+          },
+          "when_before": {
+            "description": "Its date before that.",
+            "title": "When Before",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "value",
+          "when",
+          "when_before"
+        ],
+        "title": "WikiConflictEndedRow",
         "type": "object"
       },
       "WikiConflictResolutionOption": {
@@ -23802,7 +24364,7 @@
               }
             ],
             "default": null,
-            "description": "Why options is empty: no_section (the flag names no section of the page as it is now), rows_not_found (a card-table flag whose rows could not be found), no_row_change (the model found no row of the card table to change; see no_draft_explanation), empty_section, refused, truncated, unparseable, timed_out, edits_not_found or no_valid_options. Null when there are options.",
+            "description": "Why options is empty: no_section (the flag names no section of the page as it is now), rows_not_found (a card-table flag whose rows could not be found), no_row_change (the model found no row of the card table to change; see no_draft_explanation), empty_section, refused, truncated, unparseable, timed_out, edits_not_found, no_valid_options or answer_with_choices (the flag is answered with the `choices` of GET .../conflict). Null when there are options.",
             "title": "No Draft Reason"
           },
           "options": {
@@ -35046,7 +35608,7 @@
     },
     "/v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards": {
       "post": {
-        "description": "Settle a contradiction review on every card it lists with one `outcome`: `keep_disputed` (the value the card stated stands; the disputing row is deleted), `adopt_disputing` (the disputing value stands; the row it disputed is deleted) or `both_valid` (both rows stand). A value of another time than the disputing one, or whose date does not say, stays when the field has one of the same time. Each card is changed as the caller's own row edit, pinned to its revision; a card where a value in dispute changed since the review, or that the caller can open but not edit, is skipped and listed in `skipped`. With such a card left, the review stays pending for it (`status: partly_resolved`); with none changed it stays pending as it was (`status: unchanged`); otherwise it is resolved (`status: resolved`). Cards the caller cannot open are not named or counted: when only those are left, the review is resolved and one `skipped` entry says that some of the dispute could not be settled. A review that changed meanwhile answers `409 dispute_changed` and nothing is changed. Only a contradiction review raised from citation stances lists cards; any other answers 400. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise).",
+        "description": "Settle a contradiction review on every card it lists with one `outcome`: `keep_disputed` (the value the card stated stands; the disputing row is deleted), `adopt_disputing` (the disputing value stands; the row it disputed is deleted) or `both_valid` (both rows stand). A value of another time than the disputing one, or whose date does not say, stays when the field has one of the same time. Each card is changed as the caller's own row edit, pinned to its revision; a card where a value in dispute changed since the review, or that the caller can open but not edit, is skipped and listed in `skipped`. With such a card left, the review stays pending for it (`status: partly_resolved`); with none changed it stays pending as it was (`status: unchanged`); otherwise it is resolved (`status: resolved`). Cards the caller cannot open are not named or counted: when only those are left, the review is resolved and one `skipped` entry says that some of the dispute could not be settled. A review that changed meanwhile answers `409 dispute_changed` and nothing is changed. A review whose `GET .../conflict` lists `choices` (two values Beakr found in rows, often on two cards) takes the `outcome` of one of them, with `end_date` where it says `needs_date`. It is changed on all its cards or on none: `409 choice_not_offered` when the choice cannot be made as the cards are now, `422 end_date_required` or `invalid_end` for the date. Any other flag answers 400. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise).",
         "operationId": "resolve_conflict_on_every_card_v1_knowledge_wiki_proposals__proposal_id__resolve_cards_post",
         "parameters": [
           {
