@@ -222,9 +222,11 @@ _WRITES: dict[str, _Spec] = {
             "about": "--about",
             "finding_scope": "--finding-scope",
             "supersedes": "--supersedes",
+            "disputes": "--disputes",
+            "rests_on": "--rests-on",
             **_CITED,
         },
-        repeated=frozenset({"about"}),
+        repeated=frozenset({"about", "disputes", "rests_on"}),
         needs=("date", "kind", "text", "rationale"),
     ),
     "new": _Spec(
