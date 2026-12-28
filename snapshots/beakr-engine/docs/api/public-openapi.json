@@ -3331,6 +3331,83 @@
         "title": "CardRowFinding",
         "type": "object"
       },
+      "CardRowNamed": {
+        "description": "A row a finding names, on a card the caller can open.",
+        "properties": {
+          "changed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "edited_or_removed",
+                  "corrected",
+                  "replaced",
+                  "disputed",
+                  "newer_value"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What happened to it since the finding; null while it stands as it did.",
+            "title": "Changed"
+          },
+          "field": {
+            "description": "Its field; empty for a finding, or where it is not known.",
+            "title": "Field",
+            "type": "string"
+          },
+          "page_id": {
+            "description": "The row's card.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          },
+          "page_title": {
+            "description": "Title of the page.",
+            "title": "Page Title",
+            "type": "string"
+          },
+          "row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row on that card; null when it was edited or removed since.",
+            "title": "Row Id"
+          },
+          "value": {
+            "description": "Its value, cut when long. For a row edited or removed since, what it said; empty where that is not known.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "description": "Its date as written; empty when it has none.",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "page_title",
+          "row_id",
+          "field",
+          "value",
+          "when",
+          "changed"
+        ],
+        "title": "CardRowNamed",
+        "type": "object"
+      },
       "CardRowWriter": {
         "additionalProperties": true,
         "description": "Who put a card's row on it, and in which revision.",
@@ -22919,6 +22996,14 @@
             "title": "Relied On By",
             "type": "array"
           },
+          "rests_on": {
+            "description": "For a finding: the rows it relied on. Read it again when one has `changed`.",
+            "items": {
+              "$ref": "#/components/schemas/CardRowNamed"
+            },
+            "title": "Rests On",
+            "type": "array"
+          },
           "reviewed_at": {
             "anyOf": [
               {
@@ -22982,6 +23067,14 @@
               "$ref": "#/components/schemas/CardRowFinding"
             },
             "title": "Said Wrong By",
+            "type": "array"
+          },
+          "says_wrong": {
+            "description": "For a finding: the rows it says are wrong.",
+            "items": {
+              "$ref": "#/components/schemas/CardRowNamed"
+            },
+            "title": "Says Wrong",
             "type": "array"
           },
           "shared_id": {
@@ -38728,7 +38821,7 @@
         "x-beakr-scope": "projects:read"
       },
       "post": {
-        "description": "Add a member to the organization. Requires admin role.",
+        "description": "Add a member to the organization. Requires admin role.\n\nAn organization admin can require a person to let outsiders in from Beakr; a key\nor token is then refused with `outside_share_needs_confirmation`.",
         "operationId": "add_member_route_v1_organizations__org_id__members_post",
         "parameters": [
           {

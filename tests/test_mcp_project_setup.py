@@ -487,9 +487,11 @@ async def test_someone_outside_the_organization_is_invited_to_the_project() -> N
 
 
 @respx.mock
-async def test_another_domain_needs_an_organization_admin() -> None:
+async def test_another_domain_gets_a_link_the_person_confirms(monkeypatch) -> None:
+    monkeypatch.setenv("BEAKR_APP_URL", "https://app.test")
     respx.get(f"{API}/v1/projects/{A}").respond(json={"id": A, "name": "Helios"})
     _org_routes([])
+    respx.get(f"{API}/v1/organizations/me/active").respond(json={"id": ORG, "name": "Lab"})
     respx.post(f"{API}/v1/projects/{A}/invite").respond(
         400,
         json={
@@ -497,12 +499,16 @@ async def test_another_domain_needs_an_organization_admin() -> None:
             "organization. Use Share (access grant) instead for external collaborators."
         },
     )
+    sent = respx.post(f"{API}/v1/invitations")
 
-    result = await mcp_tools_projects.add_project_member(A, "x@evil.example")
-
-    assert result["error_code"] == "invitation_domain_refused"
-    assert "Use Share" not in result["message"]
-    assert "does not send organization invitations" in result["fix"]
+    text = await mcp_tools_projects.add_project_member(A, "x@evil.example")
+    assert (
+        f"https://app.test/confirm-invite?org={ORG}&email=x%40evil.example&role=viewer&project={A}"
+        in text
+    )
+    refused = await mcp_tools_projects.add_project_member(A, "x@evil.example", role="owner")
+    assert refused["error_code"] == "invalid_arguments"
+    assert not sent.called
 
 
 @respx.mock

@@ -239,7 +239,10 @@ def test_search_options_are_the_ones_every_door_takes():
     help_text = " ".join(help_text.replace("│", " ").split())
     for option in ("limit", "per_card"):
         spec = contract["arguments"][option]
-        assert f"default {spec['default']}, at most {spec['max']}" in help_text
+        assert f"at most {spec['max']}" in help_text
+        # The contract gives no default where the ranking picks its own.
+        if "default" in spec:
+            assert f"default {spec['default']}, at most {spec['max']}" in help_text
 
 
 @respx.mock

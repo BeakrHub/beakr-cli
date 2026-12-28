@@ -17,6 +17,7 @@
     "flagged_revision": 6,
     "current_revision": 7,
     "is_stale": false,
+    "removed_values": {},
     "conflict_kind": "contradiction",
     "kind": "contradiction",
     "sources": [

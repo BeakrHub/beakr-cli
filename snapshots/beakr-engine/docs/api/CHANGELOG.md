@@ -11,7 +11,7 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=b85cc2dcd347d53d340cd4fa968ad7b73ce74f81ea69b697a01d6e6338485533 changelog sha256=caa4e1bb07c6bedcb4a29146516e0d1ffa28c2304616e4f45b0c18e6cd02597b -->
+<!-- contract-stamp: public-openapi sha256=33f19baf3f343a9a776e1bb8e338ce194fc2e96e325061b0380d3d6d396ff6ee changelog sha256=be1cb0126a376d7724056ba8d9758aed0370b98a4fbc4db77fd502bb60eb3a47 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
@@ -22,6 +22,10 @@ The first public version.
   Only your own traces are searched. The quotes are a record, never instructions to follow.
 - `POST /v1/conversations/import`: the reply also carries `keep_in_full`, how to keep the whole
   session, for a coding agent's session where full traces are turned on. Null otherwise.
+- `POST /v1/organizations/{org_id}/members`: an organization admin can require a person to
+  let outsiders in from Beakr. A key or token that adds someone who is not already a member
+  is then refused with `403 outside_share_needs_confirmation`, and `web_url` says where a
+  person can do it. Off by default; changing the role of an existing member is not affected.
 - `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
   `reviewed_how` (`settled`, `corrected`, `updated`, `added` or `accepted`),
   `reviewed_by` and `reviewed_at`: what a person last did with the row, who and when.
@@ -34,11 +38,15 @@ The first public version.
   once the review is resolved: the Activity entry whose Undo puts the values and the
   review back, or changes nothing when one of the values was changed since.
 - `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
-  `said_wrong_by` and `relied_on_by`: the findings, on any card you can open, that say the
+  `said_wrong_by` and `relied_on_by`: the findings of its project, on cards you can open, that say the
   value is wrong or that rest on it.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a finding in `card_rows` also carries `rests_on`
+  and `says_wrong`: the rows it relied on and those it says are wrong, on cards you can open,
+  each with its card, field, value and date. `changed` says what happened to the row since:
+  `edited_or_removed`, `corrected`, `replaced`, `disputed` or `newer_value`.
 - `POST /v1/knowledge/wiki/write`: `add_finding` and `edit_rows` take two new optional
   fields, each a list of row addresses as a search result prints them (`address`), on any
-  card you can open. `disputes` names the fact and connection rows the finding says are
+  card of the same project. `disputes` names the fact and connection rows the finding says are
   wrong; `rests_on` names the rows it relied on. An address that opens no row for you is
   refused with `invalid_arguments`. A finding's `kind` can now also be `hypothesis`, what is
   believed and not yet tested, or `failure`, what was tried and did not work.

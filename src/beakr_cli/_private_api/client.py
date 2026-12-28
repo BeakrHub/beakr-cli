@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from beakr_cli._private_api.resources.outputs import Outputs
     from beakr_cli._private_api.resources.profile import Profile
     from beakr_cli._private_api.resources.project_sources import ProjectSources
+    from beakr_cli._private_api.resources.setup import Billing, Setup
     from beakr_cli._private_api.resources.usage import Trace
     from beakr_cli._private_api.resources.workflows import Workflows
 
@@ -42,6 +43,7 @@ class PrivateBeakr(Beakr):
 
     private_api: BeakrApi
     auth: Auth[Sync]
+    billing: Billing[Sync]
     conversations: Conversations[Sync]
     files: Files[Sync]
     integrations: Integrations[Sync]
@@ -53,6 +55,7 @@ class PrivateBeakr(Beakr):
     outputs: Outputs[Sync]
     profile: Profile[Sync]
     project_sources: ProjectSources[Sync]
+    setup: Setup[Sync]
     trace: Trace[Sync]
     workflows: Workflows[Sync]
 
@@ -71,6 +74,7 @@ class AsyncPrivateBeakr(AsyncBeakr):
 
     private_api: AsyncBeakrApi
     auth: Auth[Async]
+    billing: Billing[Async]
     conversations: Conversations[Async]
     files: Files[Async]
     integrations: Integrations[Async]
@@ -82,6 +86,7 @@ class AsyncPrivateBeakr(AsyncBeakr):
     outputs: Outputs[Async]
     profile: Profile[Async]
     project_sources: ProjectSources[Async]
+    setup: Setup[Async]
     trace: Trace[Async]
     workflows: Workflows[Async]
 

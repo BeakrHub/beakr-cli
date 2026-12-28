@@ -158,6 +158,7 @@ def _assert_the_listing(tools: list[dict[str, Any]]) -> None:
         "tracked_items",
         "beakr_version",
         "discover_tools",
+        "setup",
     }
 
 
