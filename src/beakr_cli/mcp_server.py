@@ -1268,9 +1268,13 @@ async def knowledge_base_write(
       add_connection {page, relation, to, evidence, when?, citations?}
                     One Connections row; relation is a short verb phrase carrying any
                     detail; `to` is the other page's title.
-      add_finding  {page, date, kind, text, evidence, about?, finding_scope?, supersedes?}
+      add_finding  {page, date, kind, text, evidence, about?, finding_scope?, supersedes?,
+                    disputes?, rests_on?}
                     One dated Findings bullet. kind: result|lesson|decision|question|
-                    correction. Your conclusions go here, not in Facts. evidence holds
+                    correction|hypothesis (believed, not yet tested)|failure (tried,
+                    did not work). disputes and rests_on take row addresses as search
+                    prints them: the rows it says are wrong, and those it relied on.
+                    Your conclusions go here, not in Facts. evidence holds
                     the {{key}} token of each source. Each of the three takes
                     rows=[{...}, ...] to add several at once (items inherit evidence
                     and when). They are refused on a page that is not a card outside
