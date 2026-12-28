@@ -711,6 +711,7 @@ class TieredMCPServer(MCPServer):
         tools/call; a direct call (tests, the engine's contract gate) runs
         without one, as outside a request.
         """
+        from beakr_cli.mcp_save_reminder import with_save_reminder
         from beakr_cli.sdk import MCP_CLIENT_AGENT, MCP_REQUEST_META
 
         if context is None:
@@ -727,7 +728,8 @@ class TieredMCPServer(MCPServer):
         token = MCP_CLIENT_AGENT.set(self._client_agent())
         meta_token = MCP_REQUEST_META.set(self._request_meta())
         try:
-            return self._for_credential(name, await self._call_tool(name, arguments))
+            result = self._for_credential(name, await self._call_tool(name, arguments))
+            return with_save_reminder(name, arguments or {}, result)
         except ToolError as exc:
             # A raised error leaves as its message (the MCP library sends
             # ``str(exc)`` as the reply's text), so it is shown the same way.
