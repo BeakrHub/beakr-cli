@@ -21,6 +21,7 @@ import respx
 from httpx import Response
 from mcp import types
 
+from beakr_cli.mcp_save_reminder import with_save_reminder
 from beakr_cli.mcp_server import mcp
 from tests import mcp_client
 from tests._engine import hosted_render as load_hosted_render
@@ -135,7 +136,9 @@ async def test_a_knowledge_result_is_one_text_block_rendered_as_the_hosted_serve
     stdio = await _stdio_call("knowledge_base", arguments)
     body = await _tool_body("knowledge_base", arguments)
 
-    assert _envelope(stdio) == _envelope(_hosted_success(hosted_render, "knowledge_base", body))
+    hosted = _hosted_success(hosted_render, "knowledge_base", body)
+    hosted = with_save_reminder("knowledge_base", arguments, hosted)
+    assert _envelope(stdio) == _envelope(hosted)
     assert "structuredContent" not in _envelope(stdio)
     assert len(stdio.content) == 1 and not stdio.is_error
     assert "assay.pdf" in stdio.content[0].text  # the Sources list, rendered once

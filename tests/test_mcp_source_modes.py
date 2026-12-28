@@ -24,6 +24,7 @@ from mcp import types
 
 from beakr_cli import mcp_server
 from beakr_cli.mcp_render import SOURCE_MODE_KEY, render, sources_block
+from beakr_cli.mcp_save_reminder import SAVE_BEFORE_ANSWERING
 from tests import mcp_client
 
 API = "https://api.example.com"
@@ -134,7 +135,9 @@ async def test_knowledge_base_defaults_to_brief(command: str) -> None:
             )
             result = await _call("knowledge_base", {**call, **extra})
         assert not result.is_error, result.content
-        return result.content[0].text
+        # A read ends with the save reminder, whichever list it shows.
+        assert result.content[0].text.endswith(f"\n\n{SAVE_BEFORE_ANSWERING}")
+        return result.content[0].text.removesuffix(f"\n\n{SAVE_BEFORE_ANSWERING}")
 
     brief, full, none = await text(), await text(sources="full"), await text(sources="none")
     # The fixture holds the hosted server's default result, which is the brief

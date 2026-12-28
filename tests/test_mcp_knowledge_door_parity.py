@@ -35,6 +35,7 @@ from httpx import Response
 from mcp import types
 
 from beakr_cli.mcp_render import render
+from beakr_cli.mcp_save_reminder import SAVE_BEFORE_ANSWERING, applies
 from tests import mcp_client
 from tests._engine import hosted_render
 
@@ -76,10 +77,12 @@ async def _replay(
     assert not result.is_error, result.content
     assert result.structured_content is None
     assert len(result.content) == 1
-    assert result.content[0].text == render(tool, case["mcp"])
+    # A read ends with the save reminder, which the hosted server adds after rendering too.
+    ending = f"\n\n{SAVE_BEFORE_ANSWERING}" if applies(tool, {verb: name}) else ""
+    assert result.content[0].text == render(tool, case["mcp"]) + ending
     # And as the hosted server renders it: a staged write's content_hash, which
     # accept_proposal needs, was dropped here (the stdio result had no proposal).
-    assert result.content[0].text == hosted_render().render(tool, case["mcp"])
+    assert result.content[0].text == hosted_render().render(tool, case["mcp"]) + ending
 
 
 def test_the_fixture_covers_every_command_and_action_this_server_documents() -> None:

@@ -44,10 +44,14 @@ _INSTRUCTIONS_TEMPLATE = (
     "Beakr is this organization's shared memory: what the team knows, decided and is "
     "working on, with the source behind every claim. It holds Knowledge (a map of cards "
     "for people, organizations, projects, decisions and events, each with dated Facts, "
-    "Connections and Findings){services} Use it in both directions: read it before you "
-    "answer or act on anything "
-    "about the organization, and write back what you learn so the next person or agent "
-    "starts from it.\n\n"
+    "Connections and Findings){services} Read it before you answer or act on "
+    # Clients cut long instructions, and WRITE BACK below starts past 4,000 characters: the
+    # rule is stated here too. Without it Haiku saved in 0 of 24 tasks that called for it.
+    "anything about the organization, and write back as you go, with knowledge_base_write "
+    "and without being asked: a decision and its reason, a result or change the person "
+    "reports, a cause you found, a recommendation you make, a new owner. Save it before you "
+    "answer and say so in one line; do not ask first or end with an offer to. Save nothing "
+    "after a lookup or a rewrite, or when the person asks you not to.\n\n"
     "READ with knowledge_base, and cite what you use. Anything you can put in words: "
     "command='search' with queries=[...], several needs in one call: the facts and findings "
     "that answer, best first, each with its card, date, source and any dispute. Open a cut "

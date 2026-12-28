@@ -175,6 +175,9 @@ Each release lists the public API changes it supports, taken from the API change
 - `add_project_member` answers a link where the person confirms sharing the project with
   someone outside the organization; it used to refuse. Nothing is sent until they confirm.
 - Where an organization has not turned this on, each answers with the page to use instead.
+- `beakr mcp`: agents save what is new without asking first. The instructions open with the
+  rule, and a Knowledge read (`knowledge_base`, and `context` as markdown) ends with a
+  one-line reminder. A lookup or a rewrite saves nothing.
 
 ## Unreleased
 
