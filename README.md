@@ -578,6 +578,7 @@ beakr hooks install --client codex  # Codex: a Beakr block in ~/.codex/AGENTS.md
 beakr hooks status
 beakr hooks uninstall
 beakr hooks capture on              # this repository: allow automatic capture (off by default)
+beakr hooks capture full            # this repository, on this machine: keep whole sessions, saved only (asks you once)
 beakr hooks learning on             # this repository: let your typed sessions teach personal learning (off by default)
 beakr codex                         # run Codex with fresh context; capture if allowed
 ```
@@ -586,7 +587,8 @@ Capture needs two opt-ins (spec step 8.1 item 3): installing the hooks is your
 choice as a user, and `capture: true` in a repository's `.beakr/project.json`
 is the project's. Set it with `beakr hooks capture on` (or `beakr init
 --capture`) in a bound repository; `beakr hooks capture off` withdraws it and
-drops that repository's queued retries. In a repository without it, the hooks
+drops that repository's queued retries. In a repository with neither it
+nor your yes to whole sessions (below), the hooks
 never upload or queue anything, and the session-start context says capture is
 off. A deliberate `beakr compound --from-transcript` works either way.
 
@@ -605,13 +607,28 @@ retry never sends it as more interactive, and withdrawing the opt-in sends
 pending retries as `false`. `beakr conversations import` sends `false` unless
 you pass `--interactive`, which is refused for a transcript recorded as
 headless.
-`beakr conversations send-trace <session>` keeps a session's whole record
-instead: every step, its tool calls and results, and its helper agents'. It is
-private to you, and it is never sent by a hook. The command takes out what looks
-like a secret, shows what is left and asks you at a terminal. Some secrets can be
-missed (a bare hexadecimal token, or a password that nothing in the sentence
-names), so read it first with `--preview FILE`. A `.jsonl.zst` session needs
-`zstd` installed on Python 3.13 or older.
+
+#### Keep whole sessions
+
+`beakr conversations upload [session]` keeps a session's whole record instead: every
+step, its tool calls and results, and its helper agents'. It is saved for you alone to
+open and search, and is not added to Knowledge. Run it again and only what is new is
+sent. Inside a Claude Code or Codex session you can leave the session out.
+
+The command takes out what looks like a secret, shows what is left and asks you at a
+terminal. Some secrets can be missed (a bare hexadecimal token, or a password that
+nothing in the sentence names), so read it first with `--preview FILE`.
+
+`beakr hooks capture full` asks you once for the repository. From then on the hooks (and
+`beakr codex`) keep its sessions whole, and an agent there can upload without asking.
+Your answer stays on this machine, not in the repository. Messages are then not imported
+or compounded: a session is kept one way or the other. `beakr hooks capture on` goes
+back to messages only, and `off` stops both.
+
+A session too large for Beakr (50 MB of text) has its long steps cut short first. Then
+its helper agents are cut to what they were asked, what they did in Beakr and what they
+said last, with a note where steps are missing. A `.jsonl.zst` session needs `zstd`
+installed on Python 3.13 or older.
 
 `beakr setup --uninstall` removes the hooks and the Codex block along with the
 skills and MCP server.

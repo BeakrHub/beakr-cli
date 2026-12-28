@@ -2,7 +2,7 @@
 
 ``transcripts`` keeps what was said. This keeps every step: messages, tool calls, tool results
 and what the host added, for the session and for each helper agent it started. Read by
-``beakr conversations send-trace``; the engine's kinds are ``person``, ``host``, ``agent``,
+``beakr conversations upload``; the engine's kinds are ``person``, ``host``, ``agent``,
 ``thinking``, ``tool_call`` and ``tool_result``.
 
 - Claude Code: ``<session>.jsonl``, helpers in ``<session>/subagents/**/agent-*.jsonl``.
@@ -13,6 +13,11 @@ A user turn is ``person`` only when the host marked it as typed; every other one
 A helper's instructions were written by the agent that started it, so they are ``agent``.
 Records about the host itself (requests to the model, token counts, encrypted reasoning) are
 left out. A step's ``line`` is its line in the file, so the original can be checked.
+
+**A session of any size fits.** Its files are read once to learn every secret and to measure
+them, then again to keep the text at the first of ``_CUTS`` that fits, so a session of gigabytes
+is never held whole. What a swarm is checked by goes last: its main session, and for each helper
+what it was asked, each call it made to Beakr with the answer, and what it said at the end.
 """
 
 from __future__ import annotations
@@ -41,12 +46,37 @@ from beakr_cli.transcripts import (
 )
 
 MAIN = "main"
-#: The most text one trace may hold (the engine's limit), and how much of one step is kept:
-#: the first that makes the trace fit.
+#: The most text one trace may hold (the engine's limit).
 MAX_TRACE_BYTES = 50_000_000
-STEP_CHARS = (20_000, 4_000, 1_000)
 #: The most files, the session's own and its helpers' (the engine's limit).
-MAX_FILES = 500
+MAX_FILES = 2_000
+
+
+@dataclass(frozen=True)
+class _Cut:
+    """How much is kept: characters of a step, and of what a tool or the host said."""
+
+    step: int
+    told: int
+    #: Helpers cut to what they were asked, did in Beakr and said last: ``none``, those that
+    #: called no Beakr tool (``quiet``), or ``all``.
+    brief: str = "none"
+
+
+_CUTS = (
+    _Cut(20_000, 20_000),
+    _Cut(4_000, 4_000),
+    _Cut(1_000, 1_000),
+    _Cut(1_000, 300),
+    _Cut(1_000, 300, "quiet"),
+    _Cut(1_000, 300, "all"),
+)
+#: A save's reply names the proposal it filed; it is found by that, so it is never cut below this.
+_FILED_CHARS = 1_000
+_FILED = re.compile(r"Proposal id: [0-9a-f]{8}-", re.IGNORECASE)
+_BEAKR_COMMAND = re.compile(r"(?:^|[\s;&|\"'/])beakr\s+[a-z]")
+#: A session with files this small is cleaned once and held, not read twice.
+_HELD_BYTES = 60_000_000
 #: What the host added to the agent's input is kept short: it is mostly instructions.
 _HOST_NOTE_CHARS = 2_000
 #: Which account the host was signed in with: nothing the agent was told or did.
@@ -66,6 +96,7 @@ class TraceFile:
     title: str | None = None
     steps: list[dict[str, Any]] = field(default_factory=list)
     removed: int = 0
+    left_out: int = 0
 
     @property
     def helper(self) -> bool:
@@ -83,8 +114,6 @@ class SessionTrace:
     title: str | None
     files: list[TraceFile]
     removed: dict[str, int]
-    #: How many characters of one step were kept, and how many steps were longer.
-    step_chars: int = STEP_CHARS[0]
 
     @property
     def text_bytes(self) -> int:
@@ -93,6 +122,11 @@ class SessionTrace:
     @property
     def shortened(self) -> int:
         return sum(1 for file in self.files for step in file.steps if step.get("cut"))
+
+    @property
+    def left_out(self) -> int:
+        """Steps of helpers left out whole, so that the session fits."""
+        return sum(file.left_out for file in self.files)
 
 
 # -- Files ---------------------------------------------------------------------
@@ -179,6 +213,17 @@ def find_session(session: str, client: str) -> Path:
         for path in (root / folder).rglob(f"rollout-*{session}.jsonl*")
     ]
     return _one(session, [path for path in found if _ROLLOUT.search(path.name)])
+
+
+def session_cwd(path: Path) -> str | None:
+    """The folder the session started in, from its first lines."""
+    for number, record in _records(path):
+        body = _dict(record.get("payload")) or record
+        if isinstance(body.get("cwd"), str) and body["cwd"]:
+            return str(body["cwd"])
+        if number >= 50:
+            break
+    return None
 
 
 def _codex_family(main: Path, session_id: str) -> list[Path]:
@@ -365,68 +410,128 @@ def shorten(text: str, limit: int) -> tuple[str, int]:
     return text[:head] + note + text[-tail:], left_out
 
 
-def _refuse_if_far_too_large(paths: list[Path], client: str) -> None:
-    """Refuse at once what no cut would make fit, before the slow part and before holding it all.
+def _is_beakr(step: dict[str, Any], text: str) -> bool:
+    """Whether a call was to Beakr: its own tools under any server name, or its command."""
+    return "beakr" in str(step.get("name")).lower() or _BEAKR_COMMAND.search(text) is not None
 
-    Counts each step at the shortest it could be cut to, and stops at twice the limit: cleaning
-    makes some text shorter, so nearer than that is decided on the real text.
+
+def _kept_chars(step: dict[str, Any], text: str, cut: _Cut) -> int:
+    limit = cut.told if step["kind"] in ("host", "thinking", "tool_result") else cut.step
+    if step["kind"] == "host":
+        return min(limit, _HOST_NOTE_CHARS)
+    if step["kind"] == "tool_result" and _FILED.search(text):
+        return max(limit, _FILED_CHARS)
+    return limit
+
+
+@dataclass
+class _Source:
+    """One session file, read and cleaned again each time its steps are wanted."""
+
+    file: TraceFile
+    client: str
+    held: list[tuple[dict[str, Any], Any]] | None = None
+    #: The text it would have at each of ``_CUTS``.
+    sizes: list[int] = field(default_factory=lambda: [0] * len(_CUTS))
+    calls_beakr: bool = False
+
+    def _clean(self, secrets: SecretRemover) -> Iterator[tuple[dict[str, Any], Any]]:
+        read = _claude_steps if self.client == "claude-code" else _codex_steps
+        for step, raw in read(_records(self.file.path), self.file.helper):
+            yield step, secrets.clean_data(raw)
+
+    def measure(self, secrets: SecretRemover, hold: bool) -> None:
+        """Learn its secrets and how large it is. Held content is not cleaned a second time."""
+        before = sum(secrets.removed.values())
+        content = self._clean(secrets)
+        if hold:
+            self.held = list(content)
+            self.file.removed = sum(secrets.removed.values()) - before
+            content = iter(self.held)
+        brief: list[dict[str, Any]] = []
+        for step, value in content:
+            text = _as_text(value)
+            self.calls_beakr |= step["kind"] == "tool_call" and _is_beakr(step, text)
+            for place, cut in enumerate(_CUTS):
+                if cut.brief == "none" or not self.file.helper:
+                    self.sizes[place] += _size_of(text, _kept_chars(step, text, cut))
+            if self.file.helper:
+                brief.append({**step, "text": shorten(text, _FILED_CHARS)[0]})
+        if self.file.helper:
+            short, _ = _brief(brief)
+            for place, cut in enumerate(_CUTS):
+                if cut.brief == "all" or (cut.brief == "quiet" and not self.calls_beakr):
+                    self.sizes[place] = sum(
+                        _size_of(kept["text"], _kept_chars(kept, kept["text"], cut))
+                        for kept in short
+                    )
+                elif cut.brief == "quiet":
+                    self.sizes[place] = self.sizes[place - 1]
+
+    def fill(self, secrets: SecretRemover, cut: _Cut) -> None:
+        """Set the file's steps. A copy of a secret is taken out of a whole text, then it is cut:
+        a cut can leave half of one, which matches nothing."""
+        before = sum(secrets.removed.values())
+        steps: list[dict[str, Any]] = []
+        for found, value in self.held if self.held is not None else self._clean(secrets):
+            text = _as_text(secrets.clean_repeats(value)).replace("\x00", "")
+            step = dict(found)
+            if step["kind"] == "host":
+                text = secrets.clean_addresses(text)
+            text, missing = shorten(text, _kept_chars(step, text, cut))
+            if not text.strip() and step["kind"] not in ("tool_call", "tool_result"):
+                continue
+            step["text"] = text
+            if missing:
+                step["cut"] = missing
+            steps.append(step)
+        self.file.left_out = 0
+        if self.file.helper and (
+            cut.brief == "all" or (cut.brief == "quiet" and not self.calls_beakr)
+        ):
+            steps, self.file.left_out = _brief(steps)
+        self.file.steps = steps
+        taken = sum(secrets.removed.values()) - before
+        self.file.removed = taken + (self.file.removed if self.held is not None else 0)
+
+
+def _size_of(text: str, limit: int) -> int:
+    return len(text.encode()) if len(text) <= limit else len(shorten(text, limit)[0].encode())
+
+
+def _brief(steps: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """A helper's steps cut to what it was asked, its Beakr calls and answers, and its last word.
+
+    A note stands where steps are left out, so nobody reads the rest as all it did.
     """
-    if len(paths) > MAX_FILES:
-        raise TraceError(
-            f"This session has {len(paths) - 1} helper agents. "
-            f"Beakr keeps at most {MAX_FILES - 1} with a session."
-        )
-    read = _claude_steps if client == "claude-code" else _codex_steps
-    size = 0
-    for path in paths:
-        for _, raw in read(_records(path), path != paths[0]):
-            size += min(len(_as_text(raw)), STEP_CHARS[-1])
-            if size > 2 * MAX_TRACE_BYTES:
-                raise TraceError(
-                    "This session is too large even with long steps cut short. "
-                    f"Beakr keeps at most {MAX_TRACE_BYTES // 1_000_000} MB."
-                )
-
-
-def _read_file(
-    path: Path, client: str, key: str, secrets: SecretRemover
-) -> tuple[TraceFile, list[Any]]:
-    """The file's steps, and each one's cleaned content, still to be made its text."""
-    file, contents = TraceFile(key=key, path=path), []
-    before = sum(secrets.removed.values())
-    read = _claude_steps if client == "claude-code" else _codex_steps
-    for step, raw in read(_records(path), key != MAIN):
-        file.steps.append(step)
-        contents.append(secrets.clean_data(raw))
-    file.removed = sum(secrets.removed.values()) - before
-    return file, contents
-
-
-def _fill(file: TraceFile, contents: list[Any], secrets: SecretRemover) -> None:
-    """Each step's text, once every file was read and every secret in them is known.
-
-    Copies of a secret are taken out of the whole content, and only then is it cut: a cut can
-    leave half of a secret, which matches nothing.
-    """
-    before = sum(secrets.removed.values())
-    steps = []
-    for step, content in zip(file.steps, secrets.clean_repeats(contents), strict=True):
-        text = _as_text(content).replace("\x00", "")
-        if step["kind"] == "host":
-            text = secrets.clean_addresses(text)
-        text, cut = shorten(
-            text,
-            _HOST_NOTE_CHARS if step["kind"] == "host" else STEP_CHARS[0],
-        )
-        if not text.strip() and step["kind"] not in ("tool_call", "tool_result"):
+    said = [place for place, step in enumerate(steps) if step["kind"] == "agent"]
+    keep = {said[0], said[-1]} if said else set()
+    calls = {
+        step.get("call_id")
+        for step in steps
+        if step["kind"] == "tool_call" and _is_beakr(step, step["text"])
+    } - {None}
+    for place, step in enumerate(steps):
+        if step.get("call_id") in calls or (
+            step["kind"] == "tool_result" and _FILED.search(step["text"])
+        ):
+            keep.add(place)
+    kept: list[dict[str, Any]] = []
+    gap: list[dict[str, Any]] = []
+    left_out = 0
+    for place, step in [*enumerate(steps), (-1, {})]:
+        if step and place not in keep:
+            gap.append(step)
             continue
-        step["text"] = text
-        if cut:
-            step["cut"] = cut
-        steps.append(step)
-    file.steps = steps
-    file.title = secrets.clean_repeats(secrets.clean(file.title or ""))[:300] or None
-    file.removed += sum(secrets.removed.values()) - before
+        if gap:
+            many = "step" if len(gap) == 1 else "steps"
+            note = f"[{len(gap)} {many} left out here so that the whole session fits.]"
+            kept.append(_step("host", note, gap[0]["line"], gap[0].get("at"), name="left_out"))
+            left_out += len(gap)
+            gap = []
+        if step:
+            kept.append(step)
+    return kept, left_out
 
 
 def _claude_title(path: Path) -> str | None:
@@ -485,36 +590,52 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
             source = _dict(about.get("source")).get("subagent")
             name = _dict(_dict(source).get("thread_spawn")).get("agent_nickname") or source
             titles[path] = name if isinstance(name, str) else None
-    _refuse_if_far_too_large([main, *helpers], client)
-    read = [_read_file(main, client, MAIN, secrets)]
+    if len(helpers) >= MAX_FILES:
+        raise TraceError(
+            f"This session has {len(helpers)} helper agents. "
+            f"Beakr keeps at most {MAX_FILES - 1} with a session."
+        )
+    sources = [_Source(TraceFile(key=MAIN, path=main), client)]
     for path in helpers:
-        read.append(_read_file(path, client, _KEY.sub("-", keys[path])[:200], secrets))
-        read[-1][0].title = titles[path]
-    for file, contents in read:
-        _fill(file, contents, secrets)
-    files = [file for file, _ in read if file.steps or not file.helper]
+        helper = TraceFile(_KEY.sub("-", keys[path])[:200], path, titles[path])
+        sources.append(_Source(helper, client))
+    hold = sum(path.stat().st_size for path in (main, *helpers)) <= _HELD_BYTES
+    for source in sources:
+        source.measure(secrets, hold)
+    if not hold:
+        secrets.removed.clear()  # cleaned, and counted, again as it is filled
+    counted = secrets.removed.copy()
+    files: list[TraceFile] = []
+    for place, cut in enumerate(_CUTS):
+        # Measured before copies of secrets came out, which can make text a little longer or
+        # shorter: a near miss is filled too, and the filled text decides.
+        if sum(source.sizes[place] for source in sources) > 1.02 * MAX_TRACE_BYTES:
+            continue
+        secrets.removed.clear()
+        secrets.removed.update(counted)
+        removed = [source.file.removed for source in sources]
+        for source in sources:
+            source.fill(secrets, cut)
+            title = source.file.title or ""
+            source.file.title = secrets.clean_repeats(secrets.clean(title))[:300] or None
+        files = [source.file for source in sources if source.file.steps or not source.file.helper]
+        if sum(file.text_bytes for file in files) <= MAX_TRACE_BYTES:
+            break
+        for source, before in zip(sources, removed, strict=True):
+            source.file.removed, source.file.steps = before, []
+        files = []
+    if not files:
+        raise TraceError(
+            "This session is too large even with long steps cut short. "
+            f"Beakr keeps at most {MAX_TRACE_BYTES // 1_000_000} MB."
+        )
     if not files[0].steps:
         raise TraceError(f"{main.name} has no steps this version can read.")
     asked = next((s["text"] for s in files[0].steps if s["kind"] == "person"), None)
-    trace = SessionTrace(
+    return SessionTrace(
         client=client,
         session_id=session_id,
         title=" ".join(asked.split())[:120] if asked else _plain_title(client, files[0]),
         files=files,
         removed=dict(secrets.removed),
     )
-    for limit in STEP_CHARS[1:]:
-        if trace.text_bytes <= MAX_TRACE_BYTES:
-            break
-        trace.step_chars = limit
-        for file in files:
-            for step in file.steps:
-                step["text"], more = shorten(step["text"], limit)
-                if more:
-                    step["cut"] = step.get("cut", 0) + more
-    if trace.text_bytes > MAX_TRACE_BYTES:
-        raise TraceError(
-            f"This session is {trace.text_bytes // 1_000_000} MB even with long steps cut short. "
-            f"Beakr keeps at most {MAX_TRACE_BYTES // 1_000_000} MB."
-        )
-    return trace

@@ -82,8 +82,9 @@ def capture_codex_sessions(cwd: Path, started: float) -> int:
     from beakr_cli.compounding import compound_codex_sessions
     from beakr_cli.project_binding import capture_enabled
     from beakr_cli.sdk import get_sdk
+    from beakr_cli.session_upload import full_enabled
 
-    if not capture_enabled(cwd):
+    if not capture_enabled(cwd) and not full_enabled(cwd):
         return 0
     since_hours = (time.time() - started + _SESSION_SLACK_SECONDS) / 3600
     try:

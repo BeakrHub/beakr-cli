@@ -38,13 +38,25 @@ class Conversations(_public.Conversations[M]):
         return self._run(ops.build_conversations_freshness(conversation_id))
 
     @returns(ops.build_conversations_start_conversation_trace)
-    def start_trace(self, *, client: str, session_id: str, title: str | None = None) -> Any:
-        """The conversation a session's full trace goes to: ``{conversation_id, created}``.
+    def start_trace(
+        self,
+        *,
+        client: str,
+        session_id: str,
+        title: str | None = None,
+        project_id: str | None = None,
+    ) -> Any:
+        """The conversation a session's full trace goes to: ``{conversation_id, created, files}``.
 
         One imported before is returned as it is, unlike an import with no messages."""
         return self._run(
             ops.build_conversations_start_conversation_trace(
-                body={"client": client, "session_id": session_id, "title": title}
+                body={
+                    "client": client,
+                    "session_id": session_id,
+                    "title": title,
+                    "project_id": project_id,
+                }
             )
         )
 

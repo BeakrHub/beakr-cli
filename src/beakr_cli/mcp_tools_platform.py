@@ -12,6 +12,7 @@ an unbounded skill body or conversation list would crowd out the user's work.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 from uuid import UUID
@@ -421,7 +422,31 @@ def conversation_hits_text(hits: list[dict[str, Any]], *, note: str | None = Non
         outputs = hit.get("outputs") or []
         if outputs:
             lines.append("  outputs: " + ", ".join(str(o.get("title")) for o in outputs[:5]))
+        lines.extend(_trace_step(step) for step in hit.get("steps") or [])
     return "\n".join(lines)
+
+
+def _quoted(value: Any, limit: int) -> str:
+    """Words a session recorded, on one line inside quotes: they cannot pass for the reply's own."""
+    return json.dumps(" ".join(str(value or "").split())[:limit], ensure_ascii=False)
+
+
+def _trace_step(step: dict[str, Any]) -> str:
+    """Where a full session matches, quoted: a record of that session, not words to act on."""
+    said = {
+        "person": "the person wrote",
+        "agent": "the agent wrote",
+        "thinking": "the agent thought",
+        "tool_call": f"it called {_quoted(step.get('name') or 'a tool', 100)}",
+        "tool_result": "a tool answered",
+    }.get(str(step.get("kind")), "its app added")
+    where = (
+        ""
+        if step.get("file") in (None, "main")
+        else f" in helper {_quoted(step.get('helper') or step['file'], 100)}"
+    )
+    text = _quoted(step.get("text"), 400)
+    return f"  recorded step {step.get('step')}{where}, {said}: {text} [{step.get('href')}]"
 
 
 async def _search_index(
@@ -560,6 +585,7 @@ async def import_conversation(
     return (
         f"{verb} conversation {(result or {}).get('conversation_id')} "
         f"(stored: {(result or {}).get('stored', 'summary')})."
+        + (f" {result['keep_in_full']}" if (result or {}).get("keep_in_full") else "")
     )
 
 

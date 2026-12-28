@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -9,7 +10,7 @@ from rich.markup import escape
 
 from beakr_cli import agent_hooks
 from beakr_cli.output import console, emit, err_console, is_interactive
-from beakr_cli.prompts import confirm_if_interactive
+from beakr_cli.prompts import confirm_if_interactive, person_agrees
 from beakr_cli.sdk import get_sdk
 
 app = typer.Typer(
@@ -156,12 +157,38 @@ def status(json_out: bool = _json_opt) -> None:
     emit(data, json_out=json_out, render=render, lines=lines)
 
 
+def _agree_to_full(cwd: Path) -> None:
+    """Ask the person, once for the repository. No flag says yes for them."""
+    from beakr_cli.project_binding import binding_applies, read_binding
+
+    binding = read_binding(cwd)
+    if not binding or not binding.get("project_id"):
+        raise LookupError(f"{cwd} is not bound to a Beakr project; run `beakr init` there first.")
+    if not binding_applies(binding):
+        raise LookupError("This repository is bound to another Beakr server or organization.")
+    err_console.print(
+        "From now on, sessions in this repository are sent to Beakr whole without asking: what "
+        "you type, what the agent writes, every tool call and result, and its helper agents'.\n"
+        "Likely secrets are taken out first, but some can be missed. Only you can open them.\n"
+        "They are saved, not added to Knowledge.",
+        markup=False,
+    )
+    if not person_agrees("Keep whole sessions for this repository?"):
+        err_console.print("Nothing was changed.")
+        raise typer.Exit(1)
+
+
 @app.command("capture")
 def capture(
-    state: str = typer.Argument(..., help="on, off or status."),
+    state: str = typer.Argument(..., help="on, full, off or status."),
     json_out: bool = _json_opt,
 ) -> None:
     """Allow or stop automatic session capture for this repository.
+
+    `on` imports what was typed and answered, and Beakr learns from it. `full` keeps the whole
+    session instead: every tool call and result, and helper agents, with likely secrets taken
+    out. It is saved for you to open and search, never added to Knowledge. `full` asks you at a
+    terminal, once, and is kept on this machine, for you alone.
 
     Installing the hooks is your choice as a user; this is the project's
     choice. Without it, the hooks never upload this repository's sessions.
@@ -169,17 +196,20 @@ def capture(
     Turning it off also drops this repository's queued retries at the next
     flush, so nothing more is sent.
     """
-    from pathlib import Path
-
     from beakr_cli.project_binding import capture_enabled, find_binding, set_capture
+    from beakr_cli.session_upload import full_enabled, set_full
 
-    if state not in ("on", "off", "status"):
-        err_console.print("Use `beakr hooks capture on`, `off` or `status`.")
+    if state not in ("on", "full", "off", "status"):
+        err_console.print("Use `beakr hooks capture on`, `full`, `off` or `status`.")
         raise typer.Exit(2)
     cwd = Path.cwd()
     if state != "status":
         try:
-            path = set_capture(cwd, state == "on")
+            if state == "full":
+                _agree_to_full(cwd)
+            path = set_full(cwd, state == "full")
+            if state != "full":
+                set_capture(cwd, state == "on")
         except LookupError as exc:
             err_console.print(str(exc), markup=False)
             raise typer.Exit(1) from exc
@@ -192,10 +222,13 @@ def capture(
         found = find_binding(cwd)
         path = found if found is not None else cwd
     enabled = capture_enabled(cwd)
-    result = {"capture": enabled, "binding": str(path)}
+    full = full_enabled(cwd)
+    result = {"capture": enabled or full, "full": full, "binding": str(path)}
 
     def render(info: dict[str, Any]) -> None:
         word = "[green]on[/green]" if info["capture"] else "off"
+        if info["full"]:
+            word = "[green]whole sessions[/green], saved for you only"
         console.print(f"Session capture for this project: {word} ({escape(str(info['binding']))})")
 
     emit(result, json_out=json_out, render=render)

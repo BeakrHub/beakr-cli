@@ -368,9 +368,9 @@ _NO_LABELS_FIXTURE = (
 
 #: Visible hand-written commands with no snapshot, each with the reason.
 EXEMPT: dict[str, str] = {
-    "conversations send-trace": (
+    "conversations upload": (
         "asks a person at a terminal before it sends, and its route is newer than the snapshot "
-        "engine; what it sends is pinned in tests/test_send_trace.py"
+        "engine; what it sends is pinned in tests/test_upload_session.py"
     ),
     "kb query": (
         "behind the engine flag wiki_card_rows_query, which the snapshot engine leaves off "

@@ -8,12 +8,19 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
-- `beakr conversations send-trace <session>`: new. Keeps a Claude Code or Codex
-  session's whole record in Beakr, private to you: every message, tool call and
-  result, and its helper agents'. Likely secrets are taken out first, and nothing
-  is sent until you have seen what is left and said yes at a terminal. `--preview
-  FILE` writes exactly what would be sent. It needs full traces to be turned on
-  for your organization.
+- `beakr conversations upload [session]`: new. Keeps a Claude Code or Codex session's
+  whole record in Beakr, private to you: every message, tool call and result, and its
+  helper agents'. Run it again and only what is new is sent. Inside an agent session
+  the session can be left out. Likely secrets are taken out first, and it asks at a
+  terminal before it sends. `--preview FILE` writes exactly what would be sent. The
+  record is saved for you to open and search; it is not added to Knowledge. It needs
+  full traces to be turned on for your organization.
+- `beakr hooks capture full`: new. Asks once, for one repository on this machine, and
+  from then on the session hooks and `beakr codex` keep its sessions whole, and an
+  agent there can run the upload itself. Messages are then not imported or compounded.
+  `capture on` keeps importing messages only, and `capture off` ends both.
+- `beakr conversations search` and the `conversations_search` tool also find a session
+  by what is in its whole record, and show the step.
 
 ## beakr-cli 0.15.0 (2026-12-22)
 

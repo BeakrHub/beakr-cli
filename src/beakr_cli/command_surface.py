@@ -201,7 +201,7 @@ CORE_COMMANDS: frozenset[str] = frozenset(
         "conversations show",
         "conversations search",
         "conversations import",
-        "conversations send-trace",
+        "conversations upload",
         "conversations rm",
         "hooks install",
         "hooks uninstall",

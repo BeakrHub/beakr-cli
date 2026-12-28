@@ -1,0 +1,238 @@
+"""Keep a session's whole record in Beakr: the one way it is sent, by a person, agent or hook.
+
+**Once.** The engine keeps one record for a session. For each file it says how many steps it
+holds and the hash this module gave for them, so a later upload sends only what follows. A file
+whose earlier steps now read differently (a secret found later, a swarm cut shorter to fit) is
+sent again from its start. A run that stops half way is picked up by the next: the session's
+own files are the source, so nothing is queued.
+
+**Saved only.** Nothing sent here is compounded into Knowledge or read by personal learning.
+
+**Agreed once.** ``beakr hooks capture full`` records, on this machine and for one repository,
+that its sessions may be sent whole without asking each time. It is not kept in the
+repository's ``.beakr/project.json``: that file can be committed, and one person's yes is not
+their teammates'. It holds only while the repository is bound to the same project, API and
+organization, as a queued import does.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import time
+from collections.abc import Iterator, Mapping
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from beakr_sdk.credentials import beakr_home
+from beakr_sdk.errors import BeakrError
+
+from beakr_cli._private_api import PrivateBeakr
+from beakr_cli.hook_runtime import log_hook, read_state, write_state
+from beakr_cli.project_binding import binding_applies, find_binding, read_binding
+from beakr_cli.session_trace import SessionTrace, TraceError, TraceFile, read_trace, session_cwd
+
+CLIENTS = ("claude-code", "codex")
+AGREED_FILE = "full_sessions.json"
+SENT_FILE = "full_sessions_state.json"
+#: How often a session still going on is sent by the hook that runs after every turn, and how
+#: many times longer than its last upload took that wait is at least.
+MIN_INTERVAL_SECONDS = 900
+_TIMES_LONGER = 20
+#: Under the engine's limits for one request (500 steps, 4 MB of text).
+BATCH_STEPS = 200
+BATCH_BYTES = 1_500_000
+
+
+# -- Agreed once ---------------------------------------------------------------
+
+
+def _bound_to(binding: dict[str, Any]) -> dict[str, Any]:
+    return {name: binding.get(name) for name in ("project_id", "base_url", "org_id")}
+
+
+def full_enabled(cwd: str | Path | None) -> bool:
+    """Whether the person agreed that sessions run in ``cwd`` are sent whole, unasked."""
+    if not cwd:
+        return False
+    path, binding = find_binding(Path(cwd)), read_binding(Path(cwd))
+    if path is None or not binding or not binding.get("project_id"):
+        return False
+    return read_state(AGREED_FILE).get(str(path)) == _bound_to(binding) and binding_applies(binding)
+
+
+def set_full(cwd: Path, enabled: bool) -> Path:
+    """Record or withdraw it for the repository of ``cwd``; LookupError when it is not bound."""
+    path, binding = find_binding(cwd), read_binding(cwd)
+    if path is None or not binding or not binding.get("project_id"):
+        raise LookupError(f"{cwd} is not bound to a Beakr project; run `beakr init` there first.")
+    agreed = {key: value for key, value in read_state(AGREED_FILE).items() if key != str(path)}
+    if enabled:
+        agreed[str(path)] = _bound_to(binding)
+    write_state(AGREED_FILE, agreed)
+    return path
+
+
+# -- Sending -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Uploaded:
+    conversation_id: str
+    session_id: str
+    files: int
+    steps: int
+    #: The steps this run sent: 0 when Beakr already had them all.
+    new_steps: int
+    removed: int
+    left_out: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class _Digest:
+    """The hash of a file's steps up to each place asked for, going forward only."""
+
+    def __init__(self, steps: list[dict[str, Any]]) -> None:
+        self._steps, self._at, self._hash = steps, 0, hashlib.sha256()
+
+    def upto(self, end: int) -> str:
+        for step in self._steps[self._at : end]:
+            self._hash.update(json.dumps(step, sort_keys=True).encode() + b"\n")
+        self._at = max(self._at, end)
+        return f"v1:{self._hash.hexdigest()}"
+
+
+def _batches(steps: list[dict[str, Any]], start: int) -> Iterator[tuple[int, int]]:
+    size, first = 0, start
+    for index in range(start, len(steps)):
+        length = len(steps[index]["text"].encode())
+        if index > first and (index - first >= BATCH_STEPS or size + length > BATCH_BYTES):
+            yield first, index
+            first, size = index, 0
+        size += length
+    if first < len(steps):
+        yield first, len(steps)
+
+
+def _send_file(
+    sdk: PrivateBeakr, conversation: str, file: TraceFile, stored: Mapping[str, Any] | None
+) -> int:
+    """Send what Beakr does not have of ``file``; returns how many steps that was."""
+    held = int((stored or {}).get("event_count") or 0)
+    digest = _Digest(file.steps)
+    start = 0
+    if stored and held <= len(file.steps) and stored.get("digest") == digest.upto(held):
+        start = held
+    else:
+        digest = _Digest(file.steps)
+    for first, end in _batches(file.steps, start):
+        sdk.conversations.add_trace(
+            conversation,
+            {
+                "file": file.key,
+                "helper": file.helper,
+                "title": file.title,
+                "start": first,
+                "events": file.steps[first:end],
+                "removed": file.removed,
+                "digest": digest.upto(end),
+            },
+        )
+    return len(file.steps) - start
+
+
+def send(sdk: PrivateBeakr, trace: SessionTrace, *, project_id: str | None = None) -> Uploaded:
+    """Send what is new of ``trace``."""
+    # Not an import: that changes a session imported before, even with no messages.
+    kept = sdk.conversations.start_trace(
+        client=trace.client, session_id=trace.session_id, title=trace.title, project_id=project_id
+    )
+    conversation = str(kept["conversation_id"])
+    stored = {str(file["file"]): file for file in kept.get("files") or []}
+    new = sum(_send_file(sdk, conversation, file, stored.get(file.key)) for file in trace.files)
+    return Uploaded(
+        conversation_id=conversation,
+        session_id=trace.session_id,
+        files=len(trace.files),
+        steps=sum(len(file.steps) for file in trace.files),
+        new_steps=new,
+        removed=sum(trace.removed.values()),
+        left_out=trace.left_out,
+    )
+
+
+@contextlib.contextmanager
+def one_at_a_time() -> Iterator[None]:
+    """One upload at a time on this machine: two would send the same steps twice."""
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover - Windows has no flock
+        yield
+        return
+    path = beakr_home() / "full_sessions.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+# -- From a hook ---------------------------------------------------------------
+
+
+def upload_from_hook(
+    sdk: PrivateBeakr, transcript: Path, client: str, *, cwd: str | None, force: bool
+) -> dict[str, Any] | None:
+    """Send the session of ``transcript`` when its repository agreed to that; None when not.
+
+    None leaves the session to the messages-only import. ``force`` is the session's end: it
+    sends whatever the wait between uploads left. When nothing was sent, ``full_session`` says
+    why, and ``again`` whether a later run could send it.
+    """
+    if client not in CLIENTS:
+        return None
+    where = session_cwd(transcript) or cwd
+    if not full_enabled(where):
+        return None
+    from beakr_cli.compounding import current_identity, pinned_org
+
+    with one_at_a_time():
+        last = read_state(SENT_FILE).get(str(transcript))
+        last = last if isinstance(last, dict) else {}
+        wait = max(MIN_INTERVAL_SECONDS, _TIMES_LONGER * float(last.get("took") or 0))
+        started = time.time()
+        if not force and started - float(last.get("at") or 0) < wait:
+            return {"full_session": "sent recently", "again": True}
+        identity = current_identity(sdk)
+        if identity is None:
+            return {"full_session": "signed-in identity unknown; nothing sent", "again": True}
+        try:
+            trace = read_trace(str(transcript), client)
+        except TraceError as exc:
+            log_hook(f"full session not sent: {exc}")
+            return {"full_session": str(exc), "again": False}
+        binding = read_binding(Path(str(where))) or {}
+        try:
+            with pinned_org(sdk, identity.org):
+                sent = send(sdk, trace, project_id=str(binding["project_id"]))
+        except BeakrError as exc:
+            if exc.status != 404:
+                raise
+            log_hook("full session not sent: not turned on for this organization")
+            return {"full_session": "not turned on for this organization", "again": True}
+        now = time.time()
+        recent = {
+            path: entry
+            for path, entry in read_state(SENT_FILE).items()
+            if isinstance(entry, dict) and now - float(entry.get("at") or 0) < 30 * 86_400
+        }
+        write_state(
+            SENT_FILE, {**recent, str(transcript): {"at": now, "took": round(now - started, 1)}}
+        )
+    return sent.as_dict()

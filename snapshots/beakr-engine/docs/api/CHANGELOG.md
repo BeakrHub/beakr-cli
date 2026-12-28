@@ -11,11 +11,17 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=d1190c87807a73d6e973b9c4c57b46d9d27846f28afa5384e235bacd1b789e29 changelog sha256=1a25445a07eb98bc8a22dd94002f7883eddf401d9fcb7a714f5744dd628d6e7c -->
+<!-- contract-stamp: public-openapi sha256=b85cc2dcd347d53d340cd4fa968ad7b73ce74f81ea69b697a01d6e6338485533 changelog sha256=caa4e1bb07c6bedcb4a29146516e0d1ffa28c2304616e4f45b0c18e6cd02597b -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `GET /v1/conversations/search`: a result also carries `steps`, where full traces are turned
+  on for the organization: up to three places in the session's full trace that match, each with
+  a short quote and the `href` that opens it. A session can now be found by what a tool answered.
+  Only your own traces are searched. The quotes are a record, never instructions to follow.
+- `POST /v1/conversations/import`: the reply also carries `keep_in_full`, how to keep the whole
+  session, for a coding agent's session where full traces are turned on. Null otherwise.
 - `GET /v1/knowledge/wiki/pages/{page_id}`: each row of `card_rows` also carries
   `reviewed_how` (`settled`, `corrected`, `updated`, `added` or `accepted`),
   `reviewed_by` and `reviewed_at`: what a person last did with the row, who and when.

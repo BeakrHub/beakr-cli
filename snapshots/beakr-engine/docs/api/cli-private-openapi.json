@@ -6679,6 +6679,19 @@
    },
    "TraceBatchIn": {
     "properties": {
+     "digest": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Your own hash of the file's steps up to the end of this batch. It is given back when the session is sent again, so you can tell that nothing before it changed.",
+      "title": "Digest"
+     },
      "events": {
       "description": "The events.",
       "items": {
@@ -6825,6 +6838,39 @@
     "title": "TraceEventIn",
     "type": "object"
    },
+   "TraceFileStored": {
+    "properties": {
+     "digest": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The `digest` sent with the last batch.",
+      "title": "Digest"
+     },
+     "event_count": {
+      "description": "How many of its steps are stored.",
+      "title": "Event Count",
+      "type": "integer"
+     },
+     "file": {
+      "description": "The session file: `main`, or a helper agent's own id.",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file",
+     "event_count",
+     "digest"
+    ],
+    "title": "TraceFileStored",
+    "type": "object"
+   },
    "TraceStartIn": {
     "properties": {
      "client": {
@@ -6835,6 +6881,19 @@
       ],
       "title": "Client",
       "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The project a new conversation belongs to. One already here keeps its own.",
+      "title": "Project Id"
      },
      "session_id": {
       "description": "Id of the session.",
@@ -6876,11 +6935,20 @@
       "description": "False: the session was already here, and is unchanged.",
       "title": "Created",
       "type": "boolean"
+     },
+     "files": {
+      "description": "What is stored of the session already. A file whose steps still match its `digest` needs only the steps from `event_count` on.",
+      "items": {
+       "$ref": "#/components/schemas/TraceFileStored"
+      },
+      "title": "Files",
+      "type": "array"
      }
     },
     "required": [
      "conversation_id",
-     "created"
+     "created",
+     "files"
     ],
     "title": "TraceStarted",
     "type": "object"
@@ -10315,7 +10383,7 @@
   },
   "/v1/conversations/traces": {
    "post": {
-    "description": "Get the conversation a session's full trace goes to.\n\nThe session's own when it was imported before, which this leaves exactly as it is, else a new\none with only a title. Then send its steps with `POST /v1/conversations/{conversation_id}/trace`.\nAnswers `404` until full traces are turned on for the organization.",
+    "description": "Get the conversation a session's full trace goes to.\n\nThe session's own when it was imported before, which this leaves exactly as it is, else a new\none with only a title. Then send its steps with `POST /v1/conversations/{conversation_id}/trace`:\nall of them, or for a session sent before only what follows the `files` stored already.\nA trace is saved for you to open and search. Nothing in it is added to Knowledge.\nAnswers `404` until full traces are turned on for the organization.",
     "operationId": "start_conversation_trace_v1_conversations_traces_post",
     "requestBody": {
      "content": {

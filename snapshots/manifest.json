@@ -2,11 +2,11 @@
   "sources": {
     "beakr-engine": {
       "repository": "BeakrHub/beakr-engine",
-      "commit": "0b791e37aae158e8f4e0f9a85633dba9b25686b2",
-      "uncommitted_changes": false,
+      "commit": "47b2f62b5ff9f584b268bc4140a589f9df7b95bc",
+      "uncommitted_changes": true,
       "files": {
         "beakr/api/mcp_remote/document_listing.py": "sha256:375389207c8e84b6d0f2a45075ede6d52a50cc5cd3fae64d9a54dc0712e2486e",
-        "beakr/api/mcp_remote/formatting.py": "sha256:db860d81506f9747b0359f84b36126eb5b023f68ac0fa4a98cc246eef594d7bf",
+        "beakr/api/mcp_remote/formatting.py": "sha256:dc16014f2b815968a9de8f5d3dfa0003f2166541faa2ca5923a804998c1fc34f",
         "beakr/api/mcp_remote/integration_results.py": "sha256:faec8607e06f3653c55e59960f6045bbb73ca1150a6898e3e4a8c28f88fa2ba6",
         "beakr/api/mcp_remote/knowledge_status.py": "sha256:2e5c56d818dfe185b6b02055b6551f53e8e4ad3b1507fc1953c14bb448d14563",
         "beakr/api/mcp_remote/render.py": "sha256:2dc041860c66c0845a01ec6c9ad082fddde0bddd6bd160475a1619c031cfc7e0",
@@ -17,10 +17,10 @@
         "derived/mcp_result_helpers.py.txt": "sha256:31f39d536055be9118dd5fe4f5de219ff6fa6a86e85e02f8835655e7a6e0c6a3",
         "derived/replaying-creates.json": "sha256:a51a3e6cca79218e86321df5c63ce05e26eacbfdb43e19ef5447baf1dcabfa76",
         "derived/workspace_line.py.txt": "sha256:0773b1c1236371278596e50d6b9c2e1b91ad7585de163fe28240ef1cb55388f2",
-        "docs/api/CHANGELOG.md": "sha256:d598dbf88291ee28d7513f084d1dc5dceecf8a8be0e8e3790d3bf32d96b953fb",
+        "docs/api/CHANGELOG.md": "sha256:14ec60c802345d234c018799fa04ec2c3d033db6a1bac19626dbaa0b8f650513",
         "docs/api/agent-tool-surface.json": "sha256:6ca2a25f1527b85f6d1fef59a3a0405c0fdea21c338bfcfb2acc1dcad3800590",
-        "docs/api/cli-private-openapi.json": "sha256:f809f163455b0be7e409e4d242ca7fb03f7b359e25037ce6feb3a2d2b99d997c",
-        "docs/api/public-openapi.json": "sha256:d1190c87807a73d6e973b9c4c57b46d9d27846f28afa5384e235bacd1b789e29",
+        "docs/api/cli-private-openapi.json": "sha256:53935112ed3809fce6f8d0879540e3abf573636a93877d44a44d1d71a2f02aea",
+        "docs/api/public-openapi.json": "sha256:b85cc2dcd347d53d340cd4fa968ad7b73ce74f81ea69b697a01d6e6338485533",
         "docs/api/still-served-openapi.json": "sha256:48acf5ac78ba7b358d8ddb6aadcb872275be1d97cff2fdad7c2f7b8939cc7ca8",
         "release-base/48c6d8c22e2fcb8b3b9030bd631eba41f12a1a43/docs/api/CHANGELOG.md": "sha256:462c8dd89c37b6514a5c948db63699440c0c6fc96514382e474747f7a88a76ce",
         "release-base/48c6d8c22e2fcb8b3b9030bd631eba41f12a1a43/docs/api/public-openapi.json": "sha256:b803ac37af46ac92ea090e11079815abe46c192c1d9bb731d19a1aae9febb4e8"

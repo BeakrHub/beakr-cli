@@ -11,8 +11,8 @@ It works on decoded strings, so an escape in the file cannot hide a value. Three
    id, so only this finds a second copy of one.
 
 It misses things: a password written in a sentence with nothing that names it, a bare
-hexadecimal token, a value encoded some other way. The person reads what is left before it is
-sent (``beakr conversations send-trace``).
+hexadecimal token, a value encoded some other way. A person can read what is left before it is
+sent (``beakr conversations upload``).
 """
 
 from __future__ import annotations

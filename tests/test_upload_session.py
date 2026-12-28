@@ -1,4 +1,4 @@
-"""``beakr conversations send-trace``: every step, cleaned, and sent only on the person's yes.
+"""``beakr conversations upload``: every step, cleaned, once, and only as the person agreed.
 
 Every session here is made up.
 """
@@ -15,8 +15,7 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from beakr_cli import prompts, session_trace
-from beakr_cli.commands import send_trace as command
+from beakr_cli import prompts, session_trace, session_upload
 from beakr_cli.main import internal_app as app
 from beakr_cli.session_trace import TraceError, read_trace, shorten
 from beakr_cli.trace_secrets import SecretRemover
@@ -207,27 +206,96 @@ def test_a_session_too_large_is_cut_harder_and_then_refused(tmp_path, monkeypatc
     )
     monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 5_000)
     trace = read_trace(SESSION, "claude-code", SecretRemover({}))
-    assert trace.step_chars == 4_000 and trace.shortened == 1
-    assert trace.files[0].steps[0]["cut"] == 11_000
+    assert trace.shortened == 1 and trace.files[0].steps[0]["cut"] == 11_000
     monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 100)
     with pytest.raises(TraceError, match="Beakr keeps at most"):
         read_trace(SESSION, "claude-code", SecretRemover({}))
 
 
-def test_what_can_never_fit_is_refused_before_it_is_cleaned(tmp_path, monkeypatch):
-    """Root cause: a session of gigabytes was cleaned and held whole, and only then refused."""
+def test_more_helpers_than_beakr_keeps_is_refused_before_any_is_read(tmp_path, monkeypatch):
     main = _claude_session(tmp_path)
 
     class Untouched(SecretRemover):
         def clean_data(self, value, field=""):
             raise AssertionError("cleaned")
 
-    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 10)
-    with pytest.raises(TraceError, match="too large"):
-        read_trace(str(main), "claude-code", Untouched({}))
     monkeypatch.setattr(session_trace, "MAX_FILES", 1)
     with pytest.raises(TraceError, match="1 helper agents"):
         read_trace(str(main), "claude-code", Untouched({}))
+
+
+FILED = "Proposed a fact.\nProposal id: 85204013-0e87-4bc3-8407-418ead8ca515\n"
+
+
+def _swarm(tmp_path) -> Path:
+    main = _claude_session(tmp_path)
+    helpers = main.with_suffix("") / "subagents"
+    work = []
+    for number in range(30):
+        work += [
+            _turn("assistant", [_call(f"toolu_w{number}", {"command": f"look {number}"})]),
+            _turn("user", [_result(f"toolu_w{number}", "x " * 700)]),
+        ]
+    save = {"type": "tool_use", "id": "toolu_save", "name": "mcp__beakr__write", "input": {"a": 1}}
+    _write(
+        helpers / "agent-saver.jsonl",
+        [
+            _turn("user", "Measure the pH."),
+            *work,
+            _turn("assistant", [save]),
+            _turn("user", [_result("toolu_save", FILED + "more " * 100)]),
+            _turn("assistant", "Saved 7.4."),
+        ],
+    )
+    _write(
+        helpers / "agent-quiet.jsonl",
+        [_turn("user", "Read the notes."), *work, _turn("assistant", "Nothing there.")],
+    )
+    return main
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_a_swarm_too_large_keeps_what_each_helper_was_asked_did_in_beakr_and_said(
+    tmp_path, monkeypatch, held
+):
+    main = _swarm(tmp_path)
+    if not held:
+        monkeypatch.setattr(session_trace, "_HELD_BYTES", 0)
+    whole = read_trace(str(main), "claude-code", SecretRemover({}))
+    assert whole.left_out == 0
+    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 6_000)
+    trace = read_trace(str(main), "claude-code", SecretRemover({}))
+    assert trace.text_bytes <= 6_000 and trace.left_out == 120
+    files = {file.key: file for file in trace.files}
+    note = ("host", "[60 steps left out here so that the whole session fits.]")
+    assert _kinds(files["agent-quiet"]) == [
+        ("agent", "Read the notes."),
+        note,
+        ("agent", "Nothing there."),
+    ]
+    asked, gap, call, filed, said = files["agent-saver"].steps
+    assert asked["text"] == "Measure the pH." and (gap["kind"], gap["text"]) == note
+    assert gap["name"] == "left_out" and call["call_id"] == filed["call_id"] == "toolu_save"
+    assert filed["text"].startswith(FILED) and said["text"] == "Saved 7.4."
+    assert _kinds(files["main"]) == _kinds(whole.files[0])
+    # The same secrets are counted, however the files were read.
+    assert trace.removed == whole.removed == {"named secret": 1, "repeat of a secret": 1}
+
+
+def test_helpers_that_saved_nothing_are_cut_before_one_that_did(tmp_path, monkeypatch):
+    main = _swarm(tmp_path)
+    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 14_000)
+    files = {f.key: f for f in read_trace(str(main), "claude-code", SecretRemover({})).files}
+    assert files["agent-quiet"].left_out == 60 and files["agent-saver"].left_out == 0
+
+
+def test_a_session_read_twice_gives_the_same_steps(tmp_path, monkeypatch):
+    """A digest of the steps says what is stored already, so reading must not vary."""
+    main = _swarm(tmp_path)
+    held = read_trace(str(main), "claude-code", SecretRemover({}))
+    monkeypatch.setattr(session_trace, "_HELD_BYTES", 0)
+    again = read_trace(str(main), "claude-code", SecretRemover({}))
+    assert [file.steps for file in again.files] == [file.steps for file in held.files]
 
 
 @pytest.mark.parametrize(
@@ -402,7 +470,7 @@ def test_a_copy_that_a_cut_would_split_is_taken_out_first(tmp_path):
     The secret is named only in the last step, and the first step's cut falls inside its copy.
     """
     secret = "Maple42xRiver"
-    keep = session_trace.STEP_CHARS[0] * 3 // 4
+    keep = session_trace._CUTS[0].step * 3 // 4
     long = "a " * ((keep - 6) // 2) + secret + " b" * 10_000
     _write(
         tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl",
@@ -412,18 +480,52 @@ def test_a_copy_that_a_cut_would_split_is_taken_out_first(tmp_path):
     assert trace.files[0].steps[0]["cut"] and "Maple" not in trace.files[0].steps[0]["text"]
 
 
-def _routes() -> respx.Route:
-    respx.post(f"{API}/v1/conversations/traces").respond(
-        200, json={"conversation_id": "conv-1", "created": True}
-    )
-    return respx.post(f"{API}/v1/conversations/conv-1/trace").respond(
-        200, json={"conversation_id": "conv-1", "file": "main", "event_count": 1}
-    )
+class Stored:
+    """What the engine keeps of one session, by its rules for a batch."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, dict] = {}
+        self.batches: list[dict] = []
+        self.starts: list[dict] = []
+        respx.post(f"{API}/v1/conversations/traces").mock(side_effect=self._start)
+        respx.post(f"{API}/v1/conversations/conv-1/trace").mock(side_effect=self._add)
+
+    def _start(self, request: httpx.Request) -> httpx.Response:
+        self.starts.append(json.loads(request.content))
+        files = [
+            {"file": key, "event_count": len(file["events"]), "digest": file["digest"]}
+            for key, file in self.files.items()
+        ]
+        created = len(self.starts) == 1
+        body = {"conversation_id": "conv-1", "created": created, "files": files}
+        return httpx.Response(200, json=body)
+
+    def _add(self, request: httpx.Request) -> httpx.Response:
+        batch = json.loads(request.content)
+        file = self.files.setdefault(batch["file"], {"events": [], "digest": None})
+        assert batch["start"] <= len(file["events"])
+        file["events"] = file["events"][: batch["start"]] + batch["events"]
+        file["digest"] = batch["digest"]
+        self.batches.append(batch)
+        count = len(file["events"])
+        body = {"conversation_id": "conv-1", "file": batch["file"], "event_count": count}
+        return httpx.Response(200, json=body)
+
+    def sent(self) -> list[tuple[str, int, int]]:
+        """Each batch since the last look: its file, first step and how many."""
+        found = [(b["file"], b["start"], len(b["events"])) for b in self.batches]
+        self.batches = []
+        return found
 
 
 @pytest.fixture
 def at_a_terminal(monkeypatch):
     monkeypatch.setattr(prompts._output, "is_interactive", lambda: True)
+    monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: True)
+
+
+def _run(*args: str, **more):
+    return CliRunner().invoke(app, list(args), **more)
 
 
 @respx.mock
@@ -431,17 +533,11 @@ def test_yes_sends_each_file_cleaned_and_no_message_text_beside_it(
     tmp_path, monkeypatch, at_a_terminal
 ):
     _claude_session(tmp_path)
-    route = _routes()
-    monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: True)
-    monkeypatch.setattr(command, "_BATCH_STEPS", 4)
-    result = CliRunner().invoke(app, ["conversations", "send-trace", SESSION, "--json"])
+    stored = Stored()
+    monkeypatch.setattr(session_upload, "BATCH_STEPS", 4)
+    result = _run("conversations", "upload", SESSION, "--json")
     assert result.exit_code == 0, result.output
-    sent = [json.loads(call.request.content) for call in route.calls]
-    assert [(b["file"], b["helper"], b["start"], len(b["events"])) for b in sent] == [
-        ("main", False, 0, 4),
-        ("main", False, 4, 2),
-        ("agent-a1", True, 0, 2),
-    ]
+    assert stored.sent() == [("main", 0, 4), ("main", 4, 2), ("agent-a1", 0, 2)]
     everything = b"".join(call.request.content for call in respx.calls)
     assert b"Maple42" not in everything
     # Never an import: one with no messages still changes a session that is already there.
@@ -452,38 +548,91 @@ def test_yes_sends_each_file_cleaned_and_no_message_text_beside_it(
 
 
 @respx.mock
-@pytest.mark.parametrize("terminal", [True, False])
-def test_without_a_yes_nothing_is_sent(tmp_path, monkeypatch, request, terminal):
+def test_sent_again_only_what_is_new_goes(tmp_path, at_a_terminal):
+    main = _claude_session(tmp_path)
+    stored = Stored()
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    stored.sent()
+    again = _run("conversations", "upload", SESSION)
+    assert again.exit_code == 0 and "new_steps=0" in again.output and stored.sent() == []
+    with main.open("a") as out:
+        out.write(json.dumps(_turn("assistant", "It is 4 mg.")) + "\n")
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    assert stored.sent() == [("main", 6, 1)]
+    assert [step["text"] for step in stored.files["main"]["events"]][-1] == "It is 4 mg."
+
+
+@respx.mock
+def test_a_step_that_reads_differently_now_sends_its_file_again_whole(tmp_path, at_a_terminal):
+    """A secret named only later is taken out of what was stored before, too."""
+    turns = [_turn("assistant", "Use Maple42xRiver."), _turn("assistant", "Done.")]
+    path = tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl"
+    _write(path, turns)
+    stored = Stored()
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    stored.sent()
+    _write(path, [*turns, _turn("assistant", "password=Maple42xRiver")])
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    assert stored.sent() == [("main", 0, 3)]
+    assert "Maple42" not in json.dumps(stored.files)
+
+
+@respx.mock
+def test_a_stopped_upload_goes_on_from_its_last_batch(tmp_path, monkeypatch, at_a_terminal):
     _claude_session(tmp_path)
-    _routes()
-    if terminal:
-        request.getfixturevalue("at_a_terminal")
-        monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: False)
-    result = CliRunner().invoke(app, ["conversations", "send-trace", SESSION])
-    assert result.exit_code == (1 if terminal else 2)
-    assert "Nothing was sent" in result.output
+    stored = Stored()
+    monkeypatch.setattr(session_upload, "BATCH_STEPS", 4)
+    refuse = httpx.Response(400, json={"detail": "stopped"})
+    respx.post(f"{API}/v1/conversations/conv-1/trace").mock(
+        side_effect=lambda request: stored._add(request) if not stored.batches else refuse
+    )
+    assert _run("conversations", "upload", SESSION).exit_code != 0
+    assert stored.sent() == [("main", 0, 4)]
+    respx.post(f"{API}/v1/conversations/conv-1/trace").mock(side_effect=stored._add)
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    assert stored.sent() == [("main", 4, 2), ("agent-a1", 0, 2)]
+
+
+@respx.mock
+def test_a_no_sends_nothing(tmp_path, monkeypatch, at_a_terminal):
+    _claude_session(tmp_path)
+    monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: False)
+    result = _run("conversations", "upload", SESSION)
+    assert result.exit_code == 1 and "Nothing was sent" in result.output
     assert not respx.calls
+
+
+@respx.mock
+def test_an_agent_cannot_agree_and_is_told_what_to_ask_the_person(tmp_path, monkeypatch):
+    _claude_session(tmp_path)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SESSION)
+    result = _run("conversations", "upload")
+    assert result.exit_code == 2
+    assert f"beakr conversations upload {SESSION} --client claude-code" in result.output
+    assert "beakr hooks capture full" in result.output
+    assert not respx.calls
+
+
+def test_outside_an_agent_the_session_has_to_be_named():
+    result = _run("conversations", "upload")
+    assert result.exit_code == 2 and "Name the session" in result.output
 
 
 @respx.mock
 def test_preview_writes_what_would_be_sent_for_this_person_alone(tmp_path):
     _claude_session(tmp_path)
     out = tmp_path / "look.json"
-    args = ["conversations", "send-trace", SESSION, "--preview", str(out)]
-    assert CliRunner().invoke(app, args).exit_code == 0
+    args = ["conversations", "upload", SESSION, "--preview", str(out)]
+    assert _run(*args).exit_code == 0
     assert out.stat().st_mode & 0o777 == 0o600
     assert "Maple42" not in out.read_text() and "Check the dose." in out.read_text()
-    assert CliRunner().invoke(app, args).exit_code == 2  # never over a file already there
+    assert _run(*args).exit_code == 2  # never over a file already there
     assert not respx.calls
 
 
 @respx.mock
-def test_an_organization_without_the_feature_is_told_so(tmp_path, monkeypatch, at_a_terminal):
+def test_an_organization_without_the_feature_is_told_so(tmp_path, at_a_terminal):
     _claude_session(tmp_path)
-    _routes()
-    respx.post(f"{API}/v1/conversations/traces").mock(
-        return_value=httpx.Response(404, json={"detail": "Full traces are not turned on"})
-    )
-    monkeypatch.setattr(prompts.typer, "confirm", lambda *_a, **_k: True)
-    result = CliRunner().invoke(app, ["conversations", "send-trace", SESSION])
+    respx.post(f"{API}/v1/conversations/traces").respond(404, json={"detail": "Not turned on"})
+    result = _run("conversations", "upload", SESSION)
     assert result.exit_code == 1 and "not turned on" in result.output
