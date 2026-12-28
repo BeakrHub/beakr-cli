@@ -1,6 +1,7 @@
 [
  "/v1/bulk/complete",
  "/v1/conversations/import",
+ "/v1/conversations/traces",
  "/v1/folders",
  "/v1/interview/links",
  "/v1/interview/requests",

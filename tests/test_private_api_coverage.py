@@ -40,6 +40,14 @@ MAPPING: list[tuple[str, Callable[[PrivateBeakr], Any]]] = [
     ("GET /v1/outputs/{}/revisions", lambda c: c.outputs.revisions("c1")),
     ("GET /v1/outputs/{}/revisions/{}/content", lambda c: c.outputs.revision_content("c1", 2)),
     ("GET /v1/conversations/{}/freshness", lambda c: c.conversations.freshness("cv1")),
+    (
+        "POST /v1/conversations/traces",
+        lambda c: c.conversations.start_trace(client="codex", session_id="s1"),
+    ),
+    (
+        "POST /v1/conversations/{}/trace",
+        lambda c: c.conversations.add_trace("cv1", {"start": 0, "events": []}),
+    ),
     ("GET /v1/conversations/settings", lambda c: c.conversations.get_settings()),
     (
         "PUT /v1/conversations/settings",

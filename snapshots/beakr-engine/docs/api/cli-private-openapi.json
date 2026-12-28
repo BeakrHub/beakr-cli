@@ -1665,6 +1665,17 @@
       "description": "Why the latest sync failed, in plain words (for example, the connection has expired); set only while `failing_since` is set.",
       "title": "Sync Failure Reason"
      },
+     "sync_paused": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SyncPausedOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set while a monthly limit is holding this source's items back; null otherwise. The limit belongs to the person who attached the source."
+     },
      "sync_status": {
       "anyOf": [
        {
@@ -6320,6 +6331,58 @@
     "title": "SourceSyncOutcomes",
     "type": "object"
    },
+   "SourceSyncPaused": {
+    "properties": {
+     "limit": {
+      "description": "The most items to return.",
+      "title": "Limit",
+      "type": "integer"
+     },
+     "message": {
+      "description": "The same in words, to show the person.",
+      "title": "Message",
+      "type": "string"
+     },
+     "resets_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Time of the resets (ISO 8601, UTC).",
+      "title": "Resets At"
+     },
+     "upgrade_lifts_it": {
+      "description": "Whether the limit is the free plan's, which upgrading to Pro removes.",
+      "title": "Upgrade Lifts It",
+      "type": "boolean"
+     },
+     "used": {
+      "description": "Used.",
+      "title": "Used",
+      "type": "integer"
+     },
+     "waiting": {
+      "description": "Items this sync found but could not bring in.",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "used",
+     "limit",
+     "waiting",
+     "upgrade_lifts_it",
+     "message"
+    ],
+    "title": "SourceSyncPaused",
+    "type": "object"
+   },
    "SourceSyncQueued": {
     "properties": {
      "job_id": {
@@ -6540,6 +6603,18 @@
       "default": null,
       "description": "Current status of the source sync status.",
       "title": "Status"
+     },
+     "sync_paused": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SourceSyncPaused"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Set while a monthly limit is holding this source's items back."
      }
     },
     "required": [
@@ -6548,6 +6623,293 @@
      "files_failed"
     ],
     "title": "SourceSyncStatus",
+    "type": "object"
+   },
+   "SyncPausedOut": {
+    "description": "A monthly limit is holding a source's items back until it resets or is raised.",
+    "properties": {
+     "limit": {
+      "description": "Synced items allowed in the current period.",
+      "title": "Limit",
+      "type": "integer"
+     },
+     "message": {
+      "description": "The same in words, to show the person.",
+      "title": "Message",
+      "type": "string"
+     },
+     "resets_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the limit resets; null when it does not.",
+      "title": "Resets At"
+     },
+     "upgrade_lifts_it": {
+      "description": "Whether the limit is the free plan's, which upgrading to Pro removes.",
+      "title": "Upgrade Lifts It",
+      "type": "boolean"
+     },
+     "used": {
+      "description": "Synced items counted against the limit so far.",
+      "title": "Used",
+      "type": "integer"
+     },
+     "waiting": {
+      "description": "Items the last sync found but could not bring in.",
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "used",
+     "limit",
+     "waiting",
+     "upgrade_lifts_it",
+     "message"
+    ],
+    "title": "SyncPausedOut",
+    "type": "object"
+   },
+   "TraceBatchIn": {
+    "properties": {
+     "events": {
+      "description": "The events.",
+      "items": {
+       "$ref": "#/components/schemas/TraceEventIn"
+      },
+      "maxItems": 500,
+      "title": "Events",
+      "type": "array"
+     },
+     "file": {
+      "default": "main",
+      "description": "The session file: `main`, or a helper agent's own id.",
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._:-]+$",
+      "title": "File",
+      "type": "string"
+     },
+     "helper": {
+      "default": false,
+      "description": "Whether the file is a helper agent's.",
+      "title": "Helper",
+      "type": "boolean"
+     },
+     "removed": {
+      "default": 0,
+      "description": "How many likely secrets were taken out of this file before sending.",
+      "minimum": 0.0,
+      "title": "Removed",
+      "type": "integer"
+     },
+     "start": {
+      "description": "The place of the first step in the file. Where the stored file ends, or earlier to replace everything from there.",
+      "minimum": 0.0,
+      "title": "Start",
+      "type": "integer"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Title of the trace batch.",
+      "title": "Title"
+     }
+    },
+    "required": [
+     "start",
+     "events"
+    ],
+    "title": "TraceBatchIn",
+    "type": "object"
+   },
+   "TraceEventIn": {
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it happened (ISO 8601, UTC).",
+      "title": "At"
+     },
+     "call_id": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The host's id for the call, on the call and its result.",
+      "title": "Call Id"
+     },
+     "cut": {
+      "default": 0,
+      "description": "How many characters were left out of `text`.",
+      "minimum": 0.0,
+      "title": "Cut",
+      "type": "integer"
+     },
+     "kind": {
+      "description": "What the step is: what the person typed, text the agent's host added, what the agent wrote or thought, a tool call, or its result.",
+      "enum": [
+       "person",
+       "host",
+       "agent",
+       "thinking",
+       "tool_call",
+       "tool_result"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The step's line in the session file.",
+      "title": "Line"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The tool's name.",
+      "title": "Name"
+     },
+     "text": {
+      "description": "The text.",
+      "maxLength": 100000,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "text"
+    ],
+    "title": "TraceEventIn",
+    "type": "object"
+   },
+   "TraceStartIn": {
+    "properties": {
+     "client": {
+      "description": "Client: one of `claude-code`, `codex`.",
+      "enum": [
+       "claude-code",
+       "codex"
+      ],
+      "title": "Client",
+      "type": "string"
+     },
+     "session_id": {
+      "description": "Id of the session.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Title of the trace start.",
+      "title": "Title"
+     }
+    },
+    "required": [
+     "client",
+     "session_id"
+    ],
+    "title": "TraceStartIn",
+    "type": "object"
+   },
+   "TraceStarted": {
+    "properties": {
+     "conversation_id": {
+      "description": "Id of the conversation.",
+      "format": "uuid",
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "created": {
+      "description": "False: the session was already here, and is unchanged.",
+      "title": "Created",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "conversation_id",
+     "created"
+    ],
+    "title": "TraceStarted",
+    "type": "object"
+   },
+   "TraceStored": {
+    "properties": {
+     "conversation_id": {
+      "description": "Id of the conversation.",
+      "format": "uuid",
+      "title": "Conversation Id",
+      "type": "string"
+     },
+     "event_count": {
+      "description": "The steps the stored file now has.",
+      "title": "Event Count",
+      "type": "integer"
+     },
+     "file": {
+      "description": "The file.",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conversation_id",
+     "file",
+     "event_count"
+    ],
+    "title": "TraceStored",
     "type": "object"
    },
    "UndoRunRequest": {
@@ -9951,6 +10313,75 @@
     "x-beakr-scope": "conversations:write"
    }
   },
+  "/v1/conversations/traces": {
+   "post": {
+    "description": "Get the conversation a session's full trace goes to.\n\nThe session's own when it was imported before, which this leaves exactly as it is, else a new\none with only a title. Then send its steps with `POST /v1/conversations/{conversation_id}/trace`.\nAnswers `404` until full traces are turned on for the organization.",
+    "operationId": "start_conversation_trace_v1_conversations_traces_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TraceStartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TraceStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Get the conversation a session's full trace goes to",
+    "tags": [
+     "conversations",
+     "public"
+    ],
+    "x-beakr-scope": "conversations:write"
+   }
+  },
   "/v1/conversations/{conversation_id}/freshness": {
    "get": {
     "description": "Are the pages this session read unchanged since it read them?",
@@ -10022,6 +10453,87 @@
      "public"
     ],
     "x-beakr-scope": "conversations:read"
+   }
+  },
+  "/v1/conversations/{conversation_id}/trace": {
+   "post": {
+    "description": "Add steps to an imported session's full trace.\n\nEvery step of a session: what was typed, what the agent wrote, each tool call and its result,\nfor the session (`file: main`) and for each helper agent it started. Private to the caller, and\noff until it is turned on for the organization (`404`).\n\nSend a file's steps in order, up to 500 steps and 4 MB of text at a time. A `start` before the\nstored end replaces everything from there; one after it is refused with `409` and\n`expected_start`. A trace holds up to 50 MB of text (`413 trace_too_large`). Take secrets out\nbefore sending: Beakr stores what arrives. Counts against the daily conversation import budget\n(`429 storage_budget_exceeded`).",
+    "operationId": "add_conversation_trace_v1_conversations__conversation_id__trace_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TraceBatchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TraceStored"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Validation error: `error.details.errors` lists every failing field."
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "The request was refused; `error.code` says why."
+     },
+     "5XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      },
+      "description": "Server error; retry with backoff and quote `error.request_id` if it persists."
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Add steps to an imported session's full trace",
+    "tags": [
+     "conversations",
+     "public"
+    ],
+    "x-beakr-scope": "conversations:write"
    }
   },
   "/v1/integrations/hosted/connectors/{connector_id}/scope": {

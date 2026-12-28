@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from beakr_sdk._paths import segment
 from beakr_sdk.errors import BeakrError
 
 from beakr_cli.output import console, emit, err_console
@@ -85,19 +84,15 @@ def _batches(file: TraceFile) -> Iterator[tuple[int, list[dict[str, Any]]]]:
 
 def _send(sdk: Any, trace: SessionTrace) -> str:
     # Not an import: that changes a session imported before, even with no messages.
-    kept = sdk.request(
-        "POST",
-        "/v1/conversations/traces",
-        json={"client": trace.client, "session_id": trace.session_id, "title": trace.title},
+    kept = sdk.conversations.start_trace(
+        client=trace.client, session_id=trace.session_id, title=trace.title
     )
     conversation = str(kept["conversation_id"])
-    path = f"/v1/conversations/{segment(conversation)}/trace"
     for file in trace.files:
         for start, steps in _batches(file):
-            sdk.request(
-                "POST",
-                path,
-                json={
+            sdk.conversations.add_trace(
+                conversation,
+                {
                     "file": file.key,
                     "helper": file.helper,
                     "title": file.title,
