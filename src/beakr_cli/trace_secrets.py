@@ -26,6 +26,8 @@ from functools import partial
 from typing import Any
 from urllib.parse import quote, unquote
 
+# Every pattern here must stay linear on long unbroken text (a picture in base64, one letter
+# repeated): a repeat that can start anywhere and then fail needs a limit, or must not fail.
 _REST = r"(?:\\?\r?\n[A-Za-z0-9_-]{8,}(?![\w-]| ))?"  # the token's own second line
 _SHAPES = [
     (label, re.compile(pattern, re.DOTALL))
@@ -37,18 +39,22 @@ _SHAPES = [
         ("AWS key", r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
         ("GitHub token", r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{12,}" + _REST),
         ("API key", r"\b(?:sk|bk_live|bk_test)[-_][A-Za-z0-9_-]{16,}" + _REST),
+        ("GitLab token", r"\bglpat-[\w-]{16,}" + _REST),
         ("Slack token", r"\bxox[abeprs]-[A-Za-z0-9-]{10,}" + _REST),
         ("Google key", r"\bAIza[\w-]{30,}"),
         ("Stripe key", r"\b(?:[rsp]k_(?:live|test)|whsec)_\w{10,}"),
-        ("signed token", r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*"),
         ("basic sign-in", r"(?i)(?<=authorization: basic )[\w+/=-]{8,}"),
         ("bearer token", r"(?i)(?<=bearer )[\w.~+/=-]{12,}"),
         ("cookie", r"(?i)(?<=cookie: )[^\r\n\"]+"),
     )
 ]
+#: Its last parts are optional so that a long run which is no token is passed over once.
+_SIGNED = re.compile(r"\beyJ[\w-]{8,}(\.[\w-]{8,}\.[\w-]*)?")
 #: The name may be empty (``redis://:pass@host``) and the password may hold ``@`` or ``/``; a
 #: port before a path (``http://host:8080/a@b``) is neither.
-_URL = re.compile(r"(?<=://)([^\s:/@\"'<>]*:)([^\s/\"'<>]+(?=@)|(?!\d{1,5}[/?#])[^\s@\"'<>]+(?=@))")
+_URL = re.compile(
+    r"(?<=://)([^\s:/@\"'<>]{0,200}:)([^\s/\"'<>]{1,200}(?=@)|(?!\d{1,5}[/?#])[^\s@\"'<>]{1,200}(?=@))"
+)
 _SECRET = (
     r"(?:secret|token(?!s|iz)|passw(?:or)?d|passphrase|passcode|pwd|api[_-]?key|access[_-]?key"
     r"|private[_-]?key|credentials?)"
@@ -56,10 +62,11 @@ _SECRET = (
 #: The one rule for a name that says its value is secret: in text, a JSON field, a variable.
 _SECRET_NAME = re.compile(_SECRET, re.IGNORECASE)
 _WORKING_FOLDER = {"PWD", "OLDPWD"}
-#: Such a name, then its value: all of a quoted one, else up to a space. The quotes may be
-#: escaped, as in JSON inside a shell command or a log line.
+#: From the secret's word in such a name (what is before it does not matter), then its value: all
+#: of a quoted one, else up to a space. The quotes may be escaped, as in JSON inside a shell
+#: command or a log line.
 _NAMED = re.compile(
-    rf"(?P<head>(?:(?<![A-Za-z])|(?<=[_-])|(?<=[a-z])(?=[A-Z]))(?P<name>(?i:[\w-]*{_SECRET}[\w-]*))"
+    rf"(?P<head>(?P<name>(?i:{_SECRET})[\w-]{{0,64}})"
     r"\\*[\"']?\s*(?:=>|:=|=|:)\s*)"
     r"(?:(?P<quote>\\*[\"'])(?P<quoted>(?:(?!(?P=quote))[^\r\n]){4,400})(?=(?P=quote))"
     r"|(?P<open>\\*[\"']?)(?P<plain>(?:[^\s\"',;\\]|\\(?![\"'\\])|,(?=[^\s\"'\\])){6,}))"
@@ -70,9 +77,10 @@ _SAID = re.compile(
     r"(?:[ \t]+[\w'-]+){0,6}?[ \t]*(?:\bis\b|:|=)[ \t]*[\"'`]?)([^\s\"'`,;]{6,})"
 )
 _FLAGS = [
-    re.compile(r"(\b(?:mysql\w*|mariadb\w*|sshpass)\b[^\n|;&]*?\s-p[\"']?)([^\s\"']{4,})"),
-    re.compile(rf"(?i)(--[\w-]*{_SECRET}[ \t]+[\"']?)([^\s\"'-][^\s\"']{{5,}})"),
-    re.compile(r"(\bcurl\b[^\n]*?\s(?:-u|--user)[ =]?[\"']?[^\s:\"']+:)([^\s\"']{4,})"),
+    re.compile(r"(\b(?:mysql|mariadb)\w{0,20}\b[^\n|;&]{0,300}?\s-p[\"']?)([^\s\"']{4,})"),
+    re.compile(r"(\bsshpass\b[^\n|;&]{0,100}?\s-p[ \t]*[\"']?)([^\s\"']{4,})"),
+    re.compile(rf"(?i)((?<![\w-])--[\w-]{{0,64}}?{_SECRET}[ \t]+[\"']?)([^\s\"'-][^\s\"']{{5,}})"),
+    re.compile(r"(\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[ =]?[\"']?[^\s:\"']{1,100}:)([^\s\"']{4,})"),
 ]
 _RANDOM = re.compile(r"[A-Za-z0-9+/_=-]{32,}")
 #: Ids and hashes that a reader of the trace needs, and that open nothing.
@@ -95,6 +103,10 @@ _NOT_A_VALUE = re.compile(
 _NUMBER = re.compile(r"\d+[)\]}.]*")
 #: A number under one of these is a password; under another name (``token_count``) it is a count.
 _PASSWORD_NAME = re.compile(r"(?i)passw|passphrase|passcode|pwd|secret")
+_LONGEST_PLACEHOLDER = 200
+#: What stands before ``PWD`` when the variable is the shell's own folder, not a password.
+_FOLDER_BEFORE = re.compile(r"(?:^|[^\w-]|\\[nrt])(?:OLD)?$")
+_SHORTEST = 6  # nothing shorter can match a pattern
 _MIN_REPEATED = 8
 
 
@@ -114,6 +126,8 @@ def _secret_name(name: str) -> bool:
 
 
 def _hides_nothing(name: str, value: str) -> bool:
+    if len(value) > _LONGEST_PLACEHOLDER:
+        return False
     if _NUMBER.fullmatch(value):
         return _PASSWORD_NAME.search(name) is None
     return _NOT_A_VALUE.fullmatch(value) is not None
@@ -132,6 +146,7 @@ class SecretRemover:
     def __init__(self, environ: Mapping[str, str] | None = None) -> None:
         self.removed: Counter[str] = Counter()
         self._values: set[str] = set()
+        self._plain_keys: set[str] = set()  # field names already found to hold no secret
         for name, value in (os.environ if environ is None else environ).items():
             if _secret_name(name):
                 self._learn(value)
@@ -148,6 +163,9 @@ class SecretRemover:
     def _shape(self, kind: str, _match: re.Match[str]) -> str:
         return self._take(kind)
 
+    def _signed(self, match: re.Match[str]) -> str:
+        return self._take("signed token") if match[1] else match[0]
+
     def _in_url(self, match: re.Match[str]) -> str:
         self._learn(match[2])
         return self._take("password in a URL")
@@ -155,7 +173,10 @@ class SecretRemover:
     def _named(self, match: re.Match[str]) -> str:
         value = match["quoted"] or match["plain"]
         name = match["name"]
-        if name in _WORKING_FOLDER or value.startswith("[removed") or _hides_nothing(name, value):
+        folder = name == "PWD" and _FOLDER_BEFORE.search(
+            match.string[max(0, match.start() - 5) : match.start()]
+        )
+        if folder or value.startswith("[removed") or _hides_nothing(name, value):
             return match[0]
         self._learn(value)
         # What follows a comma or a written-out line end may be the next setting, not the value.
@@ -177,7 +198,10 @@ class SecretRemover:
 
     def clean(self, text: str) -> str:
         """``text`` with secrets replaced by ``[removed: <kind>]``."""
+        if len(text) < _SHORTEST:
+            return text
         text = _URL.sub(self._in_url, text)
+        text = _SIGNED.sub(self._signed, text)
         for kind, pattern in _SHAPES:
             text = pattern.sub(partial(self._shape, kind), text)
         text = _NAMED.sub(self._named, text)
@@ -208,7 +232,11 @@ class SecretRemover:
         if isinstance(value, dict):
             cleaned: dict[str, Any] = {}
             for key, item in value.items():
-                name = self.clean(str(key))
+                name = str(key)
+                if name not in self._plain_keys:
+                    name = self.clean(name)
+                    if name == key:
+                        self._plain_keys.add(name)
                 while name in cleaned:  # two keys that were both secrets
                     name += "'"
                 cleaned[name] = self.clean_data(item, field if secret else str(key))

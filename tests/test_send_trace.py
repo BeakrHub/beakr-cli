@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import httpx
@@ -192,6 +193,22 @@ def test_a_session_too_large_is_cut_harder_and_then_refused(tmp_path, monkeypatc
         read_trace(SESSION, "claude-code", SecretRemover({}))
 
 
+def test_what_can_never_fit_is_refused_before_it_is_cleaned(tmp_path, monkeypatch):
+    """Root cause: a session of gigabytes was cleaned and held whole, and only then refused."""
+    main = _claude_session(tmp_path)
+
+    class Untouched(SecretRemover):
+        def clean_data(self, value, field=""):
+            raise AssertionError("cleaned")
+
+    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 10)
+    with pytest.raises(TraceError, match="too large"):
+        read_trace(str(main), "claude-code", Untouched({}))
+    monkeypatch.setattr(session_trace, "MAX_FILES", 1)
+    with pytest.raises(TraceError, match="1 helper agents"):
+        read_trace(str(main), "claude-code", Untouched({}))
+
+
 def test_a_cut_keeps_both_ends_and_says_how_much_is_missing():
     text, cut = shorten("a" * 50 + "b" * 50, 20)
     assert text.startswith("a" * 15) and text.endswith("b" * 5) and cut == 80
@@ -217,6 +234,10 @@ _HEX = "9f86d081884c7d659a2feaa0c55ad015"
         (f"tool --api-key {_KEY} run", _KEY),
         (f"curl -u admin:{_KEY} https://example.test", _KEY),
         (f"ghp_{_KEY[:14]}\\\n{_KEY[14:]}", _KEY[14:]),
+        ("sshpass -p 'S3cretpw9' ssh a", "S3cretpw9"),
+        (f"glpat-{_KEY[:20]}", _KEY[:20]),
+        (f"eyJ{_KEY}.{_KEY}.{_KEY}", _KEY),
+        ("x" * 200 + "_password=Tiger77!", "Tiger77!"),
         # A value that only starts like a placeholder is still a password.
         ("password=string-Horse7", "Horse7"),
         ("password=nonesuch99", "nonesuch99"),
@@ -263,6 +284,47 @@ def test_a_planted_secret_is_taken_out(text, secret):
 )
 def test_what_a_reader_needs_is_kept(text):
     assert SecretRemover({}).clean(text) == text
+
+
+_LONG = 1_000_000
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "Zx8Kq2Lm9Pv4Rt7Ws3Yb6Nc1",
+        "a",
+        "-a",
+        "secret_",
+        "://a:",
+        "://a:b@",
+        "--",
+        "--secret-",
+        "eyJhbGciOi-",
+        "mysql ",
+        "sshpass ",
+        "curl -u a ",
+        "password ",
+        "password is ",
+        "password=",
+        "password=..",
+        '\\"token\\":',
+        "secret: '",
+        ".",
+        "\\",
+        "-----BEGIN ",
+    ],
+)
+def test_long_unbroken_text_takes_no_longer_than_its_size(unit):
+    """Root cause: open-ended repeats on both sides of a name, tried again from every letter.
+
+    A picture in one tool result, about 1 MB of base64, looked like a hang.
+    """
+    text = unit * (_LONG // len(unit))
+    started = time.process_time()
+    SecretRemover({}).clean(text)
+    # About a second at most on a laptop; before, 20,000 characters of some took over 5.
+    assert time.process_time() - started < 15
 
 
 def test_a_secret_of_this_shell_is_taken_out_where_nothing_names_it():

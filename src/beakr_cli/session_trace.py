@@ -45,6 +45,8 @@ MAIN = "main"
 #: the first that makes the trace fit.
 MAX_TRACE_BYTES = 50_000_000
 STEP_CHARS = (20_000, 4_000, 1_000)
+#: The most files, the session's own and its helpers' (the engine's limit).
+MAX_FILES = 500
 #: What the host added to the agent's input is kept short: it is mostly instructions.
 _HOST_NOTE_CHARS = 2_000
 _KEY = re.compile(r"[^A-Za-z0-9._:-]+")
@@ -359,6 +361,29 @@ def shorten(text: str, limit: int) -> tuple[str, int]:
     return text[:head] + note + text[-tail:], left_out
 
 
+def _refuse_if_far_too_large(paths: list[Path], client: str) -> None:
+    """Refuse at once what no cut would make fit, before the slow part and before holding it all.
+
+    Counts each step at the shortest it could be cut to, and stops at twice the limit: cleaning
+    makes some text shorter, so nearer than that is decided on the real text.
+    """
+    if len(paths) > MAX_FILES:
+        raise TraceError(
+            f"This session has {len(paths) - 1} helper agents. "
+            f"Beakr keeps at most {MAX_FILES - 1} with a session."
+        )
+    read = _claude_steps if client == "claude-code" else _codex_steps
+    size = 0
+    for path in paths:
+        for _, raw in read(_records(path), path != paths[0]):
+            size += min(len(_as_text(raw)), STEP_CHARS[-1])
+            if size > 2 * MAX_TRACE_BYTES:
+                raise TraceError(
+                    "This session is too large even with long steps cut short. "
+                    f"Beakr keeps at most {MAX_TRACE_BYTES // 1_000_000} MB."
+                )
+
+
 def _read_file(
     path: Path, client: str, key: str, secrets: SecretRemover
 ) -> tuple[TraceFile, list[Any]]:
@@ -440,6 +465,7 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
             source = _dict(about.get("source")).get("subagent")
             name = _dict(_dict(source).get("thread_spawn")).get("agent_nickname") or source
             titles[path] = name if isinstance(name, str) else None
+    _refuse_if_far_too_large([main, *helpers], client)
     read = [_read_file(main, client, MAIN, secrets)]
     for path in helpers:
         read.append(_read_file(path, client, _KEY.sub("-", keys[path])[:200], secrets))

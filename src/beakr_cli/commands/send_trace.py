@@ -128,6 +128,7 @@ def send_trace(
     if client not in CLIENTS:
         err_console.print(f"Invalid --client '{client}'. Choose: {', '.join(CLIENTS)}.")
         raise typer.Exit(2)
+    err_console.print("Reading the session and its helper agents. A large one takes a while.")
     try:
         trace = read_trace(session, client)
         if preview is not None:
