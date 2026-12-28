@@ -230,6 +230,20 @@ def test_what_can_never_fit_is_refused_before_it_is_cleaned(tmp_path, monkeypatc
         read_trace(str(main), "claude-code", Untouched({}))
 
 
+@pytest.mark.parametrize(
+    ("at", "title"),
+    [
+        ("2026-12-27T10:00:00.123Z", "Claude Code session, 2026-12-27 10:00 UTC"),
+        ("2026-12-27T10:00:00+02:00", "Claude Code session, 2026-12-27 08:00 UTC"),
+        ("not a time", "Claude Code session"),
+    ],
+)
+def test_a_session_nobody_typed_in_is_titled_by_its_agent_and_start(tmp_path, at, title):
+    turn = _turn("user", "Read the card.", promptSource="sdk", timestamp=at)
+    path = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", [turn])
+    assert read_trace(str(path), "claude-code", SecretRemover({})).title == title
+
+
 def test_a_cut_keeps_both_ends_and_says_how_much_is_missing():
     text, cut = shorten("a" * 50 + "b" * 50, 20)
     assert text.startswith("a" * 15) and text.endswith("b" * 5) and cut == 80

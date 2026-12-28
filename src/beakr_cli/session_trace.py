@@ -26,7 +26,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import IO, Any
 
@@ -439,6 +439,19 @@ def _claude_title(path: Path) -> str | None:
     return str(about.get("description") or about.get("name") or "") or None
 
 
+def _plain_title(client: str, main: TraceFile) -> str:
+    """For a session a script started, where nobody typed: the agent and when it began."""
+    name = {"claude-code": "Claude Code", "codex": "Codex"}[client] + " session"
+    at = next((step["at"] for step in main.steps if step.get("at")), "")
+    try:
+        began = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except ValueError:
+        return name
+    if began.tzinfo is None:
+        return name
+    return f"{name}, {began.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC"
+
+
 def read_trace(session: str, client: str, secrets: SecretRemover | None = None) -> SessionTrace:
     """The whole trace of ``session`` (its id, or its file), cleaned and cut to fit."""
     secrets = secrets or SecretRemover()
@@ -486,7 +499,7 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
     trace = SessionTrace(
         client=client,
         session_id=session_id,
-        title=" ".join(asked.split())[:120] if asked else None,
+        title=" ".join(asked.split())[:120] if asked else _plain_title(client, files[0]),
         files=files,
         removed=dict(secrets.removed),
     )
