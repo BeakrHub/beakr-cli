@@ -101,6 +101,24 @@ def test_half_a_reason_is_refused_before_anything_is_sent(extra, said) -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize("row", [FACT, LINK], ids=["fact", "connection"])
+def test_what_gives_the_reason_is_never_the_rows_evidence(row) -> None:
+    route = _write()
+    result = _kb(*row, "--rationale", "r", "--why", "w", "--why-evidence", "{{doc:2}}")
+    assert result.exit_code != 0
+    assert "Pass --evidence" in result.output
+    assert not route.called
+
+
+@respx.mock
+def test_a_link_with_a_label_in_a_reason_is_sent_as_written() -> None:
+    route = _write()
+    why = "[[Mei Tanaka|Mei]] designed it"
+    assert _kb(*FACT, *CITED, "--why", why).exit_code == 0
+    assert _sent(route)["why"] == why
+
+
+@respx.mock
 @pytest.mark.parametrize("given", [(ADDRESS,), (f"[{ADDRESS}]",)])
 def test_add_why_names_the_row_by_its_address(given) -> None:
     route = _write()
