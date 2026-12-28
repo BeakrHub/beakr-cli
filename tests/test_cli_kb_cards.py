@@ -592,7 +592,8 @@ def test_a_cited_conversation_joins_other_evidence_and_defaults_its_title() -> N
     [
         [],  # no source at all
         ["--cite-conversation", "standup"],  # no excerpt
-        ["--cite-conversation", "two words", "--excerpt", "x"],  # not a label
+        ["--cite-conversation", "one, two", "--excerpt", "x"],  # not a label
+        ["--cite-conversation", "  ", "--excerpt", "x"],  # no label
         ["--evidence", "{{rag:1}}", "--excerpt", "x"],  # excerpt without a conversation
     ],
 )
@@ -707,3 +708,22 @@ def test_rows_to_help_says_it_lists_incoming_connections() -> None:
     text = " ".join(result.output.split())
     assert "the rows pointing at this page (its incoming links)" in text
     assert "involving" not in text
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "given", ["Call with Ana", " Call  with Ana ", "{{conversation:Call with Ana}}"]
+)
+def test_a_conversation_label_may_hold_spaces(given) -> None:
+    """ROOT CAUSE: an agent named the conversation in plain words and had to send the save twice.
+    The key takes no spaces; the title keeps the words."""
+    route = respx.post(f"{API}/v1/knowledge/wiki/write").mock(return_value=_ok())
+    row = ["Card", "--attribute", "Bore", "--value", "10 mm", "--rationale", "r"]
+    cited = ["--cite-conversation", given, "--excerpt", "It is 10 mm."]
+    result = CliRunner().invoke(app, ["kb", "add-fact", *row, *cited])
+    assert result.exit_code == 0, result.output
+    body = _body(route)
+    assert body["evidence"] == "{{conversation:Call-with-Ana}}"
+    [citation] = body["citations"]
+    assert citation["key"] == "conversation:Call-with-Ana"
+    assert " ".join(citation["source_title"].split()) == "Call with Ana"

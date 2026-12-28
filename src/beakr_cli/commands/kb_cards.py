@@ -62,7 +62,7 @@ _conversation_opt = typer.Option(
     "--cite-conversation",
     help=(
         "Cite this conversation as the source, under a short label of your choosing "
-        "(cited as {{conversation:LABEL}}); needs --excerpt."
+        "(cited as {{conversation:LABEL}}, a space in it as '-'); needs --excerpt."
     ),
 )
 _record_opt = typer.Option(
@@ -181,7 +181,9 @@ def _cited(
             _usage("Pass --evidence, --cite-conversation with --excerpt, or --cite-record.")
         return str(evidence), None
     label = conversation.strip().strip("{}").strip()
-    label = label.removeprefix("conversation:")
+    named = label.removeprefix("conversation:").strip()
+    # The server's keys hold no spaces; the words as given stay the source's title.
+    label = "-".join(named.split())
     if not _CONVERSATION_LABEL.fullmatch(label):
         _usage(
             "--cite-conversation takes a short label: letters, digits and _ . : / - (up to 120)."
@@ -192,7 +194,7 @@ def _cited(
     citation = {
         "key": key,
         "source_type": "conversation",
-        "source_title": (source_title or "").strip() or label,
+        "source_title": (source_title or "").strip() or named,
         "meta": {"excerpt": str(excerpt).strip()},
     }
     token = "{{" + key + "}}"
