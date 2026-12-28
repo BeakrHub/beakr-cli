@@ -96,11 +96,14 @@ _INSTRUCTIONS_TEMPLATE = (
     "the subject.\n\n"
     "WRITE BACK with knowledge_base_write, often and without being asked. This is half "
     "of the job: Beakr knows only what is written to it, and what you worked out in this "
-    "session is gone when it ends unless you save it. What to write, before you finish a "
-    "task: a decision and its reason; an answer you assembled from several reads; a fact a "
+    "session is gone when it ends unless you save it. What to write, as you go and "
+    "before you finish a task: a decision and its reason; the reasoning behind your own "
+    "work (why this approach, what you weighed and ruled out, what you assumed), kept short "
+    "and on the row it explains; a big step finished; a failure, "
+    "its cause and how it was fixed; an answer you assembled from several reads; a fact a "
     "source states that no card holds yet; who owns something; a status change; a dated "
-    "event; a correction to something Knowledge has wrong; a cause you found and how it "
-    "was fixed. Skip one-off chatter and personal preferences. How: find the card with "
+    "event; a correction to something Knowledge has wrong. Skip one-off chatter and "
+    "personal preferences. How: find the card with "
     "knowledge_base grep or rows on the thing's name; if it exists add one row to it: "
     "add_fact {page, attribute, value, when, evidence} for what a source states, "
     "add_finding {page, date, kind, text, evidence} for what you concluded, decided or "
@@ -1650,3 +1653,11 @@ _platform.register_platform_tools(mcp)
 from beakr_cli import mcp_tools_projects as _projects  # noqa: E402
 
 _projects.register(mcp)
+
+# Setting Beakr up for a person: where they stand and the guide, their own
+# connections, plan and invitations.
+from beakr_cli import mcp_tools_access as _access  # noqa: E402
+from beakr_cli import mcp_tools_account as _account  # noqa: E402
+
+_account.register(mcp)
+_access.register(mcp)
