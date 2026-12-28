@@ -14,14 +14,15 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from beakr_cli import prompts, session_upload
-from beakr_cli.commands import codex_wrapper, memory
+from beakr_cli import project_binding, prompts, session_upload
+from beakr_cli.commands import codex_wrapper, memory, upload_session
 from beakr_cli.main import internal_app as app
 from beakr_cli.project_binding import capture_enabled
 from beakr_cli.session_upload import full_enabled, set_full
 from tests.test_upload_session import API, ROOT, SESSION, Stored, _turn, _write
 
 PROJECT = "aaaaaaaa-0000-4000-8000-000000000001"
+ORG = "cccccccc-0000-4000-8000-000000000001"
 
 
 @pytest.fixture(autouse=True)
@@ -34,6 +35,9 @@ def lab(monkeypatch, tmp_path) -> Path:
     lab = tmp_path / "lab"
     (lab / ".beakr").mkdir(parents=True)
     binding = {"project_id": PROJECT, "name": "Lab", "base_url": API, "capture": True}
+    binding["org_id"] = ORG
+    for module in (project_binding, session_upload):
+        monkeypatch.setattr(module, "credential_org_id", lambda: ORG)
     (lab / ".beakr/project.json").write_text(json.dumps(binding))
     monkeypatch.chdir(lab)
     return lab
@@ -135,6 +139,47 @@ def test_a_repository_bound_to_another_project_needs_a_new_yes(lab):
     file = lab / ".beakr/project.json"
     file.write_text(file.read_text().replace(PROJECT, PROJECT.replace("a", "b")))
     assert not full_enabled(lab)
+
+
+@respx.mock
+@pytest.mark.parametrize("org", [None, "cccccccc-0000-4000-8000-000000000002"])
+def test_another_or_an_unknown_organization_gets_nothing(tmp_path, lab, monkeypatch, org):
+    """Root cause: an organization that could not be looked up passed as the agreed one."""
+    set_full(lab, True)
+    path = _session(tmp_path, lab)
+    monkeypatch.setattr(session_upload, "credential_org_id", lambda: org)
+    _hook(path, lab, "--force")
+    result = CliRunner().invoke(app, ["conversations", "upload", SESSION])
+    assert result.exit_code == 1 and "Nothing was sent" in result.output
+    assert not respx.calls
+
+
+@respx.mock
+@pytest.mark.parametrize("by_hook", [True, False])
+def test_a_yes_withdrawn_while_the_session_is_read_stops_it(tmp_path, lab, monkeypatch, by_hook):
+    """Root cause: the yes was looked up once, before minutes of reading."""
+    set_full(lab, True)
+    path = _session(tmp_path, lab)
+    module = session_upload if by_hook else upload_session
+    read = module.read_trace
+
+    def withdrawn(*args):
+        set_full(lab, False)
+        return read(*args)
+
+    monkeypatch.setattr(module, "read_trace", withdrawn)
+    if by_hook:
+        _hook(path, lab, "--force")
+    else:
+        assert CliRunner().invoke(app, ["conversations", "upload", SESSION]).exit_code == 1
+    assert not respx.calls
+
+
+def test_a_binding_that_names_no_organization_cannot_be_agreed_to(lab):
+    file = lab / ".beakr/project.json"
+    file.write_text(file.read_text().replace(f'"{ORG}"', "null"))
+    with pytest.raises(LookupError, match="beakr init"):
+        set_full(lab, True)
 
 
 @respx.mock

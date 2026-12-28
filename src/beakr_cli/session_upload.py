@@ -31,7 +31,12 @@ from beakr_sdk.errors import BeakrError
 
 from beakr_cli._private_api import PrivateBeakr
 from beakr_cli.hook_runtime import log_hook, read_state, write_state
-from beakr_cli.project_binding import binding_applies, find_binding, read_binding
+from beakr_cli.project_binding import (
+    binding_applies,
+    credential_org_id,
+    find_binding,
+    read_binding,
+)
 from beakr_cli.session_trace import SessionTrace, TraceError, TraceFile, read_trace, session_cwd
 
 CLIENTS = ("claude-code", "codex")
@@ -58,7 +63,7 @@ def full_enabled(cwd: str | Path | None) -> bool:
     if not cwd:
         return False
     path, binding = find_binding(Path(cwd)), read_binding(Path(cwd))
-    if path is None or not binding or not binding.get("project_id"):
+    if path is None or not binding or not all(_bound_to(binding).values()):
         return False
     return read_state(AGREED_FILE).get(str(path)) == _bound_to(binding) and binding_applies(binding)
 
@@ -68,11 +73,49 @@ def set_full(cwd: Path, enabled: bool) -> Path:
     path, binding = find_binding(cwd), read_binding(cwd)
     if path is None or not binding or not binding.get("project_id"):
         raise LookupError(f"{cwd} is not bound to a Beakr project; run `beakr init` there first.")
+    if enabled and not all(_bound_to(binding).values()):
+        raise LookupError(
+            "This repository's binding does not say which organization it is for. "
+            "Run `beakr init` there again first."
+        )
     agreed = {key: value for key, value in read_state(AGREED_FILE).items() if key != str(path)}
     if enabled:
         agreed[str(path)] = _bound_to(binding)
     write_state(AGREED_FILE, agreed)
     return path
+
+
+@dataclass(frozen=True)
+class Destination:
+    """Where the person agreed a repository's sessions go."""
+
+    project_id: str
+    org: str
+
+
+def agreed_destination(sdk: PrivateBeakr, cwd: str | Path | None) -> Destination | None:
+    """Where to send a session of ``cwd`` unasked, or None when nothing may be sent.
+
+    Asked right before sending, not only before reading: a large session takes minutes to read,
+    and the person can withdraw or bind the repository elsewhere meanwhile. The organization
+    must be known and be the one agreed to; an unknown one counts as another.
+    """
+    if not cwd or not full_enabled(cwd):
+        return None
+    # Read again, so checked again: this is the binding that decides where it goes.
+    binding = read_binding(Path(cwd)) or {}
+    if read_state(AGREED_FILE).get(str(find_binding(Path(cwd)))) != _bound_to(binding):
+        return None
+    from beakr_cli.compounding import current_identity
+
+    identity = current_identity(sdk)
+    if identity is None:
+        return None
+    # An API key names no organization itself, and always acts in its own.
+    org = identity.org or credential_org_id()
+    if org is None or org != str(binding["org_id"]):
+        return None
+    return Destination(project_id=str(binding["project_id"]), org=org)
 
 
 # -- Sending -------------------------------------------------------------------
@@ -186,6 +229,12 @@ def one_at_a_time() -> Iterator[None]:
 # -- From a hook ---------------------------------------------------------------
 
 
+_ELSEWHERE = (
+    "the organization you are signed in to is not the one you agreed to for this repository, or "
+    "could not be checked"
+)
+
+
 def upload_from_hook(
     sdk: PrivateBeakr, transcript: Path, client: str, *, cwd: str | None, force: bool
 ) -> dict[str, Any] | None:
@@ -200,7 +249,7 @@ def upload_from_hook(
     where = session_cwd(transcript) or cwd
     if not full_enabled(where):
         return None
-    from beakr_cli.compounding import current_identity, pinned_org
+    from beakr_cli.compounding import pinned_org
 
     with one_at_a_time():
         last = read_state(SENT_FILE).get(str(transcript))
@@ -209,18 +258,22 @@ def upload_from_hook(
         started = time.time()
         if not force and started - float(last.get("at") or 0) < wait:
             return {"full_session": "sent recently", "again": True}
-        identity = current_identity(sdk)
-        if identity is None:
-            return {"full_session": "signed-in identity unknown; nothing sent", "again": True}
+        elsewhere = {"full_session": _ELSEWHERE, "again": True}
+        if agreed_destination(sdk, where) is None:
+            log_hook(f"full session not sent: {_ELSEWHERE}")
+            return elsewhere
         try:
             trace = read_trace(str(transcript), client)
         except TraceError as exc:
             log_hook(f"full session not sent: {exc}")
             return {"full_session": str(exc), "again": False}
-        binding = read_binding(Path(str(where))) or {}
+        destination = agreed_destination(sdk, where)
+        if destination is None:
+            log_hook(f"full session not sent: {_ELSEWHERE}")
+            return elsewhere
         try:
-            with pinned_org(sdk, identity.org):
-                sent = send(sdk, trace, project_id=str(binding["project_id"]))
+            with pinned_org(sdk, destination.org):
+                sent = send(sdk, trace, project_id=destination.project_id)
         except BeakrError as exc:
             if exc.status != 404:
                 raise

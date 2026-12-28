@@ -15,11 +15,16 @@ from beakr_sdk.errors import BeakrError
 from beakr_cli import output as _output
 from beakr_cli.agent_session import AGENTS, running_agent
 from beakr_cli.output import console, emit, err_console
-from beakr_cli.project_binding import read_binding
 from beakr_cli.prompts import person_agrees
 from beakr_cli.sdk import get_sdk
 from beakr_cli.session_trace import SessionTrace, TraceError, find_session, read_trace, session_cwd
-from beakr_cli.session_upload import CLIENTS, full_enabled, one_at_a_time, send
+from beakr_cli.session_upload import (
+    CLIENTS,
+    agreed_destination,
+    full_enabled,
+    one_at_a_time,
+    send,
+)
 
 
 def _size(count: int) -> str:
@@ -144,7 +149,7 @@ def upload(
 
 
 def _send_agreed(trace: SessionTrace, cwd: str | None, *, agreed: bool, json_out: bool) -> None:
-    from beakr_cli.compounding import current_identity, pinned_org
+    from beakr_cli.compounding import pinned_org
 
     with get_sdk() as sdk:
         for line in _describe(trace, str(sdk.base_url)):
@@ -152,13 +157,18 @@ def _send_agreed(trace: SessionTrace, cwd: str | None, *, agreed: bool, json_out
         if not agreed and not person_agrees("Send it?"):
             err_console.print("Nothing was sent.")
             raise typer.Exit(1)
-        # Only a binding the person agreed for says where it belongs; else it has no project.
-        binding = (read_binding(Path(cwd)) if agreed and cwd else None) or {}
-        identity = current_identity(sdk) if agreed else None
+        # Only what the person agreed to says where it belongs; else it has no project.
+        destination = agreed_destination(sdk, cwd) if agreed else None
+        if agreed and destination is None:
+            err_console.print(
+                "Nothing was sent: the organization you are signed in to is not the one agreed to "
+                "for this repository, or could not be checked. See `beakr hooks capture status`."
+            )
+            raise typer.Exit(1)
         try:
             alone = contextlib.nullcontext() if agreed else one_at_a_time()
-            with alone, pinned_org(sdk, identity.org if identity else None):
-                sent = send(sdk, trace, project_id=binding.get("project_id"))
+            with alone, pinned_org(sdk, destination.org if destination else None):
+                sent = send(sdk, trace, project_id=destination.project_id if destination else None)
         except BeakrError as exc:
             if exc.status == 404:
                 err_console.print("Full sessions are not turned on for this organization.")
