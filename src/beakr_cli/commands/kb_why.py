@@ -22,7 +22,7 @@ from beakr_cli.commands.kb_cards import (
     _source_title_opt,
 )
 from beakr_cli.kb_fact_lines import is_row_check, row_addresses
-from beakr_cli.kb_reasons import reason_fields, reasons_supported
+from beakr_cli.kb_reasons import plain_refusals, reason_fields
 from beakr_cli.kb_shell_hints import DoorCall
 from beakr_cli.sdk import get_sdk
 
@@ -30,7 +30,8 @@ from beakr_cli.sdk import get_sdk
 def add_why(
     row: list[str] = typer.Argument(
         ...,
-        help="The row's address, as a read prints it in brackets: 2ea42e2f:9c41d07be2. "
+        help="The row's address, which `beakr kb search` prints in brackets before the row: "
+        "2ea42e2f:9c41d07be2. "
         "Several when one reason explains them all; they must be on one card.",
     ),
     why: str = typer.Option(
@@ -70,7 +71,7 @@ def add_why(
     cited, citations = _cited(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
-    with get_sdk() as sdk, reasons_supported():
+    with get_sdk() as sdk, plain_refusals():
         result = sdk.knowledge.write(
             "add_why",
             row=", ".join(addresses),

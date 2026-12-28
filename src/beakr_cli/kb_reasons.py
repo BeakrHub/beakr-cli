@@ -47,17 +47,28 @@ def _evidence(given: str) -> Any:
         raise ValidationError(f"--why-evidence is not valid JSON: {exc}") from exc
 
 
-@contextmanager
-def reasons_supported(sent: bool = True) -> Iterator[None]:
-    """Say plainly that this server cannot keep a reason, when that is why it refused.
+#: How the server opens its refusal of a write whose source it could not find.
+_NO_SOURCE = " needs evidence:"
+_HOW_TO_CITE = "a {{key}} token or the reference a read prints (memo.pdf › p. 7)"
 
-    Only for a call that ``sent`` one, and only when the refusal names it: any other unknown
-    field keeps the server's own words.
+
+@contextmanager
+def plain_refusals(reason_sent: bool = True) -> Iterator[None]:
+    """The two refusals of a row write that the server words for a tool call, in the CLI's.
+
+    A server that cannot keep a reason, only for a call that sent one and when the refusal names
+    it; and a source it could not find. ROOT CAUSE: agents gave
+    a phrase ("Ana Ruiz, on the call") as the source, and the refusal named ``citations``, which
+    no command has. One then cited a quote about something else.
     """
     try:
         yield
     except KnowledgeCommandError as exc:
-        if not (sent and exc.code in _UNKNOWN and "why" in str(exc)):
+        if exc.code == "invalid_arguments" and _NO_SOURCE in str(exc):
+            raise KnowledgeCommandError(
+                _no_source(str(exc)), code=exc.code, status=exc.status, result=exc.result
+            ) from exc
+        if not (reason_sent and exc.code in _UNKNOWN and "why" in str(exc)):
             raise
         raise ValidationError(
             "This Beakr server cannot keep a reason with a row yet. Nothing was written.",
@@ -67,4 +78,18 @@ def reasons_supported(sent: bool = True) -> Iterator[None]:
         ) from exc
 
 
-__all__ = ["reason_fields", "reasons_supported"]
+def _no_source(said: str) -> str:
+    if said.startswith("`why`"):
+        return (
+            "--why-evidence names no source Beakr can cite. Nothing was written. Leave it out "
+            "when the row's own evidence gives the reason too; otherwise pass "
+            f"{_HOW_TO_CITE}, or a citation as JSON."
+        )
+    return (
+        "--evidence names no source Beakr can cite. Nothing was written. Pass "
+        f"{_HOW_TO_CITE}. For what was said in this conversation, leave it out and pass "
+        "--cite-conversation LABEL --excerpt 'the words said'."
+    )
+
+
+__all__ = ["plain_refusals", "reason_fields"]

@@ -975,5 +975,21 @@
     }
    ]
   }
+ },
+ "no_evidence": {
+  "content": [
+   {
+    "type": "text",
+    "text": "add_why needs evidence: the source that states it, in `evidence` or `citations`. Name it by its key, for example evidence=\"rag:1a2b3c4d code:64ebb5d4\", or, from an outside client, by the reference a read prints, for example evidence=\"memo.pdf › p. 7\". A card row records what a source says; a conclusion of your own goes in add_finding."
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "error",
+   "error_code": "invalid_arguments",
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  }
  }
 }

@@ -9638,6 +9638,26 @@
         "title": "KnowledgeAttribution",
         "type": "object"
       },
+      "KnowledgeBesideRow": {
+        "properties": {
+          "address": {
+            "description": "`cat` with `row` opens it.",
+            "title": "Address",
+            "type": "string"
+          },
+          "text": {
+            "description": "The text.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "text"
+        ],
+        "title": "KnowledgeBesideRow",
+        "type": "object"
+      },
       "KnowledgeCoverage": {
         "description": "How much a Knowledge read covered (``kb_result_coverage``), on every read.",
         "properties": {
@@ -10546,6 +10566,21 @@
             "title": "Disputed",
             "type": "boolean"
           },
+          "explains": {
+            "default": [],
+            "description": "For a reason: the rows it explains. Absent for any other row.",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBesideRow"
+            },
+            "title": "Explains",
+            "type": "array"
+          },
+          "explains_unknown": {
+            "default": false,
+            "description": "True for a reason that does not say which row it explains.",
+            "title": "Explains Unknown",
+            "type": "boolean"
+          },
           "field": {
             "anyOf": [
               {
@@ -10559,10 +10594,29 @@
             "description": "The field a table row states; none for text.",
             "title": "Field"
           },
+          "given_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who gave the row, in words, where known.",
+            "title": "Given By"
+          },
           "more_sources": {
             "default": 0,
             "description": "How many more it cites; `cat` with `row` names them all.",
             "title": "More Sources",
+            "type": "integer"
+          },
+          "more_why": {
+            "default": 0,
+            "description": "How many more reasons its card holds for it.",
+            "title": "More Why",
             "type": "integer"
           },
           "need": {
@@ -10619,6 +10673,15 @@
             "default": null,
             "description": "When it holds: a date or a period.",
             "title": "When"
+          },
+          "why": {
+            "default": [],
+            "description": "Why the row is so: each reason tied to it, at most 3. Absent when none.",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeWhy"
+            },
+            "title": "Why",
+            "type": "array"
           }
         },
         "required": [
@@ -10634,6 +10697,49 @@
           "also_recorded"
         ],
         "title": "KnowledgeSearchResult",
+        "type": "object"
+      },
+      "KnowledgeWhy": {
+        "description": "A reason a result's row is so.",
+        "properties": {
+          "address": {
+            "description": "`cat` with `row` opens it.",
+            "title": "Address",
+            "type": "string"
+          },
+          "given_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who gave it, in words, or that this read did not look that up.",
+            "title": "Given By"
+          },
+          "sources": {
+            "default": [],
+            "description": "The places it cites, as the text names them.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "description": "The text.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "text"
+        ],
+        "title": "KnowledgeWhy",
         "type": "object"
       },
       "LabelCreate": {
@@ -35981,6 +36087,7 @@
                       "merge",
                       "add_fact",
                       "add_connection",
+                      "add_why",
                       "add_finding",
                       "sort_table",
                       "edit_rows",
@@ -36357,6 +36464,10 @@
                     },
                     "type": "array"
                   },
+                  "row": {
+                    "description": "add_why: the address of the row it explains, as reads print it.",
+                    "type": "string"
+                  },
                   "rows": {
                     "description": "add_*: several rows in one call, each an object with that action's fields; fields it omits (evidence, when) come from the call. edit_rows: the rows that replace old_rows (empty deletes them); evidence left out keeps theirs.",
                     "items": {
@@ -36558,6 +36669,14 @@
                   },
                   "when_to_use": {
                     "description": "When to use this page type (action=page_type).",
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, when a source or a person says; saved with the row and tied to it. add_why: the reason. The reason alone, without the value; never one you guessed.",
+                    "type": "string"
+                  },
+                  "why_evidence": {
+                    "description": "What gives the `why`, when not the row's own evidence.",
                     "type": "string"
                   }
                 },

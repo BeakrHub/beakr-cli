@@ -8,6 +8,15 @@ Each release lists the public API changes it supports, taken from the API change
 
 ### Changes
 
+- `POST /v1/knowledge/wiki/write`: a fact or connection can carry the reason it is so. `add_fact`,
+  `add_connection` and each new row of `edit_rows` take `why`, and `why_evidence` when something
+  other than the row's `evidence` gives the reason. The new action `add_why` (`row`, `why`,
+  `evidence`) gives a reason for a row already on a card, named by the address reads print. Do
+  not write a fact named "Why" or "Rationale" for it.
+- `POST /v1/knowledge/wiki/command`: `search`, `rows`, `query` and `cat` with `row` give a row's
+  reasons with it, in the text and as `why` (`address`, `text`, `given_by`; in the `results` of
+  `search` also `sources`, and `more_why` for a count of those not listed). A reason carries
+  `explains` (`address`, `text`), or `explains_unknown` when it does not say which row it is for.
 - `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` returns `choices` and
   `choices_version`: for a review of two values that Beakr found in rows, often on two cards, the
   answers you can give, each with every row it would end or delete. Send the `outcome` of one to

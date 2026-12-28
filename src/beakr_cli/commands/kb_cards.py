@@ -17,7 +17,7 @@ from beakr_sdk.resources.knowledge import result_text
 from rich.markup import escape
 
 from beakr_cli.commands.kb import app as kb_app
-from beakr_cli.kb_reasons import reason_fields, reasons_supported
+from beakr_cli.kb_reasons import plain_refusals, reason_fields
 from beakr_cli.kb_shell_hints import (
     DoorCall,
     continuation,
@@ -64,8 +64,9 @@ _why_evidence_opt = typer.Option(
     None,
     "--why-evidence",
     help=(
-        "What gives the reason, when it is not the row's own evidence: a {{key}} token, the "
-        "reference a read prints, or a citation as JSON."
+        "Leave out when the row's own evidence gives the reason too: it is then cited for it. "
+        "Otherwise what gives the reason: a {{key}} token, the reference a read prints, or a "
+        "citation as JSON. A description of the source is refused."
     ),
 )
 _json_opt = typer.Option(False, "--json", "-j", help="Output the raw door result.")
@@ -73,8 +74,9 @@ _evidence_opt = typer.Option(
     None,
     "--evidence",
     help=(
-        "The source: {{key}} token(s) or the reference a read prints (memo.pdf › p. 7). "
-        "Optional with --cite-conversation or --cite-record."
+        "The source: {{key}} token(s) or the reference a read prints (memo.pdf › p. 7), not a "
+        "description of it. For what was said in this conversation, use --cite-conversation "
+        "with --excerpt instead. Optional with those or --cite-record."
     ),
 )
 _conversation_opt = typer.Option(
@@ -557,7 +559,7 @@ def add_fact(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
     # The SDK's add_fact and add_connection take no reason; its write() is the same call.
-    with get_sdk() as sdk, reasons_supported(bool(reason)):
+    with get_sdk() as sdk, plain_refusals(bool(reason)):
         result = sdk.knowledge.write(
             "add_fact",
             page=page,
@@ -596,7 +598,7 @@ def add_connection(
     cited, citations = _cited(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
-    with get_sdk() as sdk, reasons_supported(bool(reason)):
+    with get_sdk() as sdk, plain_refusals(bool(reason)):
         result = sdk.knowledge.write(
             "add_connection",
             page=page,

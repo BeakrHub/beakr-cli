@@ -197,3 +197,27 @@ def test_reads_print_each_reason_with_its_row_source_and_giver(reply, args, mode
         assert told.index(words) < told.index("written by an agent: Alice")
         if reply != "rows":  # That table has a column of its own for sources.
             assert f"from ({source}): {words}" in told
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("call", "extra", "said"),
+    [
+        (FACT, ("--why", "w", "--why-evidence", "Ana, on the call"), "`why`"),
+        (FACT, (), "add_fact"),
+        (LINK, (), "add_connection"),
+        (("add-why", ADDRESS), ("--why", "w"), "add_why"),
+    ],
+)
+def test_a_source_that_cannot_be_cited_is_told_with_the_options_that_can(call, extra, said) -> None:
+    """ROOT CAUSE: agents gave a phrase as the source, and the
+    refusal named the tool's ``citations``, which no command has."""
+    text = REPLIES["no_evidence"]["content"][0]["text"].replace("add_why", said, 1)
+    _write({**REPLIES["no_evidence"], "content": [{"type": "text", "text": text}]})
+    result = _kb(*call, *CITED, *extra)
+    shown = " ".join(result.output.split())
+    assert result.exit_code == 2, shown
+    assert "names no source Beakr can cite. Nothing was written." in shown
+    assert ("--why-evidence names" in shown) == (said == "`why`")
+    assert ("--cite-conversation LABEL --excerpt" in shown) == (said != "`why`")
+    assert "`citations`" not in shown
