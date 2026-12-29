@@ -580,6 +580,15 @@ beakr kb add-fact "Stripe" --attribute "contract term" --value "1 year" \
 # the reason for a row already there, by the address `kb search` prints before it
 beakr kb add-why 2ea42e2f:9c41d07be2 --why "The vendor stopped offering two years" \
     --evidence "{{doc:abc123}}" --rationale "The order form says so"
+# another value of a name the card already has: beside the others, or in place of an old row
+beakr kb add-fact "Ana Ruiz" --attribute "Role" --value "Safety officer" --also-true \
+    --evidence "{{doc:abc123}}" --rationale "The team page lists both roles"
+beakr kb add-fact "Stripe" --attribute "contract term" --value "2 years" \
+    --replaces 2ea42e2f:9c41d07be2 --evidence "{{doc:def456}}" --rationale "The new order form"
+# a finding can name the rows it relied on, or says are wrong
+beakr kb add-finding "Stripe" --date 2026-10-02 --kind hypothesis \
+    --text "The longer term lowers the fee" --rests-on 2ea42e2f:9c41d07be2 \
+    --evidence "{{doc:def456}}" --rationale "..."
 beakr kb edit-rows "Stripe" --table facts \
     --old-row '{"attribute": "tier", "value": "Basic"}' --row '{"attribute": "tier", "value": "Pro"}' \
     --rationale "Upgraded"

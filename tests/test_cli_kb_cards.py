@@ -244,6 +244,40 @@ def test_add_finding_body_and_repeated_about() -> None:
     assert json.loads(result.output)["outcome"]["status"] == "success"
 
 
+@respx.mock
+@pytest.mark.parametrize("kind", ["hypothesis", "failure"])
+def test_add_finding_names_the_rows_it_disputes_and_rests_on(kind: str) -> None:
+    # Root cause: the CLI kept its own list of kinds and no option for rows, so it refused
+    # findings the engine and the MCP server take.
+    route = respx.post(f"{API}/v1/knowledge/wiki/write").mock(return_value=_ok())
+    given = {"--date": "2026-12-27", "--kind": kind, "--text": "It cracked.", "--evidence": "e"}
+    given |= {"--disputes": "2ea42e2f:9c41d07be2", "--rationale": "r"}
+    options = [part for pair in given.items() for part in pair]
+    options += ["--rests-on", "2ea42e2f:1111111111", "--rests-on", "97dabc61:7df20de326"]
+
+    result = CliRunner().invoke(app, ["kb", "add-finding", "Gel", *options])
+
+    assert result.exit_code == 0, result.output
+    body = _body(route)
+    assert body["kind"] == kind
+    assert body["disputes"] == ["2ea42e2f:9c41d07be2"]
+    assert body["rests_on"] == ["2ea42e2f:1111111111", "97dabc61:7df20de326"]
+
+
+@respx.mock
+def test_add_finding_sends_no_row_fields_when_none_are_named() -> None:
+    route = respx.post(f"{API}/v1/knowledge/wiki/write").mock(return_value=_ok())
+    given = {"--date": "2026-12-27", "--kind": "result", "--text": "t", "--evidence": "e"}
+    given |= {"--rationale": "r"}
+
+    result = CliRunner().invoke(
+        app, ["kb", "add-finding", "Gel", *(part for pair in given.items() for part in pair)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert not {"disputes", "rests_on"} & set(_body(route))
+
+
 def test_add_finding_rejects_an_unknown_kind() -> None:
     result = CliRunner().invoke(
         app,

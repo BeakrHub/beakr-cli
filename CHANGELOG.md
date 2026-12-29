@@ -255,6 +255,12 @@ Each release lists the public API changes it supports, taken from the API change
   with the row and tied to it, and reads print it beside the row.
 - `beakr kb add-why`: new. The reason for a row already on a card, named by the address
   `beakr kb search` prints before it.
+- `beakr kb add-fact` takes `--also-true`, when the value stands beside the card's other values
+  of its name, and `--replaces ADDRESS` (repeatable) when it takes the place of old ones. The old
+  value is kept and marked as replaced.
+- `beakr kb add-finding --kind` also takes `hypothesis` (believed, not yet tested) and `failure`
+  (tried, did not work). `--rests-on` and `--disputes` (both repeatable) name rows by address: the
+  ones a finding relied on, and the ones it says are wrong.
 - `beakr kb review options` lists the answers to a review of two values, with what each one ends
   or deletes on every card, and `beakr kb review resolve --outcome` takes them, with
   `--choices-version` and, where needed, `--end-date`. The `resolve_review` tool of `beakr mcp`

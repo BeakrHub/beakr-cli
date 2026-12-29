@@ -17,6 +17,7 @@ from beakr_sdk.resources.knowledge import result_text
 from rich.markup import escape
 
 from beakr_cli.commands.kb import app as kb_app
+from beakr_cli.kb_other_values import other_values_field, plain_other_values_refusal
 from beakr_cli.kb_reasons import plain_refusals, reason_fields
 from beakr_cli.kb_shell_hints import (
     DoorCall,
@@ -31,7 +32,15 @@ from beakr_cli.proposal_view import staged_proposal_lines
 from beakr_cli.sdk import get_sdk
 from beakr_cli.terminal_text import visible
 
-_FINDING_KINDS = ("result", "lesson", "decision", "question", "correction")
+_FINDING_KINDS = (
+    "result",
+    "lesson",
+    "decision",
+    "question",
+    "correction",
+    "hypothesis",
+    "failure",
+)
 _ROW_TABLES = ("facts", "connections", "findings")
 _MATCH_MODES = ("exact", "similar", "meaning")
 _ROW_VIEWS = ("values", "fields", "groups", "conflicts")
@@ -551,17 +560,30 @@ def add_fact(
     source_title: str | None = _source_title_opt,
     why: str | None = _why_opt,
     why_evidence: str | None = _why_evidence_opt,
+    also_true: bool = typer.Option(
+        False,
+        "--also-true",
+        help="The card has other values of this name and this one stands beside them (a second "
+        "role). Leave it out when the source does not say.",
+    ),
+    replaces: list[str] | None = typer.Option(
+        None,
+        "--replaces",
+        help="Address of the card's old value this one takes the place of, as search prints it "
+        "(repeat). The old value is kept, marked as replaced.",
+    ),
     rationale: str = _rationale_opt,
     scope: str | None = _scope_opt,
     json_out: bool = _json_opt,
 ) -> None:
     """Propose one Facts row on a project-map card, and why it is so if a source says."""
     reason = reason_fields(why, why_evidence)
+    others = other_values_field(also_true, replaces)
     cited, citations = _cited(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
     # The SDK's add_fact and add_connection take no reason; its write() is the same call.
-    with get_sdk() as sdk, plain_refusals(bool(reason)):
+    with get_sdk() as sdk, plain_refusals(bool(reason)), plain_other_values_refusal(bool(others)):
         result = sdk.knowledge.write(
             "add_fact",
             page=page,
@@ -571,6 +593,7 @@ def add_fact(
             citations=citations,
             when=when,
             **reason,
+            **others,
             rationale=rationale,
             scope=(project := _scope(scope)),
         )
@@ -619,12 +642,29 @@ def add_connection(
 def add_finding(
     page: str = typer.Argument(..., help="Card title, slug or ID."),
     date: str = typer.Option(..., "--date", help="YYYY-MM-DD the finding was reached."),
-    kind: str = typer.Option(..., "--kind", help="result|lesson|decision|question|correction."),
+    kind: str = typer.Option(
+        ...,
+        "--kind",
+        help="result|lesson|decision|question|correction|hypothesis (not yet tested)|"
+        "failure (tried, did not work).",
+    ),
     text: str = typer.Option(..., "--text", help="The finding."),
     evidence: str | None = _evidence_opt,
     about: list[str] | None = typer.Option(None, "--about", help="What it is about (repeat)."),
     finding_scope: str | None = typer.Option(None, "--finding-scope", help="Where it holds."),
     supersedes: str | None = typer.Option(None, "--supersedes", help="Finding it replaces."),
+    disputes: list[str] | None = typer.Option(
+        None,
+        "--disputes",
+        help="Address of a fact or connection in the same project that it says is wrong, "
+        "as search prints it (repeat).",
+    ),
+    rests_on: list[str] | None = typer.Option(
+        None,
+        "--rests-on",
+        help="Address of a saved row in the same project it was worked out from, if any (repeat). "
+        "Search prints them. A finding from a document needs only its evidence.",
+    ),
     cite_conversation: str | None = _conversation_opt,
     cite_record: str | None = _record_opt,
     record_system: str | None = _record_system_opt,
@@ -656,6 +696,8 @@ def add_finding(
             about=about_value,
             finding_scope=finding_scope,
             supersedes=supersedes,
+            disputes=disputes or None,
+            rests_on=rests_on or None,
             rationale=rationale,
             scope=(project := _scope(scope)),
         )

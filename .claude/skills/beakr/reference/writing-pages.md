@@ -76,7 +76,7 @@ knowledge_base_write(
 
 For a source Beakr already has, `evidence` is the readable reference a read printed (`"evidence": "memo.pdf › p. 7"`); Beakr stores it as that citation. A `{{conversation:...}}` token is only for this conversation or a note, with its record in `citations` as above. A value written another way than the row already on the card (`2026-06-02` or `June 2, 2026`, `48,000` or `48000`) joins that row, and the result says so.
 
-Pass `rows=[{...}, ...]` to add several rows in one call; each item inherits the call's `evidence` and `when`. `sort_table` with `table` and `order_by` (e.g. `"attribute, when desc"`) orders a table and keeps it sorted on every later write. `add_connection` takes `relation` (a short verb phrase carrying any detail), `to` (the other page's title) and `when?`. `add_finding` takes `date`, `kind` (result, lesson, decision, question, correction), `text`, and optional `about`, `finding_scope` and `supersedes`: use it for a conclusion you reached, which is not a fact a source states. Keep attribute names stable so rows line up; a new value under the same attribute sits beside the old one as its history, and which one answers a question is decided by its `when` and the scope written in its value. Outside a project map these actions are refused on pages that are not cards; use `edit_section` there.
+Pass `rows=[{...}, ...]` to add several rows in one call; each item inherits the call's `evidence` and `when`. `sort_table` with `table` and `order_by` (e.g. `"attribute, when desc"`) orders a table and keeps it sorted on every later write. `add_connection` takes `relation` (a short verb phrase carrying any detail), `to` (the other page's title) and `when?`. `add_finding` takes `date`, `kind` (result, lesson, decision, question, correction, hypothesis for what is believed and not yet tested, failure for what was tried and did not work), `text`, and optional `about`, `finding_scope`, `supersedes`, `disputes` (addresses of the fact or connection rows it says are wrong) and `rests_on` (the address of each saved row it was worked out from, if any, as `search` prints them; a conclusion from a document needs only its `evidence`): use it for a conclusion you reached, which is not a fact a source states. Keep attribute names stable so rows line up; a new value under the same attribute sits beside the old one as its history, and which one answers a question is decided by its `when` and the scope written in its value. Outside a project map these actions are refused on pages that are not cards; use `edit_section` there.
 
 ### Why a row is so
 
@@ -88,6 +88,14 @@ When a source or a person says why a value or a connection is so, send the reaso
 - Say whose reason it is. A person's: name them in it ("..., per Ana Ruiz"). Your own reasoning about your own work: say that it is yours, and cite this conversation.
 - Do not add a fact named "Why" or "Rationale". `rationale` on a write is something else: it tells the reviewer why the change should be accepted, and is not kept with the row.
 - A finding says why in its own text.
+
+### A second value of the same name
+
+When a card already has values under the name you are adding, say how the new one stands to them with `other_values` on `add_fact`:
+
+- `also true`: it stands beside them (a second role, another site).
+- `replaces <address>`: it takes the place of the rows you name, by the address search prints in brackets before each (`2ea42e2f:9c41d07be2`; several separated by commas). The old value is kept and marked as replaced.
+- Leave it out when the source does not say.
 
 ### Keeping a card clean
 
