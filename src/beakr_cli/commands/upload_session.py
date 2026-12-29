@@ -17,6 +17,7 @@ from beakr_cli.agent_session import AGENTS, running_agent
 from beakr_cli.output import console, emit, err_console
 from beakr_cli.prompts import person_agrees
 from beakr_cli.sdk import get_sdk
+from beakr_cli.session_retries import forget
 from beakr_cli.session_trace import SessionTrace, TraceError, find_session, read_trace, session_cwd
 from beakr_cli.session_upload import (
     CLIENTS,
@@ -140,6 +141,7 @@ def upload(
                 err_console.print(f"Wrote what would be sent to {preview}. Nothing was sent.")
                 return
             _send_agreed(trace, cwd, agreed=agreed, json_out=json_out)
+            forget(main)
     except FileExistsError as exc:
         err_console.print(f"{preview} already exists. Name a new file.", markup=False)
         raise typer.Exit(2) from exc

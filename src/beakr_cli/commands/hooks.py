@@ -197,6 +197,7 @@ def capture(
     flush, so nothing more is sent.
     """
     from beakr_cli.project_binding import capture_enabled, find_binding, set_capture
+    from beakr_cli.session_retries import failed_in
     from beakr_cli.session_upload import full_enabled, set_full
 
     if state not in ("on", "full", "off", "status"):
@@ -223,13 +224,25 @@ def capture(
         path = found if found is not None else cwd
     enabled = capture_enabled(cwd)
     full = full_enabled(cwd)
-    result = {"capture": enabled or full, "full": full, "binding": str(path)}
+    result = {
+        "capture": enabled or full,
+        "full": full,
+        "binding": str(path),
+        "not_saved": failed_in(cwd) if full else [],
+    }
 
     def render(info: dict[str, Any]) -> None:
         word = "[green]on[/green]" if info["capture"] else "off"
         if info["full"]:
             word = "[green]whole sessions[/green], saved for you only"
         console.print(f"Session capture for this project: {word} ({escape(str(info['binding']))})")
+        for session in info["not_saved"]:
+            then = "tried again by itself" if session["again"] else "not tried again"
+            console.print(
+                f"Not saved: {session['transcript']}, because {session['why']} ({then})",
+                markup=False,
+                soft_wrap=True,
+            )
 
     emit(result, json_out=json_out, render=render)
 

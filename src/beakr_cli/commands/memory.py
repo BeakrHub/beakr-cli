@@ -27,7 +27,8 @@ from beakr_cli.output import console, err_console, print_json
 from beakr_cli.project_binding import AUTO, capture_enabled, resolve_project
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
-from beakr_cli.session_upload import full_enabled, upload_from_hook
+from beakr_cli.session_retries import failed_notice
+from beakr_cli.session_upload import full_enabled, retry_failed, upload_from_hook
 from beakr_cli.transcripts import parse_transcript
 
 #: ``X-Beakr-Client`` for hook traffic, so the API can tell automated capture
@@ -145,6 +146,11 @@ def _context_hook(
     if _inside_another_hook():
         return
     payload = read_hook_stdin()
+    where = payload.get("cwd") or os.getcwd()
+    full = full_enabled(where)
+    unsaved = failed_notice(where) if full else None
+    # Shown to the person by Claude Code itself, whatever the agent makes of the rest.
+    shown = {"systemMessage": unsaved} if unsaved else {}
     try:
         # Claude Code runs the hook in the session's directory, but it also
         # says which one: prefer that for the project binding lookup.
@@ -166,19 +172,21 @@ def _context_hook(
         if isinstance(exc, KeyboardInterrupt):
             raise
         log_hook(f"context hook failed: {type(exc).__name__}: {exc}")
+        if shown:
+            print_json(shown)
         return
-    where = payload.get("cwd") or os.getcwd()
-    if full_enabled(where):
-        notice = CAPTURE_FULL_NOTICE
+    if full:
+        notice = f"{CAPTURE_FULL_NOTICE} {unsaved}" if unsaved else CAPTURE_FULL_NOTICE
     else:
         notice = CAPTURE_NOTICE if capture_enabled(where) else CAPTURE_OFF_NOTICE
     additional = f"{content}\n\n{notice}" if content else notice
     print_json(
         {
+            **shown,
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": additional,
-            }
+            },
         }
     )
 
@@ -320,6 +328,8 @@ def _run_compound(
                 # nothing is imported or compounded beside it.
                 whole = upload_from_hook(sdk, from_transcript, client, cwd=session_cwd, force=force)
                 if whole is not None:
+                    if whole.get("full_session") != "sent recently":
+                        retry_failed(sdk, but=from_transcript)
                     return whole
             session = parse_transcript(from_transcript, client)
             if session.cwd is None and session_cwd:

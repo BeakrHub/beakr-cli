@@ -37,7 +37,15 @@ from beakr_cli.project_binding import (
     find_binding,
     read_binding,
 )
-from beakr_cli.session_trace import SessionTrace, TraceError, TraceFile, read_trace, session_cwd
+from beakr_cli.session_retries import due, forget, note_failed, reason, waiting
+from beakr_cli.session_trace import (
+    SessionTrace,
+    TooLargeError,
+    TraceError,
+    TraceFile,
+    read_trace,
+    session_cwd,
+)
 
 CLIENTS = ("claude-code", "codex")
 AGREED_FILE = "full_sessions.json"
@@ -242,7 +250,8 @@ def upload_from_hook(
 
     None leaves the session to the messages-only import. ``force`` is the session's end: it
     sends whatever the wait between uploads left. When nothing was sent, ``full_session`` says
-    why, and ``again`` whether a later run could send it.
+    why, and ``again`` whether a later run could send it; the person is told of it
+    (:mod:`beakr_cli.session_retries`).
     """
     if client not in CLIENTS:
         return None
@@ -258,14 +267,19 @@ def upload_from_hook(
         started = time.time()
         if not force and started - float(last.get("at") or 0) < wait:
             return {"full_session": "sent recently", "again": True}
+        if not force and waiting(transcript):
+            return {"full_session": "could not be sent; tried again later", "again": True}
         elsewhere = {"full_session": _ELSEWHERE, "again": True}
         if agreed_destination(sdk, where) is None:
             log_hook(f"full session not sent: {_ELSEWHERE}")
+            note_failed(transcript, client, where, _ELSEWHERE)
             return elsewhere
         try:
             trace = read_trace(str(transcript), client)
         except TraceError as exc:
             log_hook(f"full session not sent: {exc}")
+            if isinstance(exc, TooLargeError):
+                note_failed(transcript, client, where, "it is too large", again=False)
             return {"full_session": str(exc), "again": False}
         destination = agreed_destination(sdk, where)
         if destination is None:
@@ -274,11 +288,14 @@ def upload_from_hook(
         try:
             with pinned_org(sdk, destination.org):
                 sent = send(sdk, trace, project_id=destination.project_id)
-        except BeakrError as exc:
-            if exc.status != 404:
+        except Exception as exc:
+            if not isinstance(exc, BeakrError) or exc.status != 404:
+                note_failed(transcript, client, where, reason(exc))
                 raise
             log_hook("full session not sent: not turned on for this organization")
+            note_failed(transcript, client, where, "it is not turned on for your organization")
             return {"full_session": "not turned on for this organization", "again": True}
+        forget(transcript)
         now = time.time()
         recent = {
             path: entry
@@ -289,3 +306,17 @@ def upload_from_hook(
             SENT_FILE, {**recent, str(transcript): {"at": now, "took": round(now - started, 1)}}
         )
     return sent.as_dict()
+
+
+def retry_failed(sdk: PrivateBeakr, *, but: Path) -> None:
+    """Try again the sessions earlier hooks could not send; ``but`` is this hook's own."""
+    for transcript, client, cwd in due(but=but):
+        try:
+            sent = upload_from_hook(sdk, transcript, client, cwd=cwd, force=True)
+        except Exception as exc:  # noqa: BLE001 - one session's failure must not stop the others
+            log_hook(f"full session still not sent: {reason(exc)}")
+            continue
+        if sent is None:  # its repository no longer agrees
+            forget(transcript)
+        elif "conversation_id" in sent:
+            log_hook(f"full session sent on a later try: {sent['conversation_id']}")

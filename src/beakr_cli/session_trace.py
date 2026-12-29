@@ -22,6 +22,7 @@ what it was asked, each call it made to Beakr with the answer, and what it said 
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -87,6 +88,10 @@ _ROLLOUT = re.compile(r"rollout-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)-(.+?)\.jsonl(?:
 
 class TraceError(ValueError):
     """The session cannot be read; the message says what to do."""
+
+
+class TooLargeError(TraceError):
+    """The session is more than Beakr keeps."""
 
 
 @dataclass
@@ -544,8 +549,28 @@ def _claude_title(path: Path) -> str | None:
     return str(about.get("description") or about.get("name") or "") or None
 
 
+def _asked(client: str, main: TraceFile) -> str | None:
+    """What the session was asked to do: by a person, or else by the script that started it.
+
+    A script's prompt is a ``host`` step, as are the notes an agent's app adds. Those are named
+    or tagged. Codex puts its own instructions before the prompt, so there it is the last one.
+    """
+    typed = next((step["text"] for step in main.steps if step["kind"] == "person"), None)
+    if typed:
+        return typed
+    before = itertools.takewhile(lambda step: step["kind"] == "host", main.steps)
+    prompts = [
+        step["text"]
+        for step in before
+        if not step.get("name") and not step["text"].lstrip().startswith("<")
+    ]
+    if not prompts:
+        return None
+    return prompts[0] if client == "claude-code" else prompts[-1]
+
+
 def _plain_title(client: str, main: TraceFile) -> str:
-    """For a session a script started, where nobody typed: the agent and when it began."""
+    """For a session with no prompt to name it by: the agent and when it began."""
     name = {"claude-code": "Claude Code", "codex": "Codex"}[client] + " session"
     at = next((step["at"] for step in main.steps if step.get("at")), "")
     try:
@@ -591,7 +616,7 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
             name = _dict(_dict(source).get("thread_spawn")).get("agent_nickname") or source
             titles[path] = name if isinstance(name, str) else None
     if len(helpers) >= MAX_FILES:
-        raise TraceError(
+        raise TooLargeError(
             f"This session has {len(helpers)} helper agents. "
             f"Beakr keeps at most {MAX_FILES - 1} with a session."
         )
@@ -625,13 +650,13 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
             source.file.removed, source.file.steps = before, []
         files = []
     if not files:
-        raise TraceError(
+        raise TooLargeError(
             "This session is too large even with long steps cut short. "
             f"Beakr keeps at most {MAX_TRACE_BYTES // 1_000_000} MB."
         )
     if not files[0].steps:
         raise TraceError(f"{main.name} has no steps this version can read.")
-    asked = next((s["text"] for s in files[0].steps if s["kind"] == "person"), None)
+    asked = _asked(client, files[0])
     return SessionTrace(
         client=client,
         session_id=session_id,
