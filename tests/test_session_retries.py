@@ -16,12 +16,13 @@ import respx
 from typer.testing import CliRunner
 
 from beakr_cli import session_retries
+from beakr_cli.hook_runtime import read_state, write_state
 from beakr_cli.main import internal_app as app
 from beakr_cli.session_retries import FAILED_FILE, failed_in, failed_notice
 from beakr_cli.session_trace import TooLargeError
 from beakr_cli.session_upload import set_full
 from tests.test_upload_session import API, SESSION, Stored, _turn, _write
-from tests.test_upload_session_hooks import _hook, _session, lab
+from tests.test_upload_session_hooks import PROJECT, _hook, _session, lab
 
 STARTS = f"{API}/v1/conversations/traces"
 OTHER = "22222222-2222-4333-8444-555555555555"
@@ -167,3 +168,28 @@ def test_another_repository_is_not_told_and_no_text_is_kept(tmp_path, lab):
 
     kept = (beakr_home() / FAILED_FILE).read_text()
     assert "Check the dose" not in kept and "<html>" not in kept
+
+
+@respx.mock
+@pytest.mark.parametrize("through_the_command", [True, False])
+def test_a_session_is_never_sent_to_a_project_agreed_to_after_it_failed(
+    tmp_path, lab, clock, through_the_command
+):
+    """Root cause: only the current yes was asked, so a repository bound and agreed to anew sent
+    there what had failed under the old one."""
+    set_full(lab, True)
+    failed, other = _session(tmp_path, lab), _other(tmp_path, lab)
+    _refuse()
+    _hook(failed, lab, "--force")
+    binding = lab / ".beakr/project.json"
+    binding.write_text(binding.read_text().replace(PROJECT, PROJECT.replace("a", "b")))
+    before = read_state(FAILED_FILE)
+    set_full(lab, True)
+    assert read_state(FAILED_FILE) == {}
+    if not through_the_command:  # a hook that was running wrote it after that
+        write_state(FAILED_FILE, before)
+    stored = Stored()
+    clock(session_retries.FIRST_WAIT_SECONDS + 1)
+    _hook(other, lab, "--force")
+    assert [start["session_id"] for start in stored.starts] == [OTHER]
+    assert failed_in(lab) == []

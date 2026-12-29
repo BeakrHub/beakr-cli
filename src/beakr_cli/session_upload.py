@@ -37,7 +37,7 @@ from beakr_cli.project_binding import (
     find_binding,
     read_binding,
 )
-from beakr_cli.session_retries import due, forget, note_failed, reason, waiting
+from beakr_cli.session_retries import due, forget, forget_repository, note_failed, reason, waiting
 from beakr_cli.session_trace import (
     SessionTrace,
     TooLargeError,
@@ -76,6 +76,13 @@ def full_enabled(cwd: str | Path | None) -> bool:
     return read_state(AGREED_FILE).get(str(path)) == _bound_to(binding) and binding_applies(binding)
 
 
+def agreed_to(cwd: str | Path | None) -> dict[str, Any] | None:
+    """The project, API and organization the person agreed to for the repository of ``cwd``."""
+    path = find_binding(Path(cwd)) if cwd else None
+    agreed = read_state(AGREED_FILE).get(str(path)) if path else None
+    return agreed if isinstance(agreed, dict) else None
+
+
 def set_full(cwd: Path, enabled: bool) -> Path:
     """Record or withdraw it for the repository of ``cwd``; LookupError when it is not bound."""
     path, binding = find_binding(cwd), read_binding(cwd)
@@ -86,10 +93,13 @@ def set_full(cwd: Path, enabled: bool) -> Path:
             "This repository's binding does not say which organization it is for. "
             "Run `beakr init` there again first."
         )
+    before = agreed_to(cwd)
     agreed = {key: value for key, value in read_state(AGREED_FILE).items() if key != str(path)}
     if enabled:
         agreed[str(path)] = _bound_to(binding)
     write_state(AGREED_FILE, agreed)
+    if before != agreed.get(str(path)):
+        forget_repository(path)
     return path
 
 
@@ -246,19 +256,29 @@ _UNCHECKED = "your sign-in is for another organization, or Beakr could not be re
 
 
 def upload_from_hook(
-    sdk: PrivateBeakr, transcript: Path, client: str, *, cwd: str | None, force: bool
+    sdk: PrivateBeakr,
+    transcript: Path,
+    client: str,
+    *,
+    cwd: str | None,
+    force: bool,
+    only_to: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Send the session of ``transcript`` when its repository agreed to that; None when not.
 
     None leaves the session to the messages-only import. ``force`` is the session's end: it
-    sends whatever the wait between uploads left. When nothing was sent, ``full_session`` says
-    why, and ``again`` whether a later run could send it; the person is told of it
-    (:mod:`beakr_cli.session_retries`).
+    sends whatever the wait between uploads left. ``only_to`` is what the repository had agreed
+    to when an earlier try failed: it is sent there or nowhere. When nothing was sent,
+    ``full_session`` says why, and ``again`` whether a later run could send it; the person is
+    told of it (:mod:`beakr_cli.session_retries`).
     """
     if client not in CLIENTS:
         return None
     where = session_cwd(transcript) or cwd
     if not full_enabled(where):
+        return None
+    agreed = agreed_to(where)
+    if only_to is not None and only_to != agreed:
         return None
     from beakr_cli.compounding import pinned_org
 
@@ -274,17 +294,19 @@ def upload_from_hook(
         elsewhere = {"full_session": _ELSEWHERE, "again": True}
         if agreed_destination(sdk, where) is None:
             log_hook(f"full session not sent: {_ELSEWHERE}")
-            note_failed(transcript, client, where, _UNCHECKED)
+            note_failed(transcript, client, where, _UNCHECKED, agreed=agreed)
             return elsewhere
         try:
             trace = read_trace(str(transcript), client)
         except TraceError as exc:
             log_hook(f"full session not sent: {exc}")
             if isinstance(exc, TooLargeError):
-                note_failed(transcript, client, where, "it is too large", again=False)
+                note_failed(
+                    transcript, client, where, "it is too large", agreed=agreed, again=False
+                )
             return {"full_session": str(exc), "again": False}
         destination = agreed_destination(sdk, where)
-        if destination is None:
+        if destination is None or agreed_to(where) != agreed:
             log_hook(f"full session not sent: {_ELSEWHERE}")
             return elsewhere
         try:
@@ -292,10 +314,11 @@ def upload_from_hook(
                 sent = send(sdk, trace, project_id=destination.project_id)
         except Exception as exc:
             if not isinstance(exc, BeakrError) or exc.status != 404:
-                note_failed(transcript, client, where, reason(exc))
+                note_failed(transcript, client, where, reason(exc), agreed=agreed)
                 raise
             log_hook("full session not sent: not turned on for this organization")
-            note_failed(transcript, client, where, "it is not turned on for your organization")
+            off = "it is not turned on for your organization"
+            note_failed(transcript, client, where, off, agreed=agreed)
             return {"full_session": "not turned on for this organization", "again": True}
         forget(transcript)
         now = time.time()
@@ -312,13 +335,14 @@ def upload_from_hook(
 
 def retry_failed(sdk: PrivateBeakr, *, but: Path) -> None:
     """Try again the sessions earlier hooks could not send; ``but`` is this hook's own."""
-    for transcript, client, cwd in due(but=but):
+    for transcript, entry in due(but=but):
+        client, cwd, only_to = str(entry["client"]), entry.get("cwd"), entry.get("agreed") or {}
         try:
-            sent = upload_from_hook(sdk, transcript, client, cwd=cwd, force=True)
+            sent = upload_from_hook(sdk, transcript, client, cwd=cwd, force=True, only_to=only_to)
         except Exception as exc:  # noqa: BLE001 - one session's failure must not stop the others
             log_hook(f"full session still not sent: {reason(exc)}")
             continue
-        if sent is None:  # its repository no longer agrees
+        if sent is None:  # its repository no longer agrees to that
             forget(transcript)
         elif "conversation_id" in sent:
             log_hook(f"full session sent on a later try: {sent['conversation_id']}")

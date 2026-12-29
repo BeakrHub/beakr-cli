@@ -4,7 +4,8 @@ A hook runs detached, so its failure used to be one line in ``~/.beakr/hooks.log
 reads. Each failed session is kept here by its file until it is saved. The next session in that
 repository starts by saying so, ``beakr hooks capture status`` lists them, and later hook runs
 try them again, waiting longer each time. Nothing of a session's text is kept: its own file is
-the source, and the repository's yes is asked again before every try.
+the source. A session is only ever tried where its repository had agreed to send it when it
+failed: withdrawing that, or agreeing to another project or organization, drops it.
 """
 
 from __future__ import annotations
@@ -53,13 +54,24 @@ def _entries() -> dict[str, dict[str, Any]]:
 
 
 def note_failed(
-    transcript: Path, client: str, cwd: str | Path | None, why: str, *, again: bool = True
+    transcript: Path,
+    client: str,
+    cwd: str | Path | None,
+    why: str,
+    *,
+    agreed: dict[str, Any] | None,
+    again: bool = True,
 ) -> None:
-    """Remember that ``transcript`` was not saved. ``again``: whether trying again could help."""
+    """Remember that ``transcript`` was not saved.
+
+    ``agreed`` is where its repository had agreed to send it; ``again``, whether trying again
+    could help.
+    """
     entries, now = _entries(), time.time()
     before = entries.get(str(transcript), {})
     entries[str(transcript)] = {
         "client": client,
+        "agreed": agreed,
         "cwd": str(cwd) if cwd else None,
         "first": before.get("first") or now,
         "at": now,
@@ -78,6 +90,18 @@ def forget(transcript: Path) -> None:
         )
 
 
+def forget_repository(binding: Path) -> None:
+    """The person withdrew or changed what they agreed to for the repository of ``binding``."""
+    entries = _entries()
+    kept = {
+        path: entry
+        for path, entry in entries.items()
+        if not entry.get("cwd") or find_binding(Path(entry["cwd"])) != binding
+    }
+    if kept != entries:
+        write_state(FAILED_FILE, kept)
+
+
 def _due(entry: dict[str, Any]) -> bool:
     waited = time.time() - float(entry.get("at") or 0)
     doubled = FIRST_WAIT_SECONDS * 2 ** min(int(entry.get("tries") or 1) - 1, 10)
@@ -90,11 +114,11 @@ def waiting(transcript: Path) -> bool:
     return entry is not None and not _due(entry)
 
 
-def due(*, but: Path) -> list[tuple[Path, str, str | None]]:
+def due(*, but: Path) -> list[tuple[Path, dict[str, Any]]]:
     """The failed sessions to try now, longest untried first, other than ``but``."""
     entries = [(p, e) for p, e in _entries().items() if p != str(but) and _due(e)]
     entries.sort(key=lambda item: float(item[1].get("at") or 0))
-    return [(Path(p), str(e["client"]), e.get("cwd")) for p, e in entries[:RETRIES_PER_RUN]]
+    return [(Path(path), entry) for path, entry in entries[:RETRIES_PER_RUN]]
 
 
 def failed_in(cwd: str | Path | None) -> list[dict[str, Any]]:
