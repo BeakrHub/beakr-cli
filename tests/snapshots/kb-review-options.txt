@@ -77,7 +77,9 @@ $ beakr kb review options 5f0c2d1e-8a7b-4c3d-9e2f-1a0b9c8d7e6f --json
         "source_title": "Run 14 solubility sheet",
         "stance": "support"
       }
-    ]
+    ],
+    "choices": [],
+    "choices_version": null
   }
 }
 --- stderr

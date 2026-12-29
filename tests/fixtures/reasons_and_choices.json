@@ -1,0 +1,995 @@
+{
+ "address": "5a37b0c5:831addb56c",
+ "add_why": {
+  "content": [
+   {
+    "type": "text",
+    "text": "Proposed section edit to \"Rotor MX\" (section: sec_facts, rev 2).\nProposal id: d768e47f-bd3f-4280-96b8-3494b3623e34\nSummary: Add why: The vendor limits it\nApproval state: pending. It waits for someone to accept it in Beakr; call accept_proposal only when the user asks you to accept this proposal.\nProposal filed by Alice, session run-1."
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "success",
+   "error_code": null,
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": [],
+   "auto_approve": false,
+   "approval_state": "pending"
+  },
+  "proposal": {
+   "id": "d768e47f-bd3f-4280-96b8-3494b3623e34",
+   "content_hash": "4d826001885b4ee324056338b8131732341613ad9fef7bcd4819994490ac4e93",
+   "filed_by": {
+    "user_id": "38bda963-1f74-44a6-b2ab-4ee3d6c427cd",
+    "user_name": "Alice",
+    "client": null,
+    "agent": null,
+    "run": null,
+    "text": "filed by Alice, session run-1"
+   }
+  },
+  "proposal_id": "d768e47f-bd3f-4280-96b8-3494b3623e34",
+  "approval_state": "pending",
+  "next_calls": [
+   {
+    "tool": "show_proposal",
+    "command": null,
+    "arguments": {
+     "proposal_id": "d768e47f-bd3f-4280-96b8-3494b3623e34"
+    },
+    "why": "Review the proposal."
+   },
+   {
+    "tool": "accept_proposal",
+    "command": null,
+    "arguments": {
+     "proposal_id": "d768e47f-bd3f-4280-96b8-3494b3623e34"
+    },
+    "why": "Accept it, only when the person asks you to accept this proposal."
+   }
+  ]
+ },
+ "search": {
+  "content": [
+   {
+    "type": "text",
+    "text": "== maximum speed 12,000 rpm  (3 of 3 matching lines in the one card that came close, best first; by words only: search by meaning was not available)\n[5a37b0c5:831addb56c] Rotor MX › Maximum speed: 12,000 rpm  (2026-05)  (spec)  [added 2026-12-28; current; why [5a37b0c5:74d9f0ba35] from (review): The old rotor cracked at 15,000 rpm · written by an agent: Alice, session run-1; why [5a37b0c5:712a512b82] from (vendor): The vendor limits it · written by an agent: Alice, session run-1]\n[5a37b0c5:74d9f0ba35] Rotor MX › Why — Maximum speed: The old rotor cracked at 15,000 rpm  (2026-05)  (review)  [added 2026-12-28; written by an agent: Alice, session run-1; explains [5a37b0c5:831addb56c] Maximum speed: 12,000 rpm (2026-05)]  !! also recorded: The vendor limits it\n[5a37b0c5:712a512b82] Rotor MX › Why — Maximum speed: The vendor limits it  [added 2026-12-28; written by an agent: Alice, session run-1; explains [5a37b0c5:831addb56c] Maximum speed: 12,000 rpm (2026-05)]  !! also recorded: The old rotor cracked at 15,000 rpm (2026-05)"
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "success",
+   "error_code": null,
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  },
+  "coverage": {
+   "command": "search",
+   "status": "success",
+   "scope": {
+    "all_readable": true,
+    "project_ids": []
+   },
+   "returned": 3,
+   "total": 3,
+   "limit": 18,
+   "offset": null,
+   "next_offset": null,
+   "complete": null
+  },
+  "next": [
+   "Open a line in full, with its evidence, by its address: cat {row: \"5a37b0c5:831addb56c\"}; several at once, separated by commas."
+  ],
+  "results": [
+   {
+    "need": "maximum speed 12,000 rpm",
+    "address": "5a37b0c5:831addb56c",
+    "page_id": "5a37b0c5-e061-4f11-b09d-3d9d0fbd6ab5",
+    "title": "Rotor MX",
+    "page_type": "topic",
+    "section_id": "sec_facts",
+    "field": "Maximum speed",
+    "value": "12,000 rpm",
+    "when": "2026-05",
+    "sources": [
+     "spec"
+    ],
+    "more_sources": 0,
+    "disputed": false,
+    "also_recorded": [],
+    "added": "2026-12-28T22:08:59.794412+00:00",
+    "status": "current"
+   },
+   {
+    "need": "maximum speed 12,000 rpm",
+    "address": "5a37b0c5:74d9f0ba35",
+    "page_id": "5a37b0c5-e061-4f11-b09d-3d9d0fbd6ab5",
+    "title": "Rotor MX",
+    "page_type": "topic",
+    "section_id": "sec_facts",
+    "field": "Why — Maximum speed",
+    "value": "The old rotor cracked at 15,000 rpm",
+    "when": "2026-05",
+    "sources": [
+     "review"
+    ],
+    "more_sources": 0,
+    "disputed": false,
+    "also_recorded": [
+     {
+      "address": "5a37b0c5:712a512b82",
+      "value": "The vendor limits it",
+      "when": null
+     }
+    ],
+    "added": "2026-12-28T22:08:59.794412+00:00"
+   },
+   {
+    "need": "maximum speed 12,000 rpm",
+    "address": "5a37b0c5:712a512b82",
+    "page_id": "5a37b0c5-e061-4f11-b09d-3d9d0fbd6ab5",
+    "title": "Rotor MX",
+    "page_type": "topic",
+    "section_id": "sec_facts",
+    "field": "Why — Maximum speed",
+    "value": "The vendor limits it",
+    "when": null,
+    "sources": [
+     "vendor"
+    ],
+    "more_sources": 0,
+    "disputed": false,
+    "also_recorded": [
+     {
+      "address": "5a37b0c5:74d9f0ba35",
+      "value": "The old rotor cracked at 15,000 rpm",
+      "when": "2026-05"
+     }
+    ],
+    "added": "2026-12-28T22:09:00.232450+00:00"
+   }
+  ],
+  "sources": [
+   {
+    "source_ref": "beakr-source:v1:ef995e5b-a894-4590-9374-11506c3ba6b9",
+    "citation_key": "conversation:spec-q-879f36567860fb2a",
+    "name": "spec"
+   },
+   {
+    "source_ref": "beakr-source:v1:3b7f9155-3e03-42cd-b695-82bb5f38cd5a",
+    "citation_key": "conversation:review-q-879f365665a30968",
+    "name": "review"
+   },
+   {
+    "source_ref": "beakr-source:v1:55eb3509-f554-46e6-ae4b-1ec484f2a730",
+    "citation_key": "conversation:vendor-q-879f36562b368ed5",
+    "name": "vendor"
+   }
+  ],
+  "next_calls": [
+   {
+    "tool": "knowledge_base",
+    "command": "cat",
+    "arguments": {
+     "row": "5a37b0c5:831addb56c"
+    },
+    "why": "Open one line with its evidence."
+   }
+  ]
+ },
+ "cat_row": {
+  "content": [
+   {
+    "type": "text",
+    "text": "[5a37b0c5:831addb56c] Rotor MX (topic) › Facts  [section_id=sec_facts; line 11 of 17; revision 3]\n  Attribute: Maximum speed\n  Value: 12,000 rpm\n  When: 2026-05\n  Evidence: (spec)\n  Happened: 2026-05 · Documented: not known · Added to Beakr: 2026-12-28 22:08:59 UTC · Status: current · Given by: written by an agent: Alice, session run-1\n  why [5a37b0c5:74d9f0ba35] from (review): The old rotor cracked at 15,000 rpm · written by an agent: Alice, session run-1\n  why [5a37b0c5:712a512b82] from (vendor): The vendor limits it · written by an agent: Alice, session run-1"
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "success",
+   "error_code": null,
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  },
+  "coverage": {
+   "command": "cat",
+   "status": "success",
+   "scope": {
+    "all_readable": true,
+    "project_ids": []
+   },
+   "returned": 1,
+   "total": null,
+   "limit": null,
+   "offset": null,
+   "next_offset": null,
+   "complete": true
+  },
+  "next": [],
+  "sources": [
+   {
+    "source_ref": "beakr-source:v1:ef995e5b-a894-4590-9374-11506c3ba6b9",
+    "citation_key": "conversation:spec-q-879f36567860fb2a",
+    "name": "spec",
+    "source_kind": "conversation",
+    "evidence": {
+     "excerpt": "The maximum speed is 12,000 rpm",
+     "excerpt_kind": "person",
+     "by_agent": true
+    },
+    "filed_by": {
+     "user_name": "Alice",
+     "session": "run-1",
+     "text": "Alice, session run-1"
+    }
+   },
+   {
+    "source_ref": "beakr-source:v1:3b7f9155-3e03-42cd-b695-82bb5f38cd5a",
+    "citation_key": "conversation:review-q-879f365665a30968",
+    "name": "review",
+    "source_kind": "conversation",
+    "evidence": {
+     "excerpt": "It cracked at 15,000 rpm, so we lowered it",
+     "excerpt_kind": "person",
+     "by_agent": true
+    },
+    "filed_by": {
+     "user_name": "Alice",
+     "session": "run-1",
+     "text": "Alice, session run-1"
+    }
+   },
+   {
+    "source_ref": "beakr-source:v1:55eb3509-f554-46e6-ae4b-1ec484f2a730",
+    "citation_key": "conversation:vendor-q-879f36562b368ed5",
+    "name": "vendor",
+    "source_kind": "conversation",
+    "evidence": {
+     "excerpt": "we limit it to 12,000",
+     "excerpt_kind": "person",
+     "by_agent": true
+    },
+    "filed_by": {
+     "user_name": "Alice",
+     "session": "run-1",
+     "text": "Alice, session run-1"
+    }
+   }
+  ],
+  "next_calls": []
+ },
+ "rows": {
+  "content": [
+   {
+    "type": "text",
+    "text": "3 row(s) from 1 card(s) (table=facts; ordered by entity). Showing 1-3.\n\n| entity | entity_type | attribute | value | when | added (UTC) | given by | status | sources | cite |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Rotor MX | topic | Maximum speed | 12,000 rpm | 2026-05 | 2026-12-28 22:08 |  | current; why [5a37b0c5:74d9f0ba35]: The old rotor cracked at 15,000 rpm · written by an agent: Alice, session run-1; why [5a37b0c5:712a512b82]: The vendor limits it · written by an agent: Alice, session run-1 | 1 | (Rotor MX › Facts) |\n| Rotor MX | topic | Why — Maximum speed | The old rotor cracked at 15,000 rpm | 2026-05 | 2026-12-28 22:08 | written by an agent: Alice, session run-1 | explains [5a37b0c5:831addb56c] Maximum speed: 12,000 rpm (2026-05) | 1 | (Rotor MX › Facts) |\n| Rotor MX | topic | Why — Maximum speed | The vendor limits it |  | 2026-12-28 22:09 | written by an agent: Alice, session run-1 | explains [5a37b0c5:831addb56c] Maximum speed: 12,000 rpm (2026-05) | 1 | (Rotor MX › Facts) |"
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "success",
+   "error_code": null,
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  },
+  "coverage": {
+   "command": "rows",
+   "status": "success",
+   "scope": {
+    "all_readable": true,
+    "project_ids": []
+   },
+   "returned": 3,
+   "total": 3,
+   "limit": 100,
+   "offset": 0,
+   "next_offset": null,
+   "complete": true
+  },
+  "next": [
+   "Cite a row with the reference after it (memo.pdf › p. 7); open its card with cat {page} and follow its children to the documents that prove it.",
+   "Narrow with entity, attribute or page_type (to {page} for connections that point at a page), or set current_only for facts."
+  ],
+  "sources": [
+   {
+    "source_ref": "beakr-source:v1:wiki:5a37b0c5-e061-4f11-b09d-3d9d0fbd6ab5#sec_facts",
+    "citation_key": "wiki:5a37b0c5-e061-4f11-b09d-3d9d0fbd6ab5-s7f373c78",
+    "name": "Rotor MX › Facts",
+    "source_kind": "wiki",
+    "section": {
+     "title": "Facts"
+    }
+   }
+  ],
+  "next_calls": [
+   {
+    "tool": "knowledge_base",
+    "command": "cat",
+    "arguments": {
+     "page": "<page>"
+    },
+    "why": "Open a row's card."
+   }
+  ]
+ },
+ "gone": {
+  "content": [
+   {
+    "type": "text",
+    "text": "`row` 5a37b0c5:0000000000: no row here now. It was edited or removed since, or never was one. Search again for it. Nothing was written."
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "error",
+   "error_code": "invalid_arguments",
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  }
+ },
+ "old_server": {
+  "content": [
+   {
+    "type": "text",
+    "text": "add_fact does not take `why`. Nothing was written and no proposal was staged: a field the action does not take would have been ignored, and the reply would not have said so. knowledge_base_write action='help' lists each action's fields."
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "error",
+   "error_code": "unknown_argument",
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  }
+ },
+ "reviews": {
+  "dated": {
+   "conflict": {
+    "proposal_id": "225ea311-5c85-4095-a566-42c818dd8d29",
+    "page_id": "835f1be0-5819-4e34-a823-0b804507b254",
+    "page_title": "Oven 45d8d5",
+    "section_id": "sec_facts",
+    "anchor": "section",
+    "section_kind": "card_table",
+    "section_title": "",
+    "section_content": "<!-- sec:sec_facts -->\n## Facts\n\n| Attribute | Value | When | Evidence |\n| --- | --- | --- | --- |\n| Temperature | 180 C | 2026-11-05 | {{artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9}} |\n| Room | 4 | 2026-11-05 | {{artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9}} |\n",
+    "reason": "\"Oven 45d8d5\" and \"Oven 45d8d5 decision\" state different values for one thing: Temperature is 180 C, and Chosen temperature is 165 C. Decide which holds.",
+    "agent_reasoning": "Raised by the row review after a reorg. These rows were each written from their own source, and no compile settled them together. No card was changed; every row listed is marked disputed until this is decided.\n\n1. [[Oven 45d8d5]] (Facts): Temperature | 180 C | When: 2026-11-05 | Source: \"Note\"\n2. [[Oven 45d8d5 decision]] (Facts): Chosen temperature | 165 C | When: 2026-12-08 | Source: \"Note\"\n\nWhy they were paired: the sources say so\n\nDecide which value holds, or that more than one does under different conditions. Then correct the cards that are wrong, or record on each card what its source says.",
+    "flagged_revision": 1,
+    "current_revision": 1,
+    "is_stale": false,
+    "conflict_kind": "review",
+    "kind": "ambiguity",
+    "sources": [
+     {
+      "source_ref": "beakr-source:v1:e6093310-87cb-4b26-9c45-e7433058a99d",
+      "key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_type": "artifact",
+      "source_id": "fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_title": "",
+      "stance": "support",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:44.047740+00:00",
+      "inline": true,
+      "meta": {
+       "unresolved": true,
+       "citation_key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+       "section_body_hash": "d80bbcb4ab3d415407b35fba0d31bec4",
+       "backfilled_from_content": true
+      },
+      "fidelity": "asserted",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     },
+     {
+      "source_ref": "beakr-source:v1:1f54eae0-d20e-408d-bb19-b9dd9c462610",
+      "key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_type": "artifact",
+      "source_id": "fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_title": "Note",
+      "stance": "supports",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:44.118271+00:00",
+      "inline": true,
+      "meta": {
+       "citation_key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9"
+      },
+      "excerpt": "A temperature.",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     }
+    ],
+    "contradicting_sources": [],
+    "supporting_sources": [
+     {
+      "source_ref": "beakr-source:v1:e6093310-87cb-4b26-9c45-e7433058a99d",
+      "key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_type": "artifact",
+      "source_id": "fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_title": "",
+      "stance": "support",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:44.047740+00:00",
+      "inline": true,
+      "meta": {
+       "unresolved": true,
+       "citation_key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+       "section_body_hash": "d80bbcb4ab3d415407b35fba0d31bec4",
+       "backfilled_from_content": true
+      },
+      "fidelity": "asserted",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     },
+     {
+      "source_ref": "beakr-source:v1:1f54eae0-d20e-408d-bb19-b9dd9c462610",
+      "key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_type": "artifact",
+      "source_id": "fa2495bc-6fbf-4fe3-a714-073674d688d9",
+      "source_title": "Note",
+      "stance": "supports",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:44.118271+00:00",
+      "inline": true,
+      "meta": {
+       "citation_key": "artifact:fa2495bc-6fbf-4fe3-a714-073674d688d9"
+      },
+      "excerpt": "A temperature.",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     }
+    ],
+    "removed_values": {},
+    "choices": [
+     {
+      "outcome": "newer_replaced",
+      "right": "165 C",
+      "other": "180 C",
+      "needs_date": false,
+      "end_date_from": null,
+      "end_date_to": null,
+      "cards": [
+       {
+        "page_id": "835f1be0-5819-4e34-a823-0b804507b254",
+        "page_title": "Oven 45d8d5",
+        "kept": [],
+        "ended": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": "2026-11-05 to 2026-12-07",
+          "when_before": "2026-11-05"
+         }
+        ],
+        "removed": []
+       },
+       {
+        "page_id": "242ee282-ddba-4e18-adf4-e49963a64823",
+        "page_title": "Oven 45d8d5 decision",
+        "kept": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12-08"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       }
+      ]
+     },
+     {
+      "outcome": "both_right",
+      "right": null,
+      "other": null,
+      "needs_date": false,
+      "end_date_from": null,
+      "end_date_to": null,
+      "cards": [
+       {
+        "page_id": "835f1be0-5819-4e34-a823-0b804507b254",
+        "page_title": "Oven 45d8d5",
+        "kept": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": "2026-11-05"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       },
+       {
+        "page_id": "242ee282-ddba-4e18-adf4-e49963a64823",
+        "page_title": "Oven 45d8d5 decision",
+        "kept": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12-08"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       }
+      ]
+     },
+     {
+      "outcome": "newer_wrong",
+      "right": "180 C",
+      "other": "165 C",
+      "needs_date": false,
+      "end_date_from": null,
+      "end_date_to": null,
+      "cards": [
+       {
+        "page_id": "835f1be0-5819-4e34-a823-0b804507b254",
+        "page_title": "Oven 45d8d5",
+        "kept": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": "2026-11-05"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       },
+       {
+        "page_id": "242ee282-ddba-4e18-adf4-e49963a64823",
+        "page_title": "Oven 45d8d5 decision",
+        "kept": [],
+        "ended": [],
+        "removed": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12-08"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "choices_version": "071860ad28751ae4"
+   },
+   "drafted": {
+    "proposal_id": "225ea311-5c85-4095-a566-42c818dd8d29",
+    "section_id": "sec_facts",
+    "current_revision": 1,
+    "options": [],
+    "cached": false,
+    "no_draft_reason": "answer_with_choices",
+    "no_draft_explanation": null
+   },
+   "done": {
+    "status": "resolved",
+    "proposal_id": "225ea311-5c85-4095-a566-42c818dd8d29",
+    "updated": [
+     {
+      "page_id": "835f1be0-5819-4e34-a823-0b804507b254",
+      "page_title": "Oven 45d8d5",
+      "kept": [],
+      "ended": [
+       {
+        "field": "Temperature",
+        "value": "180 C",
+        "when": "2026-11-05 to 2026-12-07",
+        "when_before": "2026-11-05"
+       }
+      ],
+      "removed": [],
+      "revision": 2
+     },
+     {
+      "page_id": "242ee282-ddba-4e18-adf4-e49963a64823",
+      "page_title": "Oven 45d8d5 decision",
+      "kept": [
+       {
+        "field": "Chosen temperature",
+        "value": "165 C",
+        "when": "2026-12-08"
+       }
+      ],
+      "ended": [],
+      "removed": [],
+      "revision": 1
+     }
+    ],
+    "skipped": [],
+    "undo_event_id": "96020e48-882a-4a46-bd47-6a6341e3edc2"
+   },
+   "stale": [
+    409,
+    {
+     "detail": {
+      "code": "dispute_changed",
+      "message": "This dispute changed since you opened it. Nothing was changed. Look at it again before you choose."
+     },
+     "error": {
+      "code": "dispute_changed",
+      "message": "This dispute changed since you opened it. Nothing was changed. Look at it again before you choose.",
+      "fix": "Correct the request as the message says, then retry.",
+      "details": {},
+      "request_id": "a0a4d59e-e83c-45de-a03d-247bb6a2bc0d"
+     }
+    }
+   ]
+  },
+  "month": {
+   "conflict": {
+    "proposal_id": "1ea82bec-78ce-41f5-b2ef-766dedbec33b",
+    "page_id": "fc35730d-9fed-46cc-a614-2d7e1665ca7e",
+    "page_title": "Oven 609c72",
+    "section_id": "sec_facts",
+    "anchor": "section",
+    "section_kind": "card_table",
+    "section_title": "",
+    "section_content": "<!-- sec:sec_facts -->\n## Facts\n\n| Attribute | Value | When | Evidence |\n| --- | --- | --- | --- |\n| Temperature | 180 C | 2026-11-05 | {{artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f}} |\n| Room | 4 | 2026-11-05 | {{artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f}} |\n",
+    "reason": "\"Oven 609c72\" and \"Oven 609c72 decision\" state different values for one thing: Temperature is 180 C, and Chosen temperature is 165 C. Decide which holds.",
+    "agent_reasoning": "Raised by the row review after a reorg. These rows were each written from their own source, and no compile settled them together. No card was changed; every row listed is marked disputed until this is decided.\n\n1. [[Oven 609c72]] (Facts): Temperature | 180 C | When: 2026-11-05 | Source: \"Note\"\n2. [[Oven 609c72 decision]] (Facts): Chosen temperature | 165 C | When: 2026-12 | Source: \"Note\"\n\nWhy they were paired: the sources say so\n\nDecide which value holds, or that more than one does under different conditions. Then correct the cards that are wrong, or record on each card what its source says.",
+    "flagged_revision": 1,
+    "current_revision": 1,
+    "is_stale": false,
+    "conflict_kind": "review",
+    "kind": "ambiguity",
+    "sources": [
+     {
+      "source_ref": "beakr-source:v1:27603415-0e48-4cc1-8969-ed9974fdccad",
+      "key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_type": "artifact",
+      "source_id": "f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_title": "",
+      "stance": "support",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:45.942939+00:00",
+      "inline": true,
+      "meta": {
+       "unresolved": true,
+       "citation_key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+       "section_body_hash": "b1e23d35b1c5c360c8ba580e9264b765",
+       "backfilled_from_content": true
+      },
+      "fidelity": "asserted",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     },
+     {
+      "source_ref": "beakr-source:v1:332512a8-6763-4df8-8dce-9c59b5d10dd8",
+      "key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_type": "artifact",
+      "source_id": "f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_title": "Note",
+      "stance": "supports",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:46.009252+00:00",
+      "inline": true,
+      "meta": {
+       "citation_key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f"
+      },
+      "excerpt": "A temperature.",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     }
+    ],
+    "contradicting_sources": [],
+    "supporting_sources": [
+     {
+      "source_ref": "beakr-source:v1:27603415-0e48-4cc1-8969-ed9974fdccad",
+      "key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_type": "artifact",
+      "source_id": "f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_title": "",
+      "stance": "support",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:45.942939+00:00",
+      "inline": true,
+      "meta": {
+       "unresolved": true,
+       "citation_key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+       "section_body_hash": "b1e23d35b1c5c360c8ba580e9264b765",
+       "backfilled_from_content": true
+      },
+      "fidelity": "asserted",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     },
+     {
+      "source_ref": "beakr-source:v1:332512a8-6763-4df8-8dce-9c59b5d10dd8",
+      "key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_type": "artifact",
+      "source_id": "f1defdad-61be-4c0f-ac6a-4cac4aadd44f",
+      "source_title": "Note",
+      "stance": "supports",
+      "chunk_ref": null,
+      "revision": 1,
+      "created_at": "2026-12-28T21:45:46.009252+00:00",
+      "inline": true,
+      "meta": {
+       "citation_key": "artifact:f1defdad-61be-4c0f-ac6a-4cac4aadd44f"
+      },
+      "excerpt": "A temperature.",
+      "added_by": {
+       "kind": "beakr",
+       "person": null,
+       "client": null,
+       "agent": null,
+       "session": null,
+       "model": null,
+       "process": "test",
+       "accepted_by": null,
+       "auto_approved": false
+      }
+     }
+    ],
+    "removed_values": {},
+    "choices": [
+     {
+      "outcome": "newer_replaced",
+      "right": "165 C",
+      "other": "180 C",
+      "needs_date": true,
+      "end_date_from": "2026-11-05",
+      "end_date_to": "2026-12-31",
+      "cards": [
+       {
+        "page_id": "fc35730d-9fed-46cc-a614-2d7e1665ca7e",
+        "page_title": "Oven 609c72",
+        "kept": [],
+        "ended": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": null,
+          "when_before": "2026-11-05"
+         }
+        ],
+        "removed": []
+       },
+       {
+        "page_id": "3f676c95-a132-44c9-955b-1f6a2443cbb4",
+        "page_title": "Oven 609c72 decision",
+        "kept": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       }
+      ]
+     },
+     {
+      "outcome": "both_right",
+      "right": null,
+      "other": null,
+      "needs_date": false,
+      "end_date_from": null,
+      "end_date_to": null,
+      "cards": [
+       {
+        "page_id": "fc35730d-9fed-46cc-a614-2d7e1665ca7e",
+        "page_title": "Oven 609c72",
+        "kept": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": "2026-11-05"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       },
+       {
+        "page_id": "3f676c95-a132-44c9-955b-1f6a2443cbb4",
+        "page_title": "Oven 609c72 decision",
+        "kept": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       }
+      ]
+     },
+     {
+      "outcome": "newer_wrong",
+      "right": "180 C",
+      "other": "165 C",
+      "needs_date": false,
+      "end_date_from": null,
+      "end_date_to": null,
+      "cards": [
+       {
+        "page_id": "fc35730d-9fed-46cc-a614-2d7e1665ca7e",
+        "page_title": "Oven 609c72",
+        "kept": [
+         {
+          "field": "Temperature",
+          "value": "180 C",
+          "when": "2026-11-05"
+         }
+        ],
+        "ended": [],
+        "removed": []
+       },
+       {
+        "page_id": "3f676c95-a132-44c9-955b-1f6a2443cbb4",
+        "page_title": "Oven 609c72 decision",
+        "kept": [],
+        "ended": [],
+        "removed": [
+         {
+          "field": "Chosen temperature",
+          "value": "165 C",
+          "when": "2026-12"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "choices_version": "fb296ff2f6b2a47e"
+   },
+   "drafted": {
+    "proposal_id": "1ea82bec-78ce-41f5-b2ef-766dedbec33b",
+    "section_id": "sec_facts",
+    "current_revision": 1,
+    "options": [],
+    "cached": false,
+    "no_draft_reason": "answer_with_choices",
+    "no_draft_explanation": null
+   },
+   "done": {
+    "status": "resolved",
+    "proposal_id": "1ea82bec-78ce-41f5-b2ef-766dedbec33b",
+    "updated": [
+     {
+      "page_id": "fc35730d-9fed-46cc-a614-2d7e1665ca7e",
+      "page_title": "Oven 609c72",
+      "kept": [],
+      "ended": [
+       {
+        "field": "Temperature",
+        "value": "180 C",
+        "when": "2026-11-05 to 2026-12-07",
+        "when_before": "2026-11-05"
+       }
+      ],
+      "removed": [],
+      "revision": 2
+     },
+     {
+      "page_id": "3f676c95-a132-44c9-955b-1f6a2443cbb4",
+      "page_title": "Oven 609c72 decision",
+      "kept": [
+       {
+        "field": "Chosen temperature",
+        "value": "165 C",
+        "when": "2026-12"
+       }
+      ],
+      "ended": [],
+      "removed": [],
+      "revision": 1
+     }
+    ],
+    "skipped": [],
+    "undo_event_id": "cddd1832-9272-4710-b5a5-94a3c2b85612"
+   },
+   "stale": [
+    409,
+    {
+     "detail": {
+      "code": "dispute_changed",
+      "message": "This dispute changed since you opened it. Nothing was changed. Look at it again before you choose."
+     },
+     "error": {
+      "code": "dispute_changed",
+      "message": "This dispute changed since you opened it. Nothing was changed. Look at it again before you choose.",
+      "fix": "Correct the request as the message says, then retry.",
+      "details": {},
+      "request_id": "6b4cb799-e73b-4343-98fa-c45874bad481"
+     }
+    }
+   ]
+  }
+ },
+ "no_evidence": {
+  "content": [
+   {
+    "type": "text",
+    "text": "add_why needs evidence: the source that states it, in `evidence` or `citations`. Name it by its key, for example evidence=\"rag:1a2b3c4d code:64ebb5d4\", or, from an outside client, by the reference a read prints, for example evidence=\"memo.pdf › p. 7\". A card row records what a source says; a conclusion of your own goes in add_finding."
+   }
+  ],
+  "outcome": {
+   "protocol": "beakr.wiki_tool_outcome.v1",
+   "status": "error",
+   "error_code": "invalid_arguments",
+   "committed_page_ids": [],
+   "committed_revisions": {},
+   "commit_ids": []
+  }
+ }
+}

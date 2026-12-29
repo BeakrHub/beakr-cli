@@ -8,7 +8,9 @@ pinned to the page revision the person chose against:
   to ``POST .../resolve`` as the section's new text;
 - the person's own text for the flagged section: ``POST .../resolve``;
 - for a contradiction between cards' rows, one outcome on every card it lists:
-  ``POST .../resolve-cards``.
+  ``POST .../resolve-cards``;
+- for two values Beakr found in rows, often on two cards, one of the ``choices`` the
+  flag lists, with the ``choices_version`` it was read at: ``POST .../resolve-cards``.
 
 The page's revision is read before anything is drafted or applied: a page that
 changed since the person chose is refused here, so a fresh draft of the new
@@ -22,7 +24,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from beakr_cli.review_flags import find_option, is_row_option
+from beakr_cli.review_flags import CHOICES, find_option, is_row_option
 
 #: The outcomes ``resolve-cards`` takes.
 OUTCOMES = ("keep_disputed", "adopt_disputing", "both_valid")
@@ -102,10 +104,10 @@ def checked_choice(
             "Call review_options first and pass the option the user chose as option_id.",
         )
     if chosen[0] == "outcome":
-        if outcome not in OUTCOMES:
+        if outcome not in (*OUTCOMES, *CHOICES):
             raise ResolveRefused(
                 "invalid_arguments",
-                f"outcome must be one of {', '.join(OUTCOMES)}.",
+                f"outcome must be one of {', '.join((*OUTCOMES, *CHOICES))}.",
                 "Pass the outcome the user chose.",
             )
     elif not isinstance(expected_revision, int) or isinstance(expected_revision, bool):
@@ -132,6 +134,69 @@ def section_request(
         "new_section_body": section_body,
         "expected_revision": expected,
     }
+
+
+def review_changed(proposal_id: str, code: str = "dispute_changed") -> ResolveRefused:
+    return ResolveRefused(
+        code,
+        "The review or its cards changed since the user saw them, so nothing was applied.",
+        f"Call review_options(proposal_id='{proposal_id}') again and let the user choose from "
+        "what it shows now.",
+    )
+
+
+def choice_request(
+    proposal_id: str,
+    conflict: dict[str, Any],
+    outcome: str,
+    version: str | None,
+    end_date: str | None,
+) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    """One of the flag's ``choices``, the route that answers with it, and what it is sent.
+
+    Checked against the flag as it is now, so nothing is sent for a choice it no longer
+    offers, and a server from before choices is named instead of refusing an unknown word.
+    """
+    version = (version or "").strip()
+    if not version:
+        raise ResolveRefused(
+            "invalid_arguments",
+            "choices_version is required with this outcome: the version review_options printed.",
+            f"Call review_options(proposal_id='{proposal_id}') and pass its choices_version.",
+        )
+    if "choices" not in conflict:
+        raise ResolveRefused(
+            "choices_not_supported",
+            "This Beakr server cannot answer a review this way yet. Nothing was applied.",
+            "Answer it in the Beakr web app, or try again once the server is updated.",
+        )
+    if conflict.get("choices_version") != version:
+        raise review_changed(proposal_id)
+    offered = {choice.get("outcome"): choice for choice in conflict.get("choices") or []}
+    choice = offered.get(outcome)
+    if choice is None:
+        raise ResolveRefused(
+            "choice_not_offered",
+            f"This review does not offer {outcome}. It offers: {', '.join(offered) or 'nothing'}.",
+            f"Call review_options(proposal_id='{proposal_id}') to see what each one does.",
+        )
+    body: dict[str, Any] = {"outcome": outcome, "expected_version": version}
+    if choice.get("needs_date"):
+        if not end_date:
+            raise ResolveRefused(
+                "end_date_required",
+                f"{outcome} needs the last day the older value was true, from "
+                f"{choice.get('end_date_from')} to {choice.get('end_date_to')}.",
+                "Ask the user for it, and pass it as end_date (YYYY-MM-DD).",
+            )
+        body["end_date"] = end_date
+    elif end_date:
+        raise ResolveRefused(
+            "invalid_arguments",
+            f"{outcome} takes no end date here: the sources already say when, or nothing ends.",
+            "Leave end_date out.",
+        )
+    return choice, "/resolve-cards", body
 
 
 def option_request(

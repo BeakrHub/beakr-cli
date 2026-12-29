@@ -177,6 +177,7 @@ _READ_FILE = _Spec(
 _READ_FILE_REFERENCES = ("document", "artifact_id", "path", "reference")
 
 _CITED = {"evidence": "--evidence", "rationale": "--rationale"}
+_REASON = {"why": "--why", "why_evidence": "--why-evidence"}
 #: The write actions ``beakr kb`` has a command for. Any other action, or a
 #: call with an argument its command has no option for, is the write door's own
 #: command (``beakr api knowledge run-wiki-write``), which takes every field.
@@ -184,14 +185,32 @@ _WRITES: dict[str, _Spec] = {
     "add_fact": _Spec(
         "kb add-fact",
         "page",
-        options={"attribute": "--attribute", "value": "--value", "when": "--when", **_CITED},
+        options={
+            "attribute": "--attribute",
+            "value": "--value",
+            "when": "--when",
+            **_REASON,
+            **_CITED,
+        },
         needs=("attribute", "value", "rationale"),
     ),
     "add_connection": _Spec(
         "kb add-connection",
         "page",
-        options={"relation": "--relation", "to": "--to", "when": "--when", **_CITED},
+        options={
+            "relation": "--relation",
+            "to": "--to",
+            "when": "--when",
+            **_REASON,
+            **_CITED,
+        },
         needs=("relation", "to", "rationale"),
+    ),
+    "add_why": _Spec(
+        "kb add-why",
+        "row",
+        options={"why": "--why", "when": "--when", **_CITED},
+        needs=("why", "rationale"),
     ),
     "add_finding": _Spec(
         "kb add-finding",

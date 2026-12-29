@@ -33,6 +33,8 @@ _EDIT_CHARS = 300
 _ANSWER_CHARS = 220
 #: Interview answers listed at most (the newest).
 _ANSWERS_LISTED = 8
+#: The outcomes that answer a review by one of its ``choices``.
+CHOICES = ("newer_replaced", "newer_wrong", "first_right", "second_right", "both_right")
 
 
 def _short(value: Any, width: int) -> str:
@@ -203,6 +205,43 @@ def outcome_lines(proposal_id: Any, removes: dict[str, list[dict[str, Any]]]) ->
     return lines
 
 
+def choice_lines(proposal_id: Any, choices: list[dict[str, Any]], version: str | None) -> list[str]:
+    """The answers a review of two values takes, each with what it does to every row.
+
+    ``version`` names the review as shown: a card that joins it later is not changed unseen.
+    """
+    if not choices:
+        return []
+    lines = [
+        "",
+        f"Answer it with resolve_review(proposal_id='{proposal_id}', outcome='<outcome>', "
+        f"choices_version='{version}'), only after the user chooses:",
+    ]
+    for choice in choices:
+        right, other = choice.get("right"), choice.get("other")
+        about = f": {right} is right, not {other}" if right and other else ""
+        lines.append(f"- {choice['outcome']}{about}")
+        for card in choice.get("cards") or []:
+            for row in card.get("ended") or []:
+                last = f"now {row['when']}" if row.get("when") else "end_date is its last day"
+                lines.append(f"   Ends: {_card_row(card, row, 'when_before')}, {last}")
+            for row in card.get("removed") or []:
+                lines.append(f"   Deletes: {_card_row(card, row, 'when')}")
+        if choice.get("needs_date"):
+            lines.append(
+                f"   Needs end_date, from {choice.get('end_date_from')} to "
+                f"{choice.get('end_date_to')}: ask the user for it."
+            )
+    return lines
+
+
+def _card_row(card: dict[str, Any], row: dict[str, Any], when: str) -> str:
+    return (
+        f"{card.get('page_title')}, {row.get('field')}: {_short(row.get('value'), _EDIT_CHARS)} "
+        f"({row.get(when) or 'undated'})"
+    )
+
+
 def options_text(
     conflict: dict[str, Any],
     drafted: dict[str, Any],
@@ -230,6 +269,15 @@ def options_text(
     if answers:
         lines.extend(["", *answers])
     options = drafted.get("options") or []
+    if drafted.get("no_draft_reason") == "answer_with_choices":
+        choices = conflict.get("choices") or []
+        lines.extend(choice_lines(proposal_id, choices, conflict.get("choices_version")))
+        if not choices:
+            lines.append(
+                "It cannot be answered here: correct the cards it names, or dismiss it. Only "
+                "after the user chooses."
+            )
+        return "\n".join(lines)
     if not options:
         reason = drafted.get("no_draft_reason") or "no options"
         lines.append(f"No drafted options ({reason}). Resolve it with your own section text.")
@@ -273,7 +321,13 @@ def resolved_text(result: dict[str, Any]) -> str:
             head = f"Resolved review {proposal_id} on {len(updated)} card(s)."
         lines = [head]
         for card in updated:
-            lines.append(f"Updated: {card.get('page_title') or card.get('page_id')}")
+            if card.get("ended") is None:
+                lines.append(f"Updated: {card.get('page_title') or card.get('page_id')}")
+                continue
+            for row in card.get("ended") or []:
+                lines.append(f"Ended: {_card_row(card, row, 'when')}")
+            for row in card.get("removed") or []:
+                lines.append(f"Deleted: {_card_row(card, row, 'when')}")
         for card in skipped:
             name = card.get("page_title") or card.get("page_id")
             lines.append(

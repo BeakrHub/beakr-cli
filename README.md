@@ -531,6 +531,16 @@ beakr kb review interview -P Research [--kinds contradiction,ambiguity | --flags
 beakr kb review interview -P Research --for "Dana Reyes" --email dana@example.com   # prints her link once
 ```
 
+When Beakr finds two values that cannot both be right, often on two cards,
+`options` lists the answers you can give and what each does to every row. Answer
+with one of them and the version `options` printed; every card changes together,
+or none does:
+
+```bash
+beakr kb review options <flag-id>
+beakr kb review resolve <flag-id> --outcome newer_replaced --choices-version <version> [--end-date 2026-03-31]
+```
+
 ## Knowledge cards
 
 Project-map cards hold Facts, Connections and dated Findings. Knowledge reads
@@ -562,6 +572,14 @@ beakr kb add-finding "Stripe" --date 2026-10-01 --kind decision \
 beakr kb add-fact "Stripe" --attribute "account owner" --value "Ana Ruiz" \
     --cite-conversation call-with-ana --excerpt "Ana runs the Stripe account." \
     --source-title "Call with Ana" --rationale "Said on the call"
+# when a source or a person says why, keep the reason with the row (never a guess);
+# --why-evidence only when something other than the row's own evidence gives it
+beakr kb add-fact "Stripe" --attribute "contract term" --value "1 year" \
+    --evidence "{{doc:abc123}}" --why "Pricing changes next spring, per Ana Ruiz" \
+    --why-evidence "call-notes.pdf › p. 2" --rationale "From the signed order form"
+# the reason for a row already there, by the address `kb search` prints before it
+beakr kb add-why 2ea42e2f:9c41d07be2 --why "The vendor stopped offering two years" \
+    --evidence "{{doc:abc123}}" --rationale "The order form says so"
 beakr kb edit-rows "Stripe" --table facts \
     --old-row '{"attribute": "tier", "value": "Basic"}' --row '{"attribute": "tier", "value": "Pro"}' \
     --rationale "Upgraded"

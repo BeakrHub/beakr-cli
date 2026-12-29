@@ -3635,17 +3635,28 @@
    "body": {
     "fields": [
      {
-      "description": "The dispute's `version` as the card page read gave it (`disputes`). If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
+      "description": "The last day the older value was true (YYYY-MM-DD): required for a choice with `needs_date`, refused for any other.",
+      "name": "end_date",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "The dispute's `version` as the card page read gave it (`disputes`), or the `choices_version` of `GET .../conflict`. If the dispute has changed since, nothing is written and the reply is 409 dispute_changed.",
       "name": "expected_version",
       "required": false,
       "type": "string"
      },
      {
-      "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand.",
+      "description": "keep_disputed: the value the card stated stands and the disputing row is deleted; adopt_disputing: the disputing value stands and the row it disputed is deleted; both_valid: both rows stand. For a review whose `GET .../conflict` lists `choices`, the `outcome` of one of them instead.",
       "enum": [
        "keep_disputed",
        "adopt_disputing",
-       "both_valid"
+       "both_valid",
+       "newer_replaced",
+       "newer_wrong",
+       "first_right",
+       "second_right",
+       "both_right"
       ],
       "name": "outcome",
       "required": true,
@@ -4390,6 +4401,7 @@
        "merge",
        "add_fact",
        "add_connection",
+       "add_why",
        "add_finding",
        "sort_table",
        "edit_rows",
@@ -4673,6 +4685,12 @@
       "type": "string"
      },
      {
+      "description": "add_why: the address of the row it explains, as reads print it.",
+      "name": "row",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "add_*: several rows in one call, each an object with that action's fields; fields it omits (evidence, when) come from the call. edit_rows: the rows that replace old_rows (empty deletes them); evidence left out keeps theirs.",
       "name": "rows",
       "required": false,
@@ -4793,6 +4811,18 @@
      {
       "description": "When to use this page type (action=page_type).",
       "name": "when_to_use",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, when a source or a person says; saved with the row and tied to it. add_why: the reason. The reason alone, without the value; never one you guessed.",
+      "name": "why",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "What gives the `why`, when not the row's own evidence.",
+      "name": "why_evidence",
       "required": false,
       "type": "string"
      }

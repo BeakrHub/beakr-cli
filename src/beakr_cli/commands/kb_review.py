@@ -28,6 +28,7 @@ job closes flags with a reviewer key.
 
 from __future__ import annotations
 
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -55,12 +56,19 @@ from beakr_cli.project_binding import resolve_project
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.prompts import confirm_or_require_yes
 from beakr_cli.proposal_ids import resolve_proposal_id
-from beakr_cli.review_flags import decided_text, options_text, resolved_text
+from beakr_cli.review_flags import (
+    CHOICES,
+    choice_lines,
+    decided_text,
+    options_text,
+    resolved_text,
+)
 from beakr_cli.review_resolve import (
     OUTCOMES,
     PERSON_ONLY_CLI_FIX,
     PERSON_ONLY_MESSAGE,
     ResolveRefused,
+    choice_request,
     is_decided,
     option_request,
     section_request,
@@ -73,6 +81,12 @@ app = typer.Typer(help="Resolve the concerns Knowledge flagged for review.")
 _DRAFT_TIMEOUT = 170.0
 #: The last line of the shared text names the MCP tool; the CLI names its command.
 _MCP_APPLY_LINE = "Apply one with resolve_review("
+#: The same for a review answered by one of its choices, and its two lines on an end date.
+_MCP_ANSWER_LINE = "Answer it with resolve_review("
+_ENDS_ON = ", end_date is its last day"
+_NEEDS_DATE = "   Needs end_date, "
+#: The refusals that mean what the person was shown is no longer how things are.
+_STALE = frozenset({"dispute_changed", "choice_not_offered"})
 _LIST_PAGE = 200
 
 _json_opt = typer.Option(False, "--json", "-j", help="Output raw JSON.")
@@ -241,13 +255,31 @@ def _decided_lines(flag: dict) -> list[str]:
 def _options_lines(data: dict) -> list[str]:
     """The shared text, with the CLI's own way of applying an option in place of the tool's."""
     proposal_id = data.get("proposal_id")
+    conflict = data.get("flag") or {}
+    text = options_text(conflict, data, data).splitlines()
+    if data.get("no_draft_reason") == "answer_with_choices":
+        return [_choice_line(line, proposal_id, conflict.get("choices_version")) for line in text]
     lines = []
-    for line in options_text(data.get("flag") or {}, data, data).splitlines():
+    for line in text:
         if line.startswith(_MCP_APPLY_LINE):
             line = f"Apply one with `beakr kb review resolve {proposal_id} --option <number>`."
         lines.append(line)
     lines.append(f"Or write the section yourself: `beakr kb review resolve {proposal_id} --edit`.")
     return lines
+
+
+def _choice_line(line: str, proposal_id: Any, version: Any) -> str:
+    """A line of the shared text on a review's choices, with the command in place of the tool."""
+    if line.startswith(_MCP_ANSWER_LINE):
+        return (
+            f"Answer it with `beakr kb review resolve {proposal_id} --outcome <outcome> "
+            f"--choices-version {shlex.quote(str(version))}`, only after the user chooses:"
+        )
+    if line.startswith(_NEEDS_DATE):
+        return line.replace("end_date", "--end-date", 1)
+    if line.startswith("   Ends: ") and line.endswith(_ENDS_ON):
+        return line.removesuffix(_ENDS_ON) + ", --end-date is its last day"
+    return line
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +304,20 @@ def review_resolve(
         "--outcome",
         help="For a contradiction between cards' rows, settled on every card it lists: "
         + ", ".join(OUTCOMES)
+        + "; or, where `options` lists choices, one of those: "
+        + ", ".join(CHOICES)
         + ".",
+    ),
+    choices_version: str | None = typer.Option(
+        None,
+        "--choices-version",
+        help="With a choice: the version `options` printed, so nothing changes unseen.",
+    ),
+    end_date: str | None = typer.Option(
+        None,
+        "--end-date",
+        help="With a choice that `options` says needs it: the last day the older value was "
+        "true, YYYY-MM-DD.",
     ),
     revision: int | None = typer.Option(
         None,
@@ -288,6 +333,8 @@ def review_resolve(
 
     The page changes at once and the flag clears. A page that changed since the
     revision this reads (or --revision) is refused with nothing applied (exit 5).
+    A review of two values is answered with a choice and the version `options`
+    printed: every row on every card changes together, or none does.
     Where a person must accept proposals, a person, or a key with the
     proposals:accept (reviewer) permission, must apply it (exit 6 otherwise).
     """
@@ -306,12 +353,26 @@ def review_resolve(
             "Choose exactly one of --option, --edit, --body or --outcome.",
             fix=f"See the options with `beakr kb review options {proposal_id}`.",
         )
-    if outcome is not None and outcome not in OUTCOMES:
-        raise ValidationError(f"--outcome must be one of {', '.join(OUTCOMES)}.")
+    if outcome is not None and outcome not in (*OUTCOMES, *CHOICES):
+        raise ValidationError(f"--outcome must be one of {', '.join((*OUTCOMES, *CHOICES))}.")
+    by_choice = outcome in CHOICES
+    if not by_choice and (choices_version is not None or end_date is not None):
+        raise ValidationError(
+            f"--choices-version and --end-date go with a choice: {', '.join(CHOICES)}.",
+            fix=f"See what it offers with `beakr kb review options {proposal_id}`.",
+        )
+    if by_choice and not (choices_version or "").strip():
+        raise ValidationError(
+            f"--choices-version is required with {outcome}: the version `options` printed.",
+            fix=f"Run `beakr kb review options {proposal_id}`.",
+        )
     with get_sdk(timeout=_DRAFT_TIMEOUT) as sdk:
         proposal_id = _flag_id(sdk, proposal_id)
         base = _base(proposal_id)
-        if outcome is not None:
+        if by_choice:
+            path, request = _choice(sdk, proposal_id, str(outcome), choices_version, end_date)
+            confirm_or_require_yes(f"Answer review {proposal_id} with {outcome}?", yes)
+        elif outcome is not None:
             confirm_or_require_yes(f"Settle review {proposal_id} as {outcome} on every card?", yes)
             path, request = "/resolve-cards", {"outcome": outcome}
         else:
@@ -337,7 +398,8 @@ def review_resolve(
         try:
             result = sdk.request("POST", base + path, json=request) or {}
         except ConflictError as exc:
-            raise _changed(proposal_id, "The page changed since you chose.") from exc
+            what = "The review or its cards" if by_choice else "The page"
+            raise _changed(proposal_id, f"{what} changed since you chose.") from exc
         except PersonReviewRequiredError as exc:
             raise PersonReviewRequiredError(
                 PERSON_ONLY_MESSAGE,
@@ -356,6 +418,31 @@ def review_resolve(
 
 def _resolved_lines(result: dict) -> list[str]:
     return resolved_text(result).splitlines()
+
+
+def _choice(
+    sdk: Any, proposal_id: str, outcome: str, version: str | None, end_date: str | None
+) -> tuple[str, dict[str, Any]]:
+    """The review's choice as it is now, shown before it is confirmed, and where it goes."""
+    conflict = sdk.request("GET", f"{_base(proposal_id)}/conflict") or {}
+    try:
+        choice, path, request = choice_request(proposal_id, conflict, outcome, version, end_date)
+    except ResolveRefused as refused:
+        if refused.code in _STALE:
+            raise _changed(
+                proposal_id,
+                "The review or its cards changed since you chose."
+                if refused.code == "dispute_changed"
+                else refused.message,
+            ) from refused
+        fix = refused.fix.replace("pass it as end_date", "pass it as --end-date")
+        raise ValidationError(refused.message, code=refused.code, fix=fix) from refused
+    # Past the blank line and the header: what it does to each row.
+    for line in choice_lines(proposal_id, [choice], version)[2:]:
+        err_console.print(
+            _choice_line(line, proposal_id, version), markup=False, highlight=False, soft_wrap=True
+        )
+    return path, request
 
 
 def _option_choice(

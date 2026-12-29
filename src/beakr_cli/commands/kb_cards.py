@@ -17,6 +17,7 @@ from beakr_sdk.resources.knowledge import result_text
 from rich.markup import escape
 
 from beakr_cli.commands.kb import app as kb_app
+from beakr_cli.kb_reasons import plain_refusals, reason_fields
 from beakr_cli.kb_shell_hints import (
     DoorCall,
     continuation,
@@ -47,14 +48,35 @@ _scope_opt = typer.Option(
     "-s",
     help="Project id, slug or name. Defaults to the bound or default project.",
 )
-_rationale_opt = typer.Option(..., "--rationale", help="Why this change is right.")
+_rationale_opt = typer.Option(
+    ..., "--rationale", help="Why this change to Knowledge is right (for its reviewer)."
+)
+_why_opt = typer.Option(
+    None,
+    "--why",
+    help=(
+        "Why the row is so, when its source or a person says: the reason alone, without the "
+        "value. Never a guess. Name the person when it is theirs. Saved with the row and "
+        "tied to it."
+    ),
+)
+_why_evidence_opt = typer.Option(
+    None,
+    "--why-evidence",
+    help=(
+        "Leave out when the row's own evidence gives the reason too: it is then cited for it. "
+        "Otherwise what gives the reason: a {{key}} token, the reference a read prints, or a "
+        "citation as JSON. A description of the source is refused."
+    ),
+)
 _json_opt = typer.Option(False, "--json", "-j", help="Output the raw door result.")
 _evidence_opt = typer.Option(
     None,
     "--evidence",
     help=(
-        "The source: {{key}} token(s) or the reference a read prints (memo.pdf › p. 7). "
-        "Optional with --cite-conversation or --cite-record."
+        "The source: {{key}} token(s) or the reference a read prints (memo.pdf › p. 7), not a "
+        "description of it. For what was said in this conversation, use --cite-conversation "
+        "with --excerpt instead. Optional with those or --cite-record."
     ),
 )
 _conversation_opt = typer.Option(
@@ -527,22 +549,28 @@ def add_fact(
     record_id: str | None = _record_id_opt,
     excerpt: str | None = _excerpt_opt,
     source_title: str | None = _source_title_opt,
+    why: str | None = _why_opt,
+    why_evidence: str | None = _why_evidence_opt,
     rationale: str = _rationale_opt,
     scope: str | None = _scope_opt,
     json_out: bool = _json_opt,
 ) -> None:
-    """Propose one Facts row on a project-map card."""
+    """Propose one Facts row on a project-map card, and why it is so if a source says."""
+    reason = reason_fields(why, why_evidence)
     cited, citations = _cited(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
-    with get_sdk() as sdk:
-        result = sdk.knowledge.add_fact(
-            page,
+    # The SDK's add_fact and add_connection take no reason; its write() is the same call.
+    with get_sdk() as sdk, plain_refusals(bool(reason)):
+        result = sdk.knowledge.write(
+            "add_fact",
+            page=page,
             attribute=attribute,
             value=value,
             evidence=cited,
             citations=citations,
             when=when,
+            **reason,
             rationale=rationale,
             scope=(project := _scope(scope)),
         )
@@ -561,22 +589,27 @@ def add_connection(
     record_id: str | None = _record_id_opt,
     excerpt: str | None = _excerpt_opt,
     source_title: str | None = _source_title_opt,
+    why: str | None = _why_opt,
+    why_evidence: str | None = _why_evidence_opt,
     rationale: str = _rationale_opt,
     scope: str | None = _scope_opt,
     json_out: bool = _json_opt,
 ) -> None:
-    """Propose one Connections row on a project-map card."""
+    """Propose one Connections row on a project-map card, and why it is so if a source says."""
+    reason = reason_fields(why, why_evidence)
     cited, citations = _cited(
         evidence, cite_conversation, excerpt, source_title, cite_record, record_system, record_id
     )
-    with get_sdk() as sdk:
-        result = sdk.knowledge.add_connection(
-            page,
+    with get_sdk() as sdk, plain_refusals(bool(reason)):
+        result = sdk.knowledge.write(
+            "add_connection",
+            page=page,
             relation=relation,
             to=to,
             evidence=cited,
             citations=citations,
             when=when,
+            **reason,
             rationale=rationale,
             scope=(project := _scope(scope)),
         )
