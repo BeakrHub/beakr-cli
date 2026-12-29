@@ -13,11 +13,13 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
+from beakr_sdk.errors import BeakrError
 from typer.testing import CliRunner
 
 from beakr_cli import prompts, session_trace, session_upload
 from beakr_cli.main import internal_app as app
-from beakr_cli.session_trace import TraceError, read_trace, shorten
+from beakr_cli.sdk import get_sdk
+from beakr_cli.session_trace import SessionTrace, TraceError, TraceFile, read_trace, shorten
 from beakr_cli.trace_secrets import SecretRemover
 
 API = "https://api.test"
@@ -480,6 +482,10 @@ def test_a_copy_that_a_cut_would_split_is_taken_out_first(tmp_path):
     assert trace.files[0].steps[0]["cut"] and "Maple" not in trace.files[0].steps[0]["text"]
 
 
+def _text_bytes(events: list[dict]) -> int:
+    return sum(len(event["text"].encode()) for event in events)
+
+
 class Stored:
     """What the engine keeps of one session, by its rules for a batch."""
 
@@ -487,6 +493,7 @@ class Stored:
         self.files: dict[str, dict] = {}
         self.batches: list[dict] = []
         self.starts: list[dict] = []
+        self.limit = 50_000_000
         respx.post(f"{API}/v1/conversations/traces").mock(side_effect=self._start)
         respx.post(f"{API}/v1/conversations/conv-1/trace").mock(side_effect=self._add)
 
@@ -502,6 +509,11 @@ class Stored:
 
     def _add(self, request: httpx.Request) -> httpx.Response:
         batch = json.loads(request.content)
+        kept = self.files.get(batch["file"], {"events": []})["events"][: batch["start"]]
+        others = [f["events"] for key, f in self.files.items() if key != batch["file"]]
+        if sum(_text_bytes(some) for some in (*others, kept, batch["events"])) > self.limit:
+            detail = {"code": "trace_too_large", "message": "A trace holds at most 50 MB of text."}
+            return httpx.Response(413, json={"detail": detail})
         file = self.files.setdefault(batch["file"], {"events": [], "digest": None})
         assert batch["start"] <= len(file["events"])
         file["events"] = file["events"][: batch["start"]] + batch["events"]
@@ -687,3 +699,86 @@ def test_a_session_is_named_without_the_links_of_its_prompt(tmp_path, source):
     trace = read_trace(str(path), "claude-code", SecretRemover({}))
     assert "://" not in trace.title and trace.title.startswith("Check (link)")
     assert trace.files[0].steps[0]["text"] == asked
+
+
+@respx.mock
+def test_half_an_emoji_is_replaced_and_the_session_is_sent(tmp_path, at_a_terminal):
+    """Root cause: a tool that cuts its output by UTF-16 units can leave half of a surrogate pair,
+    which is valid in JSON but cannot be written as UTF-8, so measuring the session crashed."""
+    inside = '{"out": "cut \\ud83d", "password": "Maple42\\ud83dxRiver"}'
+    main = _write(
+        tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl",
+        [
+            _turn("user", "Whole \U0001f600.", promptSource="typed"),
+            _turn("assistant", [{**_call("toolu_1", {"a\ude00": "b"}), "name": "Ba\ud83dsh"}]),
+            _turn("user", [_result("toolu_1", [{"type": "text", "text": "cut here \ud83d"}])]),
+            _turn("user", [_result("toolu_2", inside)]),  # JSON inside the text, with its own
+        ],
+    )
+    helper = main.with_suffix("") / "subagents" / "agent-a1.jsonl"
+    _write(helper, [_turn("assistant", "Done.")])
+    helper.with_name("agent-a1.meta.json").write_text('{"description": "Reader \\ud83d"}')
+    stored = Stored()
+    result = _run("conversations", "upload", SESSION)
+    assert result.exit_code == 0, result.output
+    asked, call, plain, nested = stored.files["main"]["events"]
+    assert asked["text"] == "Whole \U0001f600."  # both halves are there: kept
+    assert (call["name"], call["text"]) == ("Ba\ufffdsh", '{"a\ufffd": "b"}')
+    assert plain["text"] == "cut here \ufffd"
+    assert json.loads(nested["text"]) == {
+        "out": "cut \ufffd",
+        "password": "[removed: named secret]",
+    }
+    assert {batch["title"] for batch in stored.batches} == {None, "Reader \ufffd"}
+
+
+@respx.mock
+def test_a_session_that_grows_past_the_limit_is_sent_with_its_helpers_cut_shorter(
+    tmp_path, monkeypatch, at_a_terminal
+):
+    """Root cause: the main file's new steps went first, while Beakr still counted the helpers at
+    the longer text sent before, so every try was refused with 413."""
+    main = _swarm(tmp_path)
+    stored = Stored()
+    stored.limit = 26_000
+    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", stored.limit)
+    assert _run("conversations", "upload", SESSION).exit_code == 0
+    before = {key: len(file["events"]) for key, file in stored.files.items()}
+    assert sum(_text_bytes(file["events"]) for file in stored.files.values()) > 20_000
+    stored.sent()
+    with main.open("a") as out:
+        for _ in range(8):
+            out.write(json.dumps(_turn("assistant", "More. " * 150)) + "\n")
+    result = _run("conversations", "upload", SESSION)
+    assert result.exit_code == 0, result.output
+    # The main file's old steps are not sent again; the cut helper takes the place of the old one.
+    assert stored.sent() == [("agent-quiet", 0, 3), ("main", before["main"], 8)]
+    assert len(stored.files["agent-quiet"]["events"]) == 3
+
+
+@respx.mock
+def test_a_file_that_grew_is_sent_once_another_has_shrunk():
+    """Root cause as above, when the first file sent again is itself longer than it was."""
+
+    def trace(**lengths: int) -> SessionTrace:
+        files = [
+            TraceFile(key, Path(key), steps=[{"kind": "agent", "text": letter * size, "line": 1}])
+            for key, size in lengths.items()
+            for letter in [str(size % 10)]
+        ]
+        return SessionTrace("claude-code", SESSION, "Lab", files, {})
+
+    stored = Stored()
+    stored.limit = 1_000
+    with get_sdk() as sdk:
+        session_upload.send(sdk, trace(main=101, first=202, second=603))
+        session_upload.send(sdk, trace(main=101, first=604, second=205))
+        assert {k: _text_bytes(f["events"]) for k, f in stored.files.items()} == {
+            "main": 101,
+            "first": 604,
+            "second": 205,
+        }
+        with pytest.raises(BeakrError) as refused:  # one that cannot fit is still refused
+            session_upload.send(sdk, trace(main=101, first=706, second=307))
+    assert refused.value.status == 413
+    assert _text_bytes(stored.files["second"]["events"]) == 205  # and nothing kept is lost

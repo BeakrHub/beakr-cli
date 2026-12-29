@@ -107,8 +107,27 @@ _LONGEST_PLACEHOLDER = 200
 #: What stands before ``PWD`` when the variable is the shell's own folder, not a password.
 _FOLDER_BEFORE = re.compile(r"(?:^|[^\w-]|\\[nrt])(?:OLD)?$")
 _ADDRESS = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}")
+#: Half of a character that UTF-16 writes in two parts, written as an escape in JSON or as it is.
+_HALF = re.compile("[\ud800-\udfff]")
+_MAY_HOLD_HALF = re.compile(r"\\u[dD][89a-fA-F]|[\ud800-\udfff]")
+_MAY_HOLD_HALF_BYTES = re.compile(rb"\\u[dD][89a-fA-F]|\xed[\xa0-\xbf]")
 _SHORTEST = 6  # nothing shorter can match a pattern
 _MIN_REPEATED = 8
+
+
+def load_json(raw: str | bytes) -> Any:
+    """``json.loads``, with half of a character replaced by U+FFFD.
+
+    A tool that cuts its output in the middle of an emoji leaves one half. JSON can hold it, but
+    it cannot be written as UTF-8, so nothing with it could be measured or sent.
+    """
+    value = json.loads(raw)
+    may_hold = _MAY_HOLD_HALF if isinstance(raw, str) else _MAY_HOLD_HALF_BYTES
+    if may_hold.search(raw):  # type: ignore[arg-type]
+        text = json.dumps(value, ensure_ascii=False)
+        if _HALF.search(text):
+            return json.loads(_HALF.sub("\ufffd", text))
+    return value
 
 
 def _looks_random(word: str) -> bool:
@@ -222,7 +241,7 @@ class SecretRemover:
                 return self._take("named secret")
             if value[:1] in "{[":
                 try:
-                    inner = json.loads(value)
+                    inner = load_json(value)
                 except ValueError:
                     pass
                 else:

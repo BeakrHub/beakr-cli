@@ -193,3 +193,40 @@ def test_a_session_is_never_sent_to_a_project_agreed_to_after_it_failed(
     _hook(other, lab, "--force")
     assert [start["session_id"] for start in stored.starts] == [OTHER]
     assert failed_in(lab) == []
+
+
+@respx.mock
+def test_a_session_that_crashes_the_reader_is_told_to_the_person(tmp_path, lab, monkeypatch):
+    """Root cause: only a failed send was remembered. A session whose reading failed in a way
+    nobody foresaw was a line in ~/.beakr/hooks.log, and nothing else said so."""
+    set_full(lab, True)
+
+    def broken(*_args):
+        raise UnicodeEncodeError("utf-8", "\ud83d", 0, 1, "surrogates not allowed")
+
+    monkeypatch.setattr("beakr_cli.session_upload.read_trace", broken)
+    _hook(_session(tmp_path, lab), lab, "--force")
+    assert "an unexpected problem (UnicodeEncodeError)" in failed_notice(lab)
+    assert failed_in(lab)[0]["again"]
+
+
+@respx.mock
+def test_a_hook_sends_a_session_with_half_an_emoji(tmp_path, lab):
+    set_full(lab, True)
+    path = _session(tmp_path, lab, _turn("assistant", "cut here \ud83d"))
+    stored = Stored()
+    _hook(path, lab, "--force")
+    assert [e["text"] for e in stored.files["main"]["events"]][-1] == "cut here \ufffd"
+    assert failed_notice(lab) is None
+
+
+@respx.mock
+def test_a_session_beakr_has_no_room_for_is_told_but_not_tried_again(tmp_path, lab, clock):
+    """Root cause: a 413 was tried again for 30 days, though the same session is refused again."""
+    set_full(lab, True)
+    stored = Stored()
+    stored.limit = 5
+    _hook(_session(tmp_path, lab), lab, "--force")
+    clock(10 * 86_400)
+    assert "it is too large" in failed_notice(lab)
+    assert session_retries.due(but=tmp_path) == []

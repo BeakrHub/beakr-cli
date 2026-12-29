@@ -214,7 +214,21 @@ def send(sdk: PrivateBeakr, trace: SessionTrace, *, project_id: str | None = Non
     )
     conversation = str(kept["conversation_id"])
     stored = {str(file["file"]): file for file in kept.get("files") or []}
-    new = sum(_send_file(sdk, conversation, file, stored.get(file.key)) for file in trace.files)
+    new = 0
+    # Beakr counts what it holds, so a file can be refused until another, now cut shorter, has
+    # taken the place of its longer text. It waits for the rest; one that still does not fit then
+    # never will.
+    files = trace.files
+    while files:
+        refused: list[TraceFile] = []
+        for file in files:
+            try:
+                new += _send_file(sdk, conversation, file, stored.get(file.key))
+            except BeakrError as exc:
+                if exc.status != 413 or len(refused) == len(files) - 1:
+                    raise
+                refused.append(file)
+        files = refused
     return Uploaded(
         conversation_id=conversation,
         session_id=trace.session_id,
@@ -253,6 +267,7 @@ _ELSEWHERE = (
 )
 #: The same, as the person is told it.
 _UNCHECKED = "your sign-in is for another organization, or Beakr could not be reached to check it"
+_TOO_LARGE = "it is too large"
 
 
 def upload_from_hook(
@@ -301,10 +316,11 @@ def upload_from_hook(
         except TraceError as exc:
             log_hook(f"full session not sent: {exc}")
             if isinstance(exc, TooLargeError):
-                note_failed(
-                    transcript, client, where, "it is too large", agreed=agreed, again=False
-                )
+                note_failed(transcript, client, where, _TOO_LARGE, agreed=agreed, again=False)
             return {"full_session": str(exc), "again": False}
+        except Exception as exc:
+            note_failed(transcript, client, where, reason(exc), agreed=agreed)
+            raise
         destination = agreed_destination(sdk, where)
         if destination is None or agreed_to(where) != agreed:
             log_hook(f"full session not sent: {_ELSEWHERE}")
@@ -313,6 +329,10 @@ def upload_from_hook(
             with pinned_org(sdk, destination.org):
                 sent = send(sdk, trace, project_id=destination.project_id)
         except Exception as exc:
+            if isinstance(exc, BeakrError) and exc.status == 413:
+                log_hook("full session not sent: Beakr has no room for all of it")
+                note_failed(transcript, client, where, _TOO_LARGE, agreed=agreed, again=False)
+                return {"full_session": _TOO_LARGE, "again": False}
             if not isinstance(exc, BeakrError) or exc.status != 404:
                 note_failed(transcript, client, where, reason(exc), agreed=agreed)
                 raise
