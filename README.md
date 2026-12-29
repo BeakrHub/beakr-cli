@@ -560,6 +560,8 @@ same When; `--view fields` lists the field names. Writes stage a proposal
 beakr kb rows --table facts --entity "Stripe" --current-only
 beakr kb rows --table facts --type matter --attribute "start date" --match similar
 beakr kb rows --table facts --view conflicts
+# by when it happened, by the source's own date, by when it was added to Beakr
+beakr kb rows --table connections --state ended --documented-from 2024-01-01 --added-from 2026-12-01
 # where enabled: one SELECT over every card's rows, parsed (never run as SQL)
 beakr kb query "SELECT value, COUNT(DISTINCT entity) AS cards FROM facts AS OF CURRENT_DATE WHERE entity_type = 'matter' AND field = 'Current status' GROUP BY value ORDER BY cards DESC"
 beakr kb add-fact "Stripe" --attribute "contract renewal" --value "2027-01-31" \

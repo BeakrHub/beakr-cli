@@ -36,6 +36,7 @@ _ROW_TABLES = ("facts", "connections", "findings")
 _MATCH_MODES = ("exact", "similar", "meaning")
 _ROW_VIEWS = ("values", "fields", "groups", "conflicts")
 _ROW_CHANGES = ("added", "ended", "any")
+_ROW_STATES = ("future", "started", "ended", "undated")
 _EDIT_TABLES = ("facts", "connections", "findings")
 #: The door reads here; every other command of this module stages a write.
 _READ_COMMANDS = frozenset({"rows", "query"})
@@ -338,8 +339,32 @@ def rows(
         ),
     ),
     query: str | None = typer.Option(None, "--query", "-q", help="Text filter."),
-    start: str | None = typer.Option(None, "--start", help="Start date YYYY-MM-DD."),
-    end: str | None = typer.Option(None, "--end", help="End date YYYY-MM-DD."),
+    start: str | None = typer.Option(
+        None, "--start", help="When it happened: from this date (YYYY-MM-DD)."
+    ),
+    end: str | None = typer.Option(None, "--end", help="When it happened: up to this date."),
+    documented_from: str | None = typer.Option(
+        None,
+        "--documented-from",
+        help="The source's own date: from this date. A source dated by year matches any day in it.",
+    ),
+    documented_to: str | None = typer.Option(
+        None, "--documented-to", help="The source's own date: up to this date."
+    ),
+    added_from: str | None = typer.Option(
+        None, "--added-from", help="Added to Beakr from this date or UTC time."
+    ),
+    added_to: str | None = typer.Option(
+        None, "--added-to", help="Added to Beakr up to this date or UTC time."
+    ),
+    state: str | None = typer.Option(
+        None,
+        "--state",
+        help=(
+            "By When, today: future, started (begun, no end before today), ended (its stated "
+            "end is past; not findings) or undated. For values not replaced: --current-only."
+        ),
+    ),
     current_only: bool = typer.Option(
         False,
         "--current-only",
@@ -405,6 +430,8 @@ def rows(
         _choice(view, _ROW_VIEWS, "--view")
     if change is not None:
         _choice(change, _ROW_CHANGES, "--change")
+    if state is not None:
+        _choice(state, _ROW_STATES, "--state")
     # The door's default match also takes names holding the attribute's words,
     # so --attribute Enrollment answered "Enrollment target rationale" rows
     # beside Enrollment's own (swarm 018). A field with exactly that name wins:
@@ -419,6 +446,11 @@ def rows(
         "query": query,
         "start_date": start,
         "end_date": end,
+        "documented_from": documented_from,
+        "documented_to": documented_to,
+        "added_from": added_from,
+        "added_to": added_to,
+        "state": state,
         "current_only": current_only or None,
         "as_of": as_of,
         "changed_since": changed_since,
@@ -495,7 +527,8 @@ def query(
     For what `kb rows` cannot express in one call. Write one SELECT: FROM facts,
     connections or findings; up to two JOINs on SAME_CARD(a) or TARGET_CARD(a);
     WHERE with AND/OR/NOT on entity, entity_type, field (= exact name, LIKE
-    words, ~ meaning), value, when, to, connected_to; AS OF a day or
+    words, ~ meaning), value, when, documented, added (each also IS NULL), state
+    (future, started, ended, undated), current, to, connected_to; AS OF a day or
     CURRENT_DATE; GROUP BY with COUNT, MIN, MAX, SUM, AVG; ORDER BY; LIMIT (50,
     at most 200). Beakr parses it into a structured query and never runs it as
     SQL. A JSON spec (from, where, join, group_by, aggregate, order_by, limit,
