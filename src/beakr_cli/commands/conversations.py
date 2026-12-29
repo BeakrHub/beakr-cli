@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from itertools import islice
@@ -21,6 +20,7 @@ from beakr_cli.output import console, emit, err_console, print_table, short
 from beakr_cli.project_binding import resolve_project
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
+from beakr_cli.trace_secrets import load_json
 from beakr_cli.transcripts import HEADLESS, client_summary, parse_transcript
 
 app = typer.Typer(help="List, read, import and delete imported agent conversations.")
@@ -412,7 +412,7 @@ def import_conversation(
         return
     else:
         assert file is not None
-        data = json.loads(file.read_text())
+        data = load_json(file.read_text())
         if not isinstance(data, dict) or not data.get("session_id"):
             err_console.print("--file must be a JSON object with session_id and messages.")
             raise typer.Exit(2)

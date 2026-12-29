@@ -513,7 +513,7 @@ class Stored:
         others = [f["events"] for key, f in self.files.items() if key != batch["file"]]
         if sum(_text_bytes(some) for some in (*others, kept, batch["events"])) > self.limit:
             detail = {"code": "trace_too_large", "message": "A trace holds at most 50 MB of text."}
-            return httpx.Response(413, json={"detail": detail})
+            return httpx.Response(413, json={"detail": detail, "error": detail})
         file = self.files.setdefault(batch["file"], {"events": [], "digest": None})
         assert batch["start"] <= len(file["events"])
         file["events"] = file["events"][: batch["start"]] + batch["events"]
@@ -780,5 +780,5 @@ def test_a_file_that_grew_is_sent_once_another_has_shrunk():
         }
         with pytest.raises(BeakrError) as refused:  # one that cannot fit is still refused
             session_upload.send(sdk, trace(main=101, first=706, second=307))
-    assert refused.value.status == 413
+    assert refused.value.code == "trace_too_large"
     assert _text_bytes(stored.files["second"]["events"]) == 205  # and nothing kept is lost
