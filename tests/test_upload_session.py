@@ -306,8 +306,8 @@ def test_a_session_read_twice_gives_the_same_steps(tmp_path, monkeypatch):
         ("not a time", "Claude Code session"),
     ],
 )
-def test_a_session_nobody_typed_in_is_titled_by_its_agent_and_start(tmp_path, at, title):
-    turn = _turn("user", "Read the card.", promptSource="sdk", timestamp=at)
+def test_a_session_with_no_prompt_is_titled_by_its_agent_and_start(tmp_path, at, title):
+    turn = _turn("assistant", "Ready.", timestamp=at)
     path = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", [turn])
     assert read_trace(str(path), "claude-code", SecretRemover({})).title == title
 
@@ -636,3 +636,42 @@ def test_an_organization_without_the_feature_is_told_so(tmp_path, at_a_terminal)
     respx.post(f"{API}/v1/conversations/traces").respond(404, json={"detail": "Not turned on"})
     result = _run("conversations", "upload", SESSION)
     assert result.exit_code == 1 and "not turned on" in result.output
+
+
+def test_a_session_a_script_started_is_titled_by_its_prompt_without_secrets(tmp_path):
+    """Root cause: only typed text named a session, so a swarm's were all "Claude Code session"."""
+    turns = [
+        {"type": "attachment", "attachment": {"type": "hook_context", "content": "Facts."}},
+        _turn("user", "<note>Set up.</note>", isMeta=True),
+        _turn("user", "Check rotor\n R-17. password: Maple42!x", promptSource="sdk"),
+        _turn("assistant", "It holds."),
+        _turn("user", "Now R-18.", promptSource="sdk"),
+    ]
+    path = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", turns)
+    trace = read_trace(str(path), "claude-code", SecretRemover({}))
+    assert trace.title.startswith("Check rotor R-17.") and "Maple42" not in trace.title
+    # Naming it so does not say that a person typed it.
+    assert "person" not in {step["kind"] for step in trace.files[0].steps}
+
+
+def test_a_codex_run_is_titled_by_its_prompt_not_codex_s_own_instructions(tmp_path):
+    def said(role: str, text: str) -> dict:
+        content = [{"type": "input_text", "text": text}]
+        return {
+            "type": "response_item",
+            "payload": {"type": "message", "role": role, "content": content},
+        }
+
+    meta = {"id": ROOT, "session_id": ROOT, "source": "exec", "originator": "codex_exec"}
+    path = _write(
+        tmp_path / "codex/sessions/2026/12/27" / f"rollout-2026-12-27T10-00-00-{ROOT}.jsonl",
+        [
+            {"type": "session_meta", "payload": meta},
+            said("developer", "Work in the sandbox."),
+            said("user", "# AGENTS.md instructions for /lab"),
+            said("user", "<environment_context>lab</environment_context>"),
+            said("user", "Check rotor R-17."),
+            said("assistant", "It holds."),
+        ],
+    )
+    assert read_trace(str(path), "codex", SecretRemover({})).title == "Check rotor R-17."

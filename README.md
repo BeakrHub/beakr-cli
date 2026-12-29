@@ -648,6 +648,11 @@ its helper agents are cut to what they were asked, what they did in Beakr and wh
 said last, with a note where steps are missing. A `.jsonl.zst` session needs `zstd`
 installed on Python 3.13 or older.
 
+When a hook cannot save a session (offline, refused, signed in elsewhere), the next Claude
+Code session in that repository starts by telling you, and `beakr hooks capture status`
+lists it with the reason. Later hook runs try it again for 30 days, waiting longer each
+time. `beakr conversations upload` sends it at once.
+
 `beakr setup --uninstall` removes the hooks and the Codex block along with the
 skills and MCP server.
 
