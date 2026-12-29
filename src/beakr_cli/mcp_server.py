@@ -850,7 +850,8 @@ async def knowledge_base(
                  A database over every map card's rows, each tagged with its card (entity):
                  use it first for every, how many, latest, largest and as-of questions.
                  state: future, started, ended (its stated end is past) or undated.
-                 as_of gives each card's value on a date; connected_to keeps cards linked
+                 as_of gives what was true on a date (for "in July", a day in it), when
+                 a start and end date miss what began earlier; connected_to keeps cards linked
                  to a page; order_by amount or date sorts typed values. changed_since
                  (YYYY-MM-DD) keeps rows added, or ended or replaced, since that day
                  (change: added, ended or any), each marked with how it changed.
