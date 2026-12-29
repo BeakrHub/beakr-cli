@@ -60,7 +60,12 @@ from beakr_cli.output import (
 from beakr_cli.project_binding import project_is_pinned, resolve_project
 from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.prompts import confirm_or_require_yes, confirmed
-from beakr_cli.proposal_accept import ReviewRequired, accept_reviewed, checked_hash
+from beakr_cli.proposal_accept import (
+    ReviewRequired,
+    accept_reviewed,
+    also_added_lines,
+    checked_hash,
+)
 from beakr_cli.proposal_ids import resolve_proposal_id
 from beakr_cli.proposal_view import filed_by_line, payload_lines
 from beakr_cli.research_metadata import public_research
@@ -1188,14 +1193,14 @@ def log(
         if machine_output(revisions, json_out=json_out, lines=_revision_lines):
             return
 
-        columns = ["Rev", "By", "Summary", "Date"]
+        columns = ["Rev", "By", "Changed", "Date"]
         rows = []
         for r in revisions:
             rows.append(
                 [
                     str(r.get("revision", "")),
                     revision_writer(r),
-                    (r.get("summary", "") or "")[:50],
+                    _what_changed(r)[:160],
                     r.get("created_at", "")[:16] if r.get("created_at") else "",
                 ]
             )
@@ -1215,15 +1220,23 @@ def _history_filters(**options: Any) -> dict[str, object]:
         raise typer.Exit(EXIT_USAGE) from exc
 
 
+def _what_changed(revision: dict) -> str:
+    """What a revision changed, or the card's summary where the engine does not say.
+
+    The summary is the whole card's, so it read the same on every line of a log.
+    """
+    return "; ".join(revision.get("changes") or []) or revision.get("summary") or ""
+
+
 def _revision_lines(revisions: list[dict]) -> list[str]:
-    """``rev=N<TAB>date<TAB>by=..<TAB>summary`` per revision, newest first as listed."""
+    """``rev=N<TAB>date<TAB>by=..<TAB>what changed`` per revision, newest first as listed."""
     lines = []
     for r in revisions:
         columns = [f"rev={r.get('revision', '')}", str(r.get("created_at") or "")[:16]]
         # The person and their agent, not the storage stamp (`proposal:<uuid>`).
         columns.append(f"by={cell(revision_writer(r), width=120)}")
-        if r.get("summary"):
-            columns.append(cell(r["summary"], width=200))
+        if said := _what_changed(r):
+            columns.append(cell(said, width=400))
         lines.append("\t".join(columns))
     return lines
 
@@ -1787,7 +1800,15 @@ def _accept_created_proposal(
         return
     # Bound to the proposal this command created and just showed.
     result = _accept_created(proposal)
-    console.print(f"Accepted proposal {result.get('proposal_id', proposal['id'])}.", markup=False)
+    _print_accepted(result, proposal["id"])
+
+
+def _print_accepted(result: dict, proposal_id: str) -> None:
+    for line in (
+        f"Accepted proposal {result.get('proposal_id', proposal_id)}.",
+        *also_added_lines(result),
+    ):
+        console.print(line, markup=False)
 
 
 def _accept_created(proposal: dict) -> dict:
@@ -2449,7 +2470,7 @@ def proposals_accept(
         confirm_or_require_yes(f"Accept and apply proposal {proposal_id}?", yes)
     result = _accept_bound(proposal_id, given)
     if not machine_output(result, json_out=json_out):
-        console.print(f"Accepted proposal {result.get('proposal_id', proposal_id)}.", markup=False)
+        _print_accepted(result, proposal_id)
 
 
 @proposals_app.command("dismiss")

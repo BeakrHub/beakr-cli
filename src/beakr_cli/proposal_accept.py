@@ -125,4 +125,26 @@ def accepted_text(result: dict, proposal_id: str) -> str:
     ]
     if counts:
         line += f" ({', '.join(counts)})"
-    return line + "."
+    return "\n".join([f"{line}.", *also_added_lines(result)])
+
+
+def also_added_lines(result: dict) -> list[str]:
+    """The cards others added to the project just before, to compare with the one accepted.
+
+    Two agents told of one thing at the same moment each find no card and make one.
+    An engine that does not send ``also_added`` says nothing here.
+    """
+    cards = result.get("also_added")
+    if not cards:
+        return []
+    return [
+        "",
+        "This project also got these cards in the minutes before it:",
+        *(
+            f"- {card.get('title', '')} (page {card.get('page_id', '')})"
+            + (f", from {card['from']}" if card.get("from") else "")
+            for card in cards
+        ),
+        "If one is about the same thing as yours, open it and keep one card: put what only yours "
+        "says into it, then archive yours. If they are different things, leave them.",
+    ]
