@@ -237,7 +237,7 @@ def capture(
             word = "[green]whole sessions[/green], saved for you only"
         console.print(f"Session capture for this project: {word} ({escape(str(info['binding']))})")
         for session in info["not_saved"]:
-            then = "tried again by itself" if session["again"] else "not tried again"
+            then = "tried again by itself" if session["again"] else "tried again once it changes"
             console.print(
                 f"Not saved: {session['transcript']}, because {session['why']} ({then})",
                 markup=False,

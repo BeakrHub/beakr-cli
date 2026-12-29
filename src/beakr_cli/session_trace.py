@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import IO, Any
 
-from beakr_cli.trace_secrets import SecretRemover
+from beakr_cli.trace_secrets import SecretRemover, load_json
 from beakr_cli.transcripts import (
     _CODEX_TAGGED,
     AUTHOR_HUMAN,
@@ -169,7 +169,7 @@ def _records(path: Path) -> Iterator[tuple[int, dict[str, Any]]]:
     with _open_lines(path) as handle:
         for number, raw in enumerate(handle, start=1):
             try:
-                record = json.loads(raw)
+                record = load_json(raw)
             except ValueError:
                 continue
             if isinstance(record, dict):
@@ -542,7 +542,7 @@ def _brief(steps: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
 
 def _claude_title(path: Path) -> str | None:
     try:
-        about = json.loads(path.with_suffix("").with_suffix(".meta.json").read_text())
+        about = load_json(path.with_suffix("").with_suffix(".meta.json").read_text())
     except (OSError, ValueError):
         return None
     if not isinstance(about, dict):

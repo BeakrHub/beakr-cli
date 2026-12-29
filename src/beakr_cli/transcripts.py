@@ -30,13 +30,13 @@ because a half-written transcript from a live session is normal.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from beakr_cli.trace_secrets import load_json
 from beakr_cli.transcript_activity import SessionActivity
 
 #: Longest title derived from the first user message.
@@ -134,7 +134,7 @@ def _read_lines(path: Path) -> Iterator[dict[str, Any]]:
             if not raw:
                 continue
             try:
-                item = json.loads(raw)
+                item = load_json(raw)
             except ValueError:
                 continue
             if isinstance(item, dict):

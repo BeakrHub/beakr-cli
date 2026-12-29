@@ -61,11 +61,13 @@ def note_failed(
     *,
     agreed: dict[str, Any] | None,
     again: bool = True,
+    seen: float | None = None,
 ) -> None:
     """Remember that ``transcript`` was not saved.
 
     ``agreed`` is where its repository had agreed to send it; ``again``, whether trying again
-    could help.
+    could help. When only a changed session could be saved, ``seen`` is when its file last changed
+    before it was read.
     """
     entries, now = _entries(), time.time()
     before = entries.get(str(transcript), {})
@@ -78,6 +80,7 @@ def note_failed(
         "tries": int(before.get("tries") or 0) + 1,
         "why": why,
         "again": again,
+        "seen": seen,
     }
     write_state(FAILED_FILE, entries)
 
@@ -102,21 +105,23 @@ def forget_repository(binding: Path) -> None:
         write_state(FAILED_FILE, kept)
 
 
-def _due(entry: dict[str, Any]) -> bool:
+def _due(path: str, entry: dict[str, Any]) -> bool:
     waited = time.time() - float(entry.get("at") or 0)
     doubled = FIRST_WAIT_SECONDS * 2 ** min(int(entry.get("tries") or 1) - 1, 10)
-    return bool(entry.get("again")) and waited >= min(doubled, MAX_WAIT_SECONDS)
+    if waited < min(doubled, MAX_WAIT_SECONDS):
+        return False
+    return bool(entry.get("again")) or Path(path).stat().st_mtime != entry.get("seen")
 
 
 def waiting(transcript: Path) -> bool:
     """Whether ``transcript`` failed too recently to try again after this turn."""
     entry = _entries().get(str(transcript))
-    return entry is not None and not _due(entry)
+    return entry is not None and not _due(str(transcript), entry)
 
 
 def due(*, but: Path) -> list[tuple[Path, dict[str, Any]]]:
     """The failed sessions to try now, longest untried first, other than ``but``."""
-    entries = [(p, e) for p, e in _entries().items() if p != str(but) and _due(e)]
+    entries = [(p, e) for p, e in _entries().items() if p != str(but) and _due(p, e)]
     entries.sort(key=lambda item: float(item[1].get("at") or 0))
     return [(Path(path), entry) for path, entry in entries[:RETRIES_PER_RUN]]
 
@@ -150,6 +155,6 @@ def failed_notice(cwd: str | Path | None) -> str | None:
     then = (
         "Beakr tries again by itself."
         if all(entry["again"] for entry in failed)
-        else "Not all of them can be tried again."
+        else "One that is too large is tried again once it changes."
     )
     return f"Beakr could not save {what} in full: {why}. {then} See `beakr hooks capture status`."

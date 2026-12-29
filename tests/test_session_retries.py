@@ -8,6 +8,8 @@ Every session here is made up.
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 
 import httpx
@@ -193,3 +195,111 @@ def test_a_session_is_never_sent_to_a_project_agreed_to_after_it_failed(
     _hook(other, lab, "--force")
     assert [start["session_id"] for start in stored.starts] == [OTHER]
     assert failed_in(lab) == []
+
+
+@respx.mock
+def test_a_session_that_crashes_the_reader_is_told_to_the_person(tmp_path, lab, monkeypatch):
+    """Root cause: only a failed send was remembered. A session whose reading failed in a way
+    nobody foresaw was a line in ~/.beakr/hooks.log, and nothing else said so."""
+    set_full(lab, True)
+
+    def broken(*_args):
+        raise UnicodeEncodeError("utf-8", "\ud83d", 0, 1, "surrogates not allowed")
+
+    monkeypatch.setattr("beakr_cli.session_upload.read_trace", broken)
+    _hook(_session(tmp_path, lab), lab, "--force")
+    assert "an unexpected problem (UnicodeEncodeError)" in failed_notice(lab)
+    assert failed_in(lab)[0]["again"]
+
+
+@respx.mock
+def test_a_hook_sends_a_session_with_half_an_emoji(tmp_path, lab):
+    set_full(lab, True)
+    path = _session(tmp_path, lab, _turn("assistant", "cut here \ud83d"))
+    stored = Stored()
+    _hook(path, lab, "--force")
+    assert [e["text"] for e in stored.files["main"]["events"]][-1] == "cut here \ufffd"
+    assert failed_notice(lab) is None
+
+
+@respx.mock
+def test_a_session_beakr_has_no_room_for_is_told_but_not_tried_again(tmp_path, lab, clock):
+    """Root cause: a 413 was tried again for 30 days, though the same session is refused again."""
+    set_full(lab, True)
+    stored = Stored()
+    stored.limit = 5
+    _hook(_session(tmp_path, lab), lab, "--force")
+    clock(10 * 86_400)
+    assert "it is too large" in failed_notice(lab)
+    assert session_retries.due(but=tmp_path) == []
+
+
+@respx.mock
+@pytest.mark.parametrize("by", ["its own next turn", "a hook of another session"])
+def test_a_session_too_large_is_tried_again_once_it_has_changed(tmp_path, lab, clock, by):
+    """Root cause: one marked too large was only ever sent by its own end, however it changed. A
+    session that goes on is cut harder, or compacted, and can fit."""
+    set_full(lab, True)
+    path, other = _session(tmp_path, lab), _other(tmp_path, lab)
+    stored = Stored()
+    stored.limit = 5
+    _hook(path, lab)
+    trigger = path if by == "its own next turn" else other
+    if trigger is other:
+        _hook(other, lab, "--force")  # so that later only ``path`` is left to try
+    tries = len(stored.starts)
+
+    clock(session_retries.MAX_WAIT_SECONDS + 1)
+    _hook(path, lab)  # unchanged, so refused for certain
+    assert len(stored.starts) == tries
+
+    _session(tmp_path, lab, _turn("assistant", "Anything else?"))
+    os.utime(path, (time.time() + 60, time.time() + 60))
+    stored.limit = 50_000_000
+    _hook(trigger, lab, *(["--force"] if trigger is other else []))
+    assert SESSION in [start["session_id"] for start in stored.starts[tries:]]
+    assert failed_notice(lab) is None
+
+
+@respx.mock
+def test_a_changed_session_too_large_still_waits_between_tries(tmp_path, lab, clock):
+    """Reading a large session takes minutes, and it changes with every turn."""
+    set_full(lab, True)
+    path, stored = _session(tmp_path, lab), Stored()
+    stored.limit = 5
+    _hook(path, lab)
+    os.utime(path, (time.time() + 60, time.time() + 60))
+    _hook(path, lab)
+    assert len(stored.starts) == 1
+    clock(session_retries.FIRST_WAIT_SECONDS + 1)
+    _hook(path, lab)
+    assert len(stored.starts) == 2
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        {"text": "<html><title>413 Request Entity Too Large</title></html>"},
+        {
+            "json": {
+                "detail": "Too big",
+                "error": {"code": "payload_too_large", "message": "Too big"},
+            }
+        },
+        {"text": ""},
+    ],
+)
+def test_a_413_that_is_not_the_sessions_limit_is_tried_again(tmp_path, lab, clock, refusal):
+    """Root cause: every 413 was taken for the session's own limit. A proxy or a limit on one
+    request says nothing about the session, and can be put right."""
+    set_full(lab, True)
+    path, stored = _session(tmp_path, lab), Stored()
+    adding = respx.post(f"{API}/v1/conversations/conv-1/trace")
+    adding.mock(return_value=httpx.Response(413, **refusal))
+    _hook(path, lab, "--force")
+    assert failed_in(lab)[0]["again"] and "HTTP 413" in failed_notice(lab)
+    adding.mock(side_effect=stored._add)
+    clock(session_retries.FIRST_WAIT_SECONDS + 1)
+    _hook(path, lab)  # nothing about the session changed
+    assert failed_notice(lab) is None and "main" in stored.files

@@ -25,13 +25,13 @@ Imported-session learning therefore never quotes an exported conversation.
 
 from __future__ import annotations
 
-import json
 import zipfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from beakr_cli.trace_secrets import load_json
 from beakr_cli.transcripts import (
     AUTHOR_AGENT,
     AUTHOR_UNKNOWN,
@@ -60,9 +60,9 @@ def load_conversations(path: str | Path) -> list[dict[str, Any]]:
                 names = [n for n in archive.namelist() if Path(n).name == _EXPORT_MEMBER]
                 if not names:
                     raise ChatGPTExportError(f"{path} has no {_EXPORT_MEMBER}.")
-                data = json.loads(archive.read(min(names, key=len)).decode("utf-8"))
+                data = load_json(archive.read(min(names, key=len)).decode("utf-8"))
         else:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = load_json(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         if isinstance(exc, ChatGPTExportError):
             raise
