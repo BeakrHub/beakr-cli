@@ -660,7 +660,10 @@ def add_finding(
         "as search prints it (repeat).",
     ),
     rests_on: list[str] | None = typer.Option(
-        None, "--rests-on", help="Address of a row in the same project it relied on (repeat)."
+        None,
+        "--rests-on",
+        help="Address of a saved row in the same project it was worked out from, if any (repeat). "
+        "Search prints them. A finding from a document needs only its evidence.",
     ),
     cite_conversation: str | None = _conversation_opt,
     cite_record: str | None = _record_opt,

@@ -1284,7 +1284,9 @@ async def knowledge_base_write(
                     One dated Findings bullet. kind: result|lesson|decision|question|
                     correction|hypothesis (believed, not yet tested)|failure (tried,
                     did not work). disputes and rests_on take row addresses as search
-                    prints them: the rows it says are wrong, and those it relied on.
+                    prints them: the rows it says are wrong, and each saved row
+                    it was worked out from, if any (a conclusion from a document
+                    needs only its evidence).
                     Your conclusions go here, not in Facts. evidence holds
                     the {{key}} token of each source. Each of the three takes
                     rows=[{...}, ...] to add several at once (items inherit evidence
