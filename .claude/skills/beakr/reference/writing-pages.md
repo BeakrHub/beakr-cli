@@ -89,6 +89,14 @@ When a source or a person says why a value or a connection is so, send the reaso
 - Do not add a fact named "Why" or "Rationale". `rationale` on a write is something else: it tells the reviewer why the change should be accepted, and is not kept with the row.
 - A finding says why in its own text.
 
+### A second value of the same name
+
+When a card already has values under the name you are adding, say how the new one stands to them with `other_values` on `add_fact`:
+
+- `also true`: it stands beside them (a second role, another site).
+- `replaces <address>`: it takes the place of the rows you name, by the address search prints in brackets before each (`2ea42e2f:9c41d07be2`; several separated by commas). The old value is kept and marked as replaced.
+- Leave it out when the source does not say.
+
 ### Keeping a card clean
 
 To change rows already on a card, use `edit_rows`: `old_rows` names each row as the card shows it (`{attribute, value}` or `{relation, to}`), and `rows` gives what replaces them, at the same place in the table:

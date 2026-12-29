@@ -1267,11 +1267,13 @@ async def knowledge_base_write(
       edit_section {page, section_id, new_section_body, citations?, section_meta?,
                     section_title?, after?}  PREFERRED for updating a page. Replaces one
                     section's whole body; a new section_id plus section_title adds one.
-      add_fact     {page, attribute, value, evidence, when?, why?, why_evidence?, citations?}
+      add_fact     {page, attribute, value, evidence, when?, why?, why_evidence?,
+                    other_values?, citations?}
                     One Facts row on a project-map card, merged into the live table.
                     attribute is named stably; value is the statement as the source
                     gives it, qualifiers included; when is when it happened or held
-                    (YYYY-MM-DD, YYYY-MM, YYYY-Qn or YYYY).
+                    (YYYY-MM-DD, YYYY-MM, YYYY-Qn or YYYY). other_values, when the card has
+                    values of that name: "also true", or "replaces <address of each old row>".
       add_connection {page, relation, to, evidence, when?, why?, why_evidence?, citations?}
                     One Connections row; relation is a short verb phrase carrying any
                     detail; `to` is the other page's title.
