@@ -675,3 +675,15 @@ def test_a_codex_run_is_titled_by_its_prompt_not_codex_s_own_instructions(tmp_pa
         ],
     )
     assert read_trace(str(path), "codex", SecretRemover({})).title == "Check rotor R-17."
+
+
+@pytest.mark.parametrize("source", ["typed", "sdk"])
+def test_a_session_is_named_without_the_links_of_its_prompt(tmp_path, source):
+    """Root cause: the firewall refuses a session named with a link to a numeric address, so
+    none of it was sent. The step itself keeps the link."""
+    asked = "Check http://127.0.0.1:8000/health, then (http://localhost:3000)."
+    turn = _turn("user", asked, promptSource=source)
+    path = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", [turn])
+    trace = read_trace(str(path), "claude-code", SecretRemover({}))
+    assert "://" not in trace.title and trace.title.startswith("Check (link)")
+    assert trace.files[0].steps[0]["text"] == asked
