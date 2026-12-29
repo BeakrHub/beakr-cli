@@ -84,6 +84,7 @@ _HOST_NOTE_CHARS = 2_000
 _ACCOUNT_NOTES = {"credential_org"}
 _KEY = re.compile(r"[^A-Za-z0-9._:-]+")
 _ROLLOUT = re.compile(r"rollout-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)-(.+?)\.jsonl(?:\.zst)?$")
+_LINK = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"')\]]+", re.IGNORECASE)
 
 
 class TraceError(ValueError):
@@ -569,6 +570,15 @@ def _asked(client: str, main: TraceFile) -> str | None:
     return prompts[0] if client == "claude-code" else prompts[-1]
 
 
+def _short(asked: str) -> str:
+    """A name from a prompt: one line, without its links.
+
+    A link says little in a list of sessions, and Beakr's firewall refuses a request that names a
+    session with one to this machine or to a numeric address.
+    """
+    return " ".join(_LINK.sub("(link)", asked).split())[:120]
+
+
 def _plain_title(client: str, main: TraceFile) -> str:
     """For a session with no prompt to name it by: the agent and when it began."""
     name = {"claude-code": "Claude Code", "codex": "Codex"}[client] + " session"
@@ -660,7 +670,7 @@ def read_trace(session: str, client: str, secrets: SecretRemover | None = None) 
     return SessionTrace(
         client=client,
         session_id=session_id,
-        title=" ".join(asked.split())[:120] if asked else _plain_title(client, files[0]),
+        title=_short(asked) if asked else _plain_title(client, files[0]),
         files=files,
         removed=dict(secrets.removed),
     )
