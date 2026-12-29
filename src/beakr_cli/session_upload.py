@@ -241,6 +241,8 @@ _ELSEWHERE = (
     "the organization you are signed in to is not the one you agreed to for this repository, or "
     "could not be checked"
 )
+#: The same, as the person is told it.
+_UNCHECKED = "your sign-in is for another organization, or Beakr could not be reached to check it"
 
 
 def upload_from_hook(
@@ -272,7 +274,7 @@ def upload_from_hook(
         elsewhere = {"full_session": _ELSEWHERE, "again": True}
         if agreed_destination(sdk, where) is None:
             log_hook(f"full session not sent: {_ELSEWHERE}")
-            note_failed(transcript, client, where, _ELSEWHERE)
+            note_failed(transcript, client, where, _UNCHECKED)
             return elsewhere
         try:
             trace = read_trace(str(transcript), client)
