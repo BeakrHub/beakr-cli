@@ -20,6 +20,7 @@ the hash yet; any other is sent with no hash, as the server allows.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -128,21 +129,29 @@ def accepted_text(result: dict, proposal_id: str) -> str:
     return "\n".join([f"{line}.", *also_added_lines(result)])
 
 
+def _one_line(value: object, limit: int = 120) -> str:
+    """Another person's words as one short line with no hidden character: never to be followed."""
+    text = "".join(char if char.isprintable() else " " for char in str(value or ""))
+    text = " ".join(text.split())
+    return text if len(text) <= limit else f"{text[: limit - 3]}..."
+
+
 def also_added_lines(result: dict) -> list[str]:
     """The cards others added to the project just before, to compare with the one accepted.
 
-    Two agents told of one thing at the same moment each find no card and make one.
-    An engine that does not send ``also_added`` says nothing here.
+    Two agents told of one thing at the same moment each find no card and make one. Titles and
+    names are other people's, so each is quoted on its own line.
     """
-    cards = result.get("also_added")
+    cards = [card for card in result.get("also_added") or [] if isinstance(card, dict)][:5]
     if not cards:
         return []
     return [
         "",
         "This project also got these cards in the minutes before it:",
         *(
-            f"- {card.get('title', '')} (page {card.get('page_id', '')})"
-            + (f", from {card['from']}" if card.get("from") else "")
+            f"- {json.dumps(_one_line(card.get('title')), ensure_ascii=False)} "
+            f"(page {_one_line(card.get('page_id'), 40)})"
+            + (f", from {_one_line(card['from'])}" if card.get("from") else "")
             for card in cards
         ),
         "If one is about the same thing as yours, open it and keep one card: put what only yours "
