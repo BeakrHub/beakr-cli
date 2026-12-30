@@ -67,7 +67,7 @@ from beakr_cli.proposal_accept import (
     checked_hash,
 )
 from beakr_cli.proposal_ids import resolve_proposal_id
-from beakr_cli.proposal_view import filed_by_line, payload_lines
+from beakr_cli.proposal_view import filed_by_line, payload_lines, reviewed_payload
 from beakr_cli.research_metadata import public_research
 from beakr_cli.research_modes import HAVE_HELP, MODE_HELP, WEB_HELP, researched
 from beakr_cli.revision_view import revision_writer
@@ -1778,7 +1778,8 @@ def _print_proposal(proposal: dict, *, with_payload: bool = False, raw: bool = F
         console.print(f"Moves:  {len(payload.get('reorg') or [])}")
     if with_payload and isinstance(payload, dict):
         console.print()
-        for text, style in payload_lines(payload, raw=raw):
+        shown = payload if raw else reviewed_payload(proposal)
+        for text, style in payload_lines(shown, raw=raw):
             console.print(text, style=style, markup=False, highlight=False)
         console.print()
     if proposal.get("changes_card_tables"):
@@ -2395,7 +2396,8 @@ def proposals_show(
     raw: bool = typer.Option(
         False,
         "--raw",
-        help="Page text as it is stored, with its section markers and {{citation}} tokens.",
+        help="Page text as it is stored, with its section markers and {{citation}} tokens, and "
+        "every citation.",
     ),
     json_out: bool = typer.Option(False, "--json", "-j", help="Output raw JSON."),
 ) -> None:
@@ -2422,7 +2424,8 @@ def _proposal_show_lines(proposal: dict, *, raw: bool = False) -> list[str]:
     lines = _proposal_lines([proposal])
     payload = proposal.get("payload")
     if isinstance(payload, dict):
-        lines += ["", *(text for text, _style in payload_lines(payload, raw=raw))]
+        shown = payload if raw else reviewed_payload(proposal)
+        lines += ["", *(text for text, _style in payload_lines(shown, raw=raw))]
     if proposal.get("content_hash"):
         lines += ["", f"content_hash={proposal['content_hash']}"]
     return lines
