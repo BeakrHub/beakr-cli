@@ -11,6 +11,7 @@ payload unchanged.
 from __future__ import annotations
 
 import difflib
+import json
 import re
 from typing import Any
 
@@ -292,6 +293,10 @@ def _citation_line(citation: dict[str, Any]) -> str:
     return "  - " + " · ".join(parts)
 
 
+#: What a stored citation's ``meta`` holds beside what it says.
+_FILING_META = frozenset({"section_body_hash", "filed_by", "created_by_user_id"})
+
+
 def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
     """The payload without a card table's citations that this proposal leaves as they are.
 
@@ -340,16 +345,15 @@ def _citation_key(citation: dict[str, Any]) -> Any:
 
 
 def _citation_words(citation: dict[str, Any]) -> tuple[str, ...]:
-    """What a citation is and says: its key, source, stance, quote and excerpt."""
+    """All a citation is and says, apart from who filed it and the hash of the text it is on."""
     meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
-    said = (
-        _citation_key(citation),
-        citation.get("source_id"),
-        citation.get("stance"),
-        meta.get("quote") or citation.get("quote"),
-        meta.get("excerpt") or citation.get("excerpt"),
+    kept = {name: said for name, said in meta.items() if name not in _FILING_META}
+    named = ("source_type", "source_id", "source_title", "source_ref", "stance", "quote", "excerpt")
+    return (
+        str(_citation_key(citation) or ""),
+        *(str(citation.get(name) or "") for name in named),
+        json.dumps(kept, sort_keys=True, default=str),
     )
-    return tuple(str(part or "") for part in said)
 
 
 def _citation_keys_in(value: Any) -> set[str]:
