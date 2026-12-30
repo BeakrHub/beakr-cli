@@ -129,6 +129,29 @@ def test_rows_sends_match_and_refuses_an_unknown_mode() -> None:
 
 
 @respx.mock
+def test_rows_filters_by_each_date_and_by_state() -> None:
+    route = respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=_ok())
+    filters = {
+        "documented_from": "2004",
+        "documented_to": "2005-06",
+        "added_from": "2026-12-01",
+        "added_to": "2026-12-02 09:00:00 UTC",
+        "state": "ended",
+    }
+    flags = [
+        part for name, value in filters.items() for part in (f"--{name.replace('_', '-')}", value)
+    ]
+
+    sent = CliRunner().invoke(app, ["kb", "rows", *flags])
+    refused = CliRunner().invoke(app, ["kb", "rows", "--state", "past"])
+
+    assert sent.exit_code == 0, sent.output
+    assert {name: _body(route)[name] for name in filters} == filters
+    assert refused.exit_code == 2 and "future, started, ended, undated" in refused.output
+    assert route.call_count == 1
+
+
+@respx.mock
 def test_rows_scope_defaults_to_the_bound_project(monkeypatch) -> None:
     monkeypatch.setenv("BEAKR_PROJECT_ID", "proj-1")
     route = respx.post(f"{API}/v1/knowledge/wiki/command").mock(return_value=_ok())

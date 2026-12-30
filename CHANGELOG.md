@@ -255,6 +255,9 @@ Each release lists the public API changes it supports, taken from the API change
   with the row and tied to it, and reads print it beside the row.
 - `beakr kb add-why`: new. The reason for a row already on a card, named by the address
   `beakr kb search` prints before it.
+- `beakr kb rows` filters by each of a row's dates and by where it stands today:
+  `--documented-from`, `--documented-to`, `--added-from`, `--added-to` and
+  `--state future|started|ended|undated`. `--start` and `--end` are still when it happened.
 - `beakr kb review options` lists the answers to a review of two values, with what each one ends
   or deletes on every card, and `beakr kb review resolve --outcome` takes them, with
   `--choices-version` and, where needed, `--end-date`. The `resolve_review` tool of `beakr mcp`

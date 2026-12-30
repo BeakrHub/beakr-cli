@@ -843,12 +843,15 @@ async def knowledge_base(
       links      {page}  Backlinks.     references {page}  Links plus prose mentions.
       timeline   {timeline_query?, start_date?, end_date?, include_content?, include_approx?}
       rows       {table: facts|connections|findings, page_type?, entity?, to?, connected_to?,
-                  attribute?, match?, query?, start_date?, end_date?, current_only?, as_of?,
+                  attribute?, match?, query?, start_date?, end_date?, documented_from|to?,
+                  added_from|to?, state?, current_only?, as_of?,
                   changed_since?, change?, order_by?, descending?, group_by?, limit?,
                   offset?, include_evidence?}
                  A database over every map card's rows, each tagged with its card (entity):
                  use it first for every, how many, latest, largest and as-of questions.
-                 as_of gives each card's value on a date; connected_to keeps cards linked
+                 state: future, started, ended (its stated end is past) or undated.
+                 as_of gives what was true on a date (for "in July", a day in it), when
+                 a start and end date miss what began earlier; connected_to keeps cards linked
                  to a page; order_by amount or date sorts typed values. changed_since
                  (YYYY-MM-DD) keeps rows added, or ended or replaced, since that day
                  (change: added, ended or any), each marked with how it changed.
