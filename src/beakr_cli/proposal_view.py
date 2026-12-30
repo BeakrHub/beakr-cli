@@ -293,35 +293,50 @@ def _citation_line(citation: dict[str, Any]) -> str:
 
 
 def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
-    """The payload with a card table's citations cut to those of the rows that change.
+    """The payload without a card table's citations that this proposal leaves as they are.
 
     ROOT CAUSE (2026-12-30): a one-row save carries its whole table, so its summary listed
     every citation of the table. An agent took them for rows it had not asked for, and would
-    not accept its own save. A section whose row changes are not fully known keeps them all.
+    not accept its own save. One is left out only when it is on the card already and no changed
+    row names it, and the summary says how many were. A section whose row changes are not fully
+    known keeps them all.
     """
     payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    if data.get("table_changes_complete") is not True:
+        return payload
     changes: dict[Any, set[str]] = {}
-    if data.get("table_changes_complete") is True:
-        for change in data.get("table_changes") or []:
-            if isinstance(change, dict) and change.get("complete") is True:
-                named = changes.setdefault(change.get("section_id"), set())
-                named.update(_citation_keys_in(change))
-    sections = [
-        {
-            **section,
-            "citations": [
-                citation
-                for citation in section.get("citations") or []
-                if isinstance(citation, dict)
-                and (citation.get("key") or (citation.get("meta") or {}).get("citation_key"))
-                in changes[section.get("id")]
-            ],
-        }
-        if section.get("id") in changes
-        else section
-        for section in _proposed_sections(payload)
-    ]
-    return {**payload, "sections": sections} if sections else payload
+    for change in data.get("table_changes") or []:
+        if isinstance(change, dict) and change.get("complete") is True:
+            named = changes.setdefault(change.get("section_id"), set())
+            named.update(_citation_keys_in(change))
+    on_card = {
+        (item.get("section_id"), _citation_key(item))
+        for item in data.get("page_citations") or []
+        if isinstance(item, dict)
+    }
+    sections, left_out = [], 0
+    for section in _proposed_sections(payload):
+        ident, cited = section.get("id"), section.get("citations") or []
+        if ident in changes:
+            shown = [
+                item
+                for item in cited
+                if not isinstance(item, dict)
+                or not _citation_key(item)
+                or _citation_key(item) in changes[ident]
+                or (ident, _citation_key(item)) not in on_card
+            ]
+            left_out += len(cited) - len(shown)
+            section = {**section, "citations": shown}
+        sections.append(section)
+    if not left_out:
+        return payload
+    return {**payload, "sections": sections, "citations_left_out": left_out}
+
+
+def _citation_key(citation: dict[str, Any]) -> Any:
+    meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
+    return citation.get("key") or meta.get("citation_key")
 
 
 def _citation_keys_in(value: Any) -> set[str]:
@@ -367,4 +382,8 @@ def proposal_summary_lines(payload: dict[str, Any]) -> list[str]:
     if citations:
         lines.append(f"Citations ({len(citations)}):")
         lines.extend(_citation_line(citation) for citation in citations)
+    if left_out := payload.get("citations_left_out"):
+        lines.append(
+            f"Citations of rows this does not change: {left_out}, not listed (raw=true has them)."
+        )
     return lines

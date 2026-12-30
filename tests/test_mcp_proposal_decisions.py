@@ -313,7 +313,18 @@ async def test_a_one_row_save_lists_only_that_rows_citations(known: bool, count:
             **proposal,
             "table_changes": [{**change, "complete": known}],
             "table_changes_complete": known,
+            "page_citations": [{"section_id": "sec_facts", "key": "c:old"}],
         }
     )
     assert f"Citations ({count}):" in text and "Words of c:new." in text
     assert ("Words of c:old." in text) is not known
+    assert ("Citations of rows this does not change: 1, not listed" in text) is known
+
+
+@pytest.mark.asyncio
+async def test_a_citation_the_save_adds_is_always_listed() -> None:
+    proposal = _proposal()
+    [section] = proposal["payload"]["sections"]
+    change = {"section_id": section["id"], "complete": True, "added": []}
+    text = await _show({**proposal, "table_changes": [change], "table_changes_complete": True})
+    assert "Citations (1):" in text and "not listed" not in text
