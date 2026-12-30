@@ -231,6 +231,20 @@ def test_files_download_into_a_new_directory_keeps_the_trailing_slash(tmp_path, 
     assert (tmp_path / "newdir" / "report.pdf").read_bytes() == b"%PDF-1.7"
 
 
+@pytest.mark.parametrize("reason", ["It repeats the station log, " * 10 + "word for word.", None])
+@respx.mock
+def test_files_show_says_why_knowledge_took_nothing_from_a_skipped_file(reason):
+    # Root cause: `files show` printed only "skipped", though the build stores why.
+    file = {"id": "a1", "title": "Doc", "knowledge_status": "skipped"}
+    respx.get(f"{API}/v1/artifacts/a1").respond(json={**file, "knowledge_skip_reason": reason})
+
+    result = CliRunner().invoke(app, ["files", "show", "a1"])
+
+    assert result.exit_code == 0, result.output
+    assert ("knowledge_skip_reason=" in result.stdout) is bool(reason)
+    assert (reason or "") in result.stdout
+
+
 @respx.mock
 def test_files_show_not_found_exits_4():
     respx.get(f"{API}/v1/artifacts/missing").respond(404, json={"detail": "Not found"})

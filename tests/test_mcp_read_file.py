@@ -302,3 +302,15 @@ async def test_the_transcript_records_the_file_and_version_read():
     session.call("c1", "mcp__beakr__read_file", {"artifact_id": TOKEN})
     session.result("c1", [{"type": "text", "text": text}])
     assert session.sources_read() == [{"document_id": FILE_ID, "version_id": VERSION}]
+
+
+@respx.mock
+async def test_a_file_knowledge_skipped_says_why_with_its_first_part_only():
+    # Root cause: the build stores why it took nothing from a file, and no read said it.
+    reason = "The mail forwards the station log, which is already in Knowledge."
+    respx.post(READ).respond(json=_window(knowledge_skip_reason=reason))
+    line = f"Nothing from this file is in Knowledge: {reason}"
+    assert line in await _read({"artifact_id": FILE_ID})
+
+    respx.post(READ).respond(json=_window(knowledge_skip_reason=reason, start=12, end=24))
+    assert line not in await _read({"artifact_id": FILE_ID, "offset": 12})
