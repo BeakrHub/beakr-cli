@@ -555,6 +555,22 @@ def test_the_stdio_tool_says_the_resolved_row_cites_the_answer() -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize("through", ["tool", "command"])
+def test_resolve_says_when_the_value_turned_down_is_not_known(through: str) -> None:
+    respx.get(f"{BASE}/conflict").respond(200, json=CONFLICT)
+    respx.post(f"{BASE}/resolutions").respond(200, json=_drafted())
+    note = "Beakr could not tell which of the values in question it turned down."
+    respx.post(f"{BASE}/resolve-rows").respond(200, json={**RESOLVED, "note": note})
+    if through == "tool":
+        text = _tool("resolve_review", proposal_id=FLAG, option_id="B", expected_revision=3)
+    else:
+        result = _invoke("kb", "review", "resolve", FLAG, "--option", "B", "--yes", mode="compact")
+        assert result.exit_code == 0, result.output
+        text = result.stdout.strip()
+    assert text.endswith(f"the page is now at revision 4. {note}")
+
+
+@respx.mock
 def test_piped_resolve_says_the_section_revision_and_the_answer_it_cites() -> None:
     # ROOT CAUSE (sandbox sweep, 2026-11-26): piped, resolve printed only
     # "<id>  status=resolved" (the generic compact line), so an agent never read
