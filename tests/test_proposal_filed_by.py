@@ -142,3 +142,38 @@ def test_a_proposal_without_filed_by_prints_no_filer_line() -> None:
     from beakr_cli.proposal_view import filed_by_line
 
     assert filed_by_line({"id": PROPOSAL_ID}) is None
+
+
+def test_a_one_row_save_shows_only_that_rows_citations() -> None:
+    # A one-row save carries its whole table, and the command printed every citation of it.
+    # The table still names the sources whose citations are left out.
+    cited = [
+        {"key": f"c:{name}", "source_title": f"{name} memo", "meta": {"quote": f"Words of {name}."}}
+        for name in ("new", "old")
+    ]
+    body = "| Alarm | on | | {{c:new}} |\n| Lamp | red | | {{c:old}} |"
+    section = {"id": "sec_facts", "body": body, "citations": cited}
+    row = {"field": "Alarm", "citations": [{"citation_key": "c:new"}]}
+    change = {"section_id": "sec_facts", "added": [row], "removed": [], "changed": []}
+    proposal = {
+        **PROPOSAL,
+        "payload": {"sections": [section]},
+        "table_changes": [{**change, "complete": True}],
+        "table_changes_complete": True,
+        "page_citations": [{"section_id": "sec_facts", **cited[1]}],
+    }
+
+    def shown(*more: str) -> str:
+        with respx.mock:
+            respx.get(f"{PROPOSALS}/{PROPOSAL_ID}").mock(
+                return_value=httpx.Response(200, json=proposal)
+            )
+            result = runner.invoke(app, ["kb", "proposals", "show", PROPOSAL_ID, *more])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    text = shown()
+    assert "Words of new." in text and "Words of old." not in text
+    assert "(old memo)" in text and "{{c:old}}" not in text
+    assert "Citations of rows this does not change: 1, not listed (--raw has them)" in text
+    assert "Words of old." in shown("--raw") and "Words of old." in shown("--json")

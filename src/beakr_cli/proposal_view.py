@@ -339,6 +339,20 @@ def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
     return {**payload, "sections": sections, "citations_left_out": left_out}
 
 
+def reviewed_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """The payload ``kb proposals show`` prints: only the citations its changed rows name.
+
+    The page text is made readable first, since it takes each source's title from the
+    citations, those left out included.
+    """
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    shown = changed_rows_citations_only({**data, "payload": readable_payload(payload)})
+    left_out = shown.pop("citations_left_out", 0) if shown is not payload else 0
+    if left_out:
+        shown["citations_of_rows_this_does_not_change"] = f"{left_out}, not listed (--raw has them)"
+    return shown
+
+
 def _citation_key(citation: dict[str, Any]) -> Any:
     meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
     return citation.get("key") or meta.get("citation_key")
