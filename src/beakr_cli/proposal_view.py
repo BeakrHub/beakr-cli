@@ -292,6 +292,49 @@ def _citation_line(citation: dict[str, Any]) -> str:
     return "  - " + " · ".join(parts)
 
 
+def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
+    """The payload with a card table's citations cut to those of the rows that change.
+
+    ROOT CAUSE (2026-12-30): a one-row save carries its whole table, so its summary listed
+    every citation of the table. An agent took them for rows it had not asked for, and would
+    not accept its own save. A section whose row changes are not fully known keeps them all.
+    """
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    changes: dict[Any, set[str]] = {}
+    if data.get("table_changes_complete") is True:
+        for change in data.get("table_changes") or []:
+            if isinstance(change, dict) and change.get("complete") is True:
+                named = changes.setdefault(change.get("section_id"), set())
+                named.update(_citation_keys_in(change))
+    sections = [
+        {
+            **section,
+            "citations": [
+                citation
+                for citation in section.get("citations") or []
+                if isinstance(citation, dict)
+                and (citation.get("key") or (citation.get("meta") or {}).get("citation_key"))
+                in changes[section.get("id")]
+            ],
+        }
+        if section.get("id") in changes
+        else section
+        for section in _proposed_sections(payload)
+    ]
+    return {**payload, "sections": sections} if sections else payload
+
+
+def _citation_keys_in(value: Any) -> set[str]:
+    """Every ``citation_key`` named anywhere in a table's row changes."""
+    if isinstance(value, dict):
+        own = value.get("citation_key")
+        found = {own} if isinstance(own, str) else set()
+        return found.union(*(_citation_keys_in(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_citation_keys_in(item) for item in value))
+    return set()
+
+
 def proposal_summary_lines(payload: dict[str, Any]) -> list[str]:
     """What a proposal changes, without its payload: sections, then one line per citation.
 

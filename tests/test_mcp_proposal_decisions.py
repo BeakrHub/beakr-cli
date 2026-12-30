@@ -288,3 +288,32 @@ def test_the_approval_state_line_is_not_repeated_after_the_engines_own() -> None
     engine_text = "Proposed.\nApproval state: pending. It waits for someone to accept it."
     assert approval_state_line("pending", engine_text) == ""
     assert approval_state_line("pending", "Proposed.").startswith("approval_state: pending")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("known", "count"), [(True, 1), (False, 2)])
+async def test_a_one_row_save_lists_only_that_rows_citations(known: bool, count: int) -> None:
+    # A one-row save carries its whole table: an agent took the other rows' citations for rows
+    # it had not asked for, and would not accept its own save.
+    proposal = _proposal()
+    proposal["payload"]["sections"] = [
+        {
+            "id": "sec_facts",
+            "title": "Facts",
+            "citations": [
+                {"key": key, "stance": "support", "meta": {"quote": f"Words of {key}."}}
+                for key in ("c:new", "c:old")
+            ],
+        }
+    ]
+    row = {"field": "Alarm", "citations": [{"citation_key": "c:new"}]}
+    change = {"section_id": "sec_facts", "added": [row], "removed": [], "changed": []}
+    text = await _show(
+        {
+            **proposal,
+            "table_changes": [{**change, "complete": known}],
+            "table_changes_complete": known,
+        }
+    )
+    assert f"Citations ({count}):" in text and "Words of c:new." in text
+    assert ("Words of c:old." in text) is not known
