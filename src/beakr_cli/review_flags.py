@@ -177,6 +177,15 @@ def decided_text(flag: dict[str, Any]) -> str:
     joined = (flag.get("payload") or {}).get("resolved_with") or {}
     if joined.get("proposal_id"):
         lines.append(f"Closed with review flag {joined['proposal_id']}, about the same dispute.")
+    if closed := (flag.get("payload") or {}).get("answered_by_compile"):
+        dropped = "no longer has" in str(closed.get("reason"))
+        lines.append(
+            "Beakr closed it while reading a new version of the file, which no longer has the other "
+            "value. No person decided it."
+            if dropped
+            else "Beakr raised it while reading a file and answered it itself in the same read: the "
+            "card says which value replaced the other. No person decided it."
+        )
     lines.extend(answer_lines(flag))
     return "\n".join(lines)
 
@@ -350,6 +359,5 @@ def resolved_text(result: dict[str, Any]) -> str:
             f" ({files})." if files else "."
         )
     if note := result.get("note"):
-        # The change is made, but Beakr cannot tell which of the values it turned down.
         text += f" {note}"
     return text
