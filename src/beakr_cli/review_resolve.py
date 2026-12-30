@@ -24,10 +24,20 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from beakr_cli.review_flags import CHOICES, find_option, is_row_option
+from beakr_cli.review_flags import find_option, is_row_option
 
-#: The outcomes ``resolve-cards`` takes.
+#: The outcomes for a review that lists no ``choices``.
 OUTCOMES = ("keep_disputed", "adopt_disputing", "both_valid")
+
+
+def is_choice(outcome: str | None) -> bool:
+    """Whether an outcome is one of a review's own ``choices``.
+
+    Which ones there are is the server's to say: ``choice_request`` checks the outcome against
+    those the review lists.
+    """
+    return bool(outcome) and outcome not in OUTCOMES
+
 
 _UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
 
@@ -103,14 +113,8 @@ def checked_choice(
             "Pass exactly one of option_id, section_body or outcome.",
             "Call review_options first and pass the option the user chose as option_id.",
         )
-    if chosen[0] == "outcome":
-        if outcome not in (*OUTCOMES, *CHOICES):
-            raise ResolveRefused(
-                "invalid_arguments",
-                f"outcome must be one of {', '.join((*OUTCOMES, *CHOICES))}.",
-                "Pass the outcome the user chose.",
-            )
-    elif not isinstance(expected_revision, int) or isinstance(expected_revision, bool):
+    revised = isinstance(expected_revision, int) and not isinstance(expected_revision, bool)
+    if chosen[0] != "outcome" and not revised:
         raise ResolveRefused(
             "invalid_arguments",
             "expected_revision is required: the page revision review_options printed.",

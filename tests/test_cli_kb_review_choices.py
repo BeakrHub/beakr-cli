@@ -108,6 +108,25 @@ def test_nothing_is_sent_for_a_review_that_changed_or_an_answer_it_does_not_offe
 
 
 @respx.mock
+def test_any_outcome_the_review_lists_can_be_chosen() -> None:
+    """ROOT CAUSE (30 Dec 2026): a fixed list left a third value out."""
+    review = Review("dated")
+    first = review.conflict["choices"][0]
+    review.conflict["choices"].append({**first, "outcome": "third_right", "needs_date": False})
+    sent = review.serve()
+    result = review.resolve("third_right")
+    assert result.exit_code == 0, result.output
+    assert _sent(sent)["outcome"] == "third_right"
+    _tool(
+        "resolve_review",
+        proposal_id=review.id,
+        outcome="third_right",
+        choices_version=review.version,
+    )
+    assert len(sent.calls) == 2
+
+
+@respx.mock
 def test_a_change_between_the_check_and_the_answer_is_told_the_same() -> None:
     review = Review("dated")
     status, body = review.told["stale"]
