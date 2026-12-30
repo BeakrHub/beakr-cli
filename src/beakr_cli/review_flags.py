@@ -349,4 +349,7 @@ def resolved_text(result: dict[str, Any]) -> str:
         text += f" It now cites the interview answer of {names}" + (
             f" ({files})." if files else "."
         )
+    if note := result.get("note"):
+        # The change is made, but Beakr cannot tell which of the values it turned down.
+        text += f" {note}"
     return text
