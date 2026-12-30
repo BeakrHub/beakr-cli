@@ -297,9 +297,9 @@ def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
 
     ROOT CAUSE (2026-12-30): a one-row save carries its whole table, so its summary listed
     every citation of the table. An agent took them for rows it had not asked for, and would
-    not accept its own save. One is left out only when it is on the card already and no changed
-    row names it, and the summary says how many were. A section whose row changes are not fully
-    known keeps them all.
+    not accept its own save. One is left out only when it is on the card already, word for
+    word, and no changed row names it, and the summary says how many were. A section whose
+    row changes are not fully known keeps them all.
     """
     payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
     if data.get("table_changes_complete") is not True:
@@ -310,7 +310,7 @@ def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
             named = changes.setdefault(change.get("section_id"), set())
             named.update(_citation_keys_in(change))
     on_card = {
-        (item.get("section_id"), _citation_key(item))
+        (item.get("section_id"), *_citation_words(item))
         for item in data.get("page_citations") or []
         if isinstance(item, dict)
     }
@@ -324,7 +324,7 @@ def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
                 if not isinstance(item, dict)
                 or not _citation_key(item)
                 or _citation_key(item) in changes[ident]
-                or (ident, _citation_key(item)) not in on_card
+                or (ident, *_citation_words(item)) not in on_card
             ]
             left_out += len(cited) - len(shown)
             section = {**section, "citations": shown}
@@ -337,6 +337,19 @@ def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
 def _citation_key(citation: dict[str, Any]) -> Any:
     meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
     return citation.get("key") or meta.get("citation_key")
+
+
+def _citation_words(citation: dict[str, Any]) -> tuple[str, ...]:
+    """What a citation is and says: its key, source, stance, quote and excerpt."""
+    meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
+    said = (
+        _citation_key(citation),
+        citation.get("source_id"),
+        citation.get("stance"),
+        meta.get("quote") or citation.get("quote"),
+        meta.get("excerpt") or citation.get("excerpt"),
+    )
+    return tuple(str(part or "") for part in said)
 
 
 def _citation_keys_in(value: Any) -> set[str]:

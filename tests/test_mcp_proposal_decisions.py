@@ -291,8 +291,12 @@ def test_the_approval_state_line_is_not_repeated_after_the_engines_own() -> None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("known", "count"), [(True, 1), (False, 2)])
-async def test_a_one_row_save_lists_only_that_rows_citations(known: bool, count: int) -> None:
+@pytest.mark.parametrize(
+    ("known", "same", "count"), [(True, True, 1), (True, False, 2), (False, True, 2)]
+)
+async def test_a_one_row_save_lists_only_that_rows_citations(
+    known: bool, same: bool, count: int
+) -> None:
     # A one-row save carries its whole table: an agent took the other rows' citations for rows
     # it had not asked for, and would not accept its own save.
     proposal = _proposal()
@@ -313,12 +317,19 @@ async def test_a_one_row_save_lists_only_that_rows_citations(known: bool, count:
             **proposal,
             "table_changes": [{**change, "complete": known}],
             "table_changes_complete": known,
-            "page_citations": [{"section_id": "sec_facts", "key": "c:old"}],
+            "page_citations": [
+                {
+                    "section_id": "sec_facts",
+                    "key": "c:old",
+                    "stance": "support",
+                    "meta": {"quote": "Words of c:old." if same else "Older words."},
+                }
+            ],
         }
     )
     assert f"Citations ({count}):" in text and "Words of c:new." in text
-    assert ("Words of c:old." in text) is not known
-    assert ("Citations of rows this does not change: 1, not listed" in text) is known
+    assert ("Words of c:old." in text) is (count == 2)
+    assert ("Citations of rows this does not change: 1, not listed" in text) is (count == 1)
 
 
 @pytest.mark.asyncio
