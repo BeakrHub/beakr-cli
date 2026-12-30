@@ -559,7 +559,7 @@ def test_the_stdio_tool_says_the_resolved_row_cites_the_answer() -> None:
 def test_resolve_says_when_the_value_turned_down_is_not_known(through: str) -> None:
     respx.get(f"{BASE}/conflict").respond(200, json=CONFLICT)
     respx.post(f"{BASE}/resolutions").respond(200, json=_drafted())
-    note = "Beakr could not tell which of the values in question it turned down."
+    note = "Beakr did not record a value as turned down."
     respx.post(f"{BASE}/resolve-rows").respond(200, json={**RESOLVED, "note": note})
     if through == "tool":
         text = _tool("resolve_review", proposal_id=FLAG, option_id="B", expected_revision=3)
