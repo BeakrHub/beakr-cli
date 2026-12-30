@@ -11,6 +11,7 @@ payload unchanged.
 from __future__ import annotations
 
 import difflib
+import json
 import re
 from typing import Any
 
@@ -292,6 +293,80 @@ def _citation_line(citation: dict[str, Any]) -> str:
     return "  - " + " · ".join(parts)
 
 
+#: What a stored citation's ``meta`` holds beside what it says.
+_FILING_META = frozenset({"section_body_hash", "filed_by", "created_by_user_id"})
+
+
+def changed_rows_citations_only(data: dict[str, Any]) -> dict[str, Any]:
+    """The payload without a card table's citations that this proposal leaves as they are.
+
+    ROOT CAUSE (2026-12-30): a one-row save carries its whole table, so its summary listed
+    every citation of the table. An agent took them for rows it had not asked for, and would
+    not accept its own save. One is left out only when it is on the card already, word for
+    word, and no changed row names it, and the summary says how many were. A section whose
+    row changes are not fully known keeps them all.
+    """
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    if data.get("table_changes_complete") is not True:
+        return payload
+    changes: dict[Any, set[str]] = {}
+    for change in data.get("table_changes") or []:
+        if isinstance(change, dict) and change.get("complete") is True:
+            named = changes.setdefault(change.get("section_id"), set())
+            named.update(_citation_keys_in(change))
+    on_card = {
+        (item.get("section_id"), *_citation_words(item))
+        for item in data.get("page_citations") or []
+        if isinstance(item, dict)
+    }
+    sections, left_out = [], 0
+    for section in _proposed_sections(payload):
+        ident, cited = section.get("id"), section.get("citations") or []
+        if ident in changes:
+            shown = [
+                item
+                for item in cited
+                if not isinstance(item, dict)
+                or not _citation_key(item)
+                or _citation_key(item) in changes[ident]
+                or (ident, *_citation_words(item)) not in on_card
+            ]
+            left_out += len(cited) - len(shown)
+            section = {**section, "citations": shown}
+        sections.append(section)
+    if not left_out:
+        return payload
+    return {**payload, "sections": sections, "citations_left_out": left_out}
+
+
+def _citation_key(citation: dict[str, Any]) -> Any:
+    meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
+    return citation.get("key") or meta.get("citation_key")
+
+
+def _citation_words(citation: dict[str, Any]) -> tuple[str, ...]:
+    """All a citation is and says, apart from who filed it and the hash of the text it is on."""
+    meta = citation.get("meta") if isinstance(citation.get("meta"), dict) else {}
+    kept = {name: said for name, said in meta.items() if name not in _FILING_META}
+    named = ("source_type", "source_id", "source_title", "source_ref", "stance", "quote", "excerpt")
+    return (
+        str(_citation_key(citation) or ""),
+        *(str(citation.get(name) or "") for name in named),
+        json.dumps(kept, sort_keys=True, default=str),
+    )
+
+
+def _citation_keys_in(value: Any) -> set[str]:
+    """Every ``citation_key`` named anywhere in a table's row changes."""
+    if isinstance(value, dict):
+        own = value.get("citation_key")
+        found = {own} if isinstance(own, str) else set()
+        return found.union(*(_citation_keys_in(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_citation_keys_in(item) for item in value))
+    return set()
+
+
 def proposal_summary_lines(payload: dict[str, Any]) -> list[str]:
     """What a proposal changes, without its payload: sections, then one line per citation.
 
@@ -324,4 +399,8 @@ def proposal_summary_lines(payload: dict[str, Any]) -> list[str]:
     if citations:
         lines.append(f"Citations ({len(citations)}):")
         lines.extend(_citation_line(citation) for citation in citations)
+    if left_out := payload.get("citations_left_out"):
+        lines.append(
+            f"Citations of rows this does not change: {left_out}, not listed (raw=true has them)."
+        )
     return lines

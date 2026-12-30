@@ -1342,14 +1342,13 @@ async def show_proposal(
     decided, its content_hash, the sections it changes and one line per
     citation. ``raw=true`` appends the payload as JSON, as this tool used to.
     """
-    from beakr_cli.proposal_view import proposal_summary_lines
+    from beakr_cli.proposal_view import changed_rows_citations_only, proposal_summary_lines
 
     data = await _call_api(lambda sdk: sdk.knowledge.proposals.show(proposal_id))
     text = _format_proposal(data)
-    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
     if raw:
         return text + "\n\nPayload:\n" + json.dumps(data.get("payload", {}), indent=2)
-    summary = proposal_summary_lines(payload)
+    summary = proposal_summary_lines(changed_rows_citations_only(data))
     if summary:
         text += "\n" + "\n".join(summary)
     return text + "\n\nThe whole payload (page text, citation meta): show_proposal with raw=true."
