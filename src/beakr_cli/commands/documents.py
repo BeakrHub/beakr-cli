@@ -25,7 +25,17 @@ from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.sdk import get_sdk
 from beakr_cli.terminal_text import visible
 
-app = typer.Typer(help="Search, grep, list and read the original documents' text.")
+app = typer.Typer(
+    help="""Search, grep, list and read the original documents' text.
+
+    \b
+    What you have            Command
+    a topic in words         beakr documents search "renewal terms"
+    an exact word or id      beakr documents grep "INV-2041"
+    a hit, or a file         beakr documents read "contract.pdf" --start-line 120
+    nothing yet              beakr documents ls
+    """
+)
 
 _project_opt = typer.Option(
     None,

@@ -37,7 +37,7 @@ That's it. The script:
 4. Registers the Beakr MCP server in **Claude Code** (`claude mcp add` or `~/.claude.json`) and **Codex** (`~/.codex/config.toml`) — whichever it detects — pointing at the `beakr` that ran setup, with your API URL and `BEAKR_HOME` when they are not the defaults.
 5. Copies the Beakr skill and `kb-*` slash commands into `~/.claude` and/or `~/.codex`.
 
-Restart Claude Code or Codex once and the `beakr` MCP server appears under `/mcp`. You can also use the CLI directly: `beakr kb search "..."`, `beakr research "..."`, etc.
+Restart Claude Code or Codex once and the `beakr` MCP server appears under `/mcp`. You can also use the CLI directly: `beakr search "..."` (the same as `beakr kb search`), `beakr research "..."`, etc.
 
 Pass flags through the pipe if you want non-interactive behavior:
 

@@ -132,3 +132,35 @@ def test_hidden_listing_alias_is_not_shown_in_help():
     commands = [line.split()[1] for line in result.stdout.splitlines() if line.startswith("│ ")]
     assert "ls" in commands
     assert "list" not in commands
+
+
+def test_beakr_search_is_kb_search():
+    # ROOT CAUSE (agent runs, 2026-12-30): 41 of 64 runs typed `beakr search` first, and it
+    # answered "No such command 'search'. Did you mean 'research'?".
+    commands = _all_commands()
+    short, full = commands["search"], commands["kb search"]
+    assert not short.hidden
+    assert inspect.unwrap(short.callback) is inspect.unwrap(full.callback)
+    assert [option.opts for option in short.params] == [option.opts for option in full.params]
+
+
+def test_the_first_help_page_shows_the_read_commands_and_every_example_is_real():
+    import re
+    import shlex
+
+    from typer.testing import CliRunner
+
+    commands = _all_commands()
+    for page, wanted in {
+        (): {"search", "kb cat", "kb grep", "documents search", "documents grep", "documents read"},
+        ("documents",): {"documents search", "documents grep", "documents read", "documents ls"},
+    }.items():
+        output = CliRunner().invoke(app, [*page, "--help"]).stdout
+        shown = set()
+        for example in re.findall(r"  (beakr .+)$", output, re.MULTILINE):
+            words = shlex.split(example)[1:]
+            path = next(name for name in (" ".join(words[:2]), words[0]) if name in commands)
+            command = commands[path]
+            command.make_context(path, words[len(path.split()) :], resilient_parsing=False)
+            shown.add(path)
+        assert wanted <= shown, output
