@@ -51,6 +51,7 @@
       }
     ],
     "choices": [],
-    "choices_version": null
+    "choices_version": null,
+    "pairs": []
   }
 }

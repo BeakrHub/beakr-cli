@@ -71,6 +71,7 @@ from beakr_cli.review_resolve import (
     is_choice,
     is_decided,
     option_request,
+    outcome_request,
     section_request,
 )
 from beakr_cli.sdk import get_sdk
@@ -83,6 +84,8 @@ _DRAFT_TIMEOUT = 170.0
 _MCP_APPLY_LINE = "Apply one with resolve_review("
 #: The same for a review answered by one of its choices, and its two lines on an end date.
 _MCP_ANSWER_LINE = "Answer it with resolve_review("
+#: The same for the older outcomes of a contradiction between cards' rows.
+_MCP_SETTLE_LINE = "Or settle it on every card with resolve_review("
 _ENDS_ON = ", end_date is its last day"
 _NEEDS_DATE = "   Needs end_date, "
 #: The refusals that mean what the person was shown is no longer how things are.
@@ -256,13 +259,20 @@ def _options_lines(data: dict) -> list[str]:
     """The shared text, with the CLI's own way of applying an option in place of the tool's."""
     proposal_id = data.get("proposal_id")
     conflict = data.get("flag") or {}
-    text = options_text(conflict, data, data).splitlines()
+    text = options_text(conflict, data, data, conflict.get("removed_values")).splitlines()
     if data.get("no_draft_reason") == "answer_with_choices":
         return [_choice_line(line, proposal_id, conflict.get("choices_version")) for line in text]
     lines = []
     for line in text:
         if line.startswith(_MCP_APPLY_LINE):
             line = f"Apply one with `beakr kb review resolve {proposal_id} --option <number>`."
+        elif line.startswith(_MCP_SETTLE_LINE):
+            version = conflict.get("choices_version")
+            pinned = f" --choices-version {shlex.quote(str(version))}" if version else ""
+            line = (
+                f"Or settle it on every card with `beakr kb review resolve {proposal_id} "
+                f"--outcome <outcome>{pinned}`, only after the user chooses:"
+            )
         lines.append(line)
     lines.append(f"Or write the section yourself: `beakr kb review resolve {proposal_id} --edit`.")
     return lines
@@ -309,7 +319,7 @@ def review_resolve(
     choices_version: str | None = typer.Option(
         None,
         "--choices-version",
-        help="With a choice: the version `options` printed, so nothing changes unseen.",
+        help="With --outcome: the version `options` printed, so nothing changes unseen.",
     ),
     end_date: str | None = typer.Option(
         None,
@@ -352,9 +362,14 @@ def review_resolve(
             fix=f"See the options with `beakr kb review options {proposal_id}`.",
         )
     by_choice = is_choice(outcome)
-    if not by_choice and (choices_version is not None or end_date is not None):
+    if outcome is None and choices_version is not None:
         raise ValidationError(
-            "--choices-version and --end-date go with a choice that `options` lists.",
+            "--choices-version goes with --outcome.",
+            fix=f"See what it offers with `beakr kb review options {proposal_id}`.",
+        )
+    if not by_choice and end_date is not None:
+        raise ValidationError(
+            "--end-date goes with a choice that `options` lists.",
             fix=f"See what it offers with `beakr kb review options {proposal_id}`.",
         )
     if by_choice and not (choices_version or "").strip():
@@ -371,7 +386,7 @@ def review_resolve(
             confirm_or_require_yes(f"Answer review {proposal_id} with {outcome}?", yes)
         elif outcome is not None:
             confirm_or_require_yes(f"Settle review {proposal_id} as {outcome} on every card?", yes)
-            path, request = "/resolve-cards", {"outcome": outcome}
+            path, request = outcome_request(outcome, choices_version)
         else:
             conflict = sdk.request("GET", f"{base}/conflict") or {}
             current = conflict.get("current_revision")
@@ -395,7 +410,7 @@ def review_resolve(
         try:
             result = sdk.request("POST", base + path, json=request) or {}
         except ConflictError as exc:
-            what = "The review or its cards" if by_choice else "The page"
+            what = "The review or its cards" if outcome is not None else "The page"
             raise _changed(proposal_id, f"{what} changed since you chose.") from exc
         except PersonReviewRequiredError as exc:
             raise PersonReviewRequiredError(

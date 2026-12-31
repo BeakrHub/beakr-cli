@@ -183,6 +183,7 @@ CORE_COMMANDS: frozenset[str] = frozenset(
         "kb propose move",
         "kb propose archive",
         # Ask
+        "search",
         "research",
         "ask",
         "runs ls",

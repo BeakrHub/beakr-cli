@@ -11,20 +11,120 @@ decision records, repository paths and review identifiers out of it; they
 belong in the internal technical docs. tests/unit/test_public_docs_hygiene.py
 enforces this. -->
 
-<!-- contract-stamp: public-openapi sha256=d94067cf2e224b1ee4099c796f818120e6fac5cee9675b9900b33e41c1fcd884 changelog sha256=b6c3d8e3553960f7cdcc48cca90bb1890c32be3dc5cc951a7e5a2fd48d3b37d4 -->
+<!-- contract-stamp: public-openapi sha256=e5af850451e9a084510ec1230547c6306e11e40861438049a57a076a9bf49a0a changelog sha256=9f3a0c19e2ad5d8d6ddafe71685b1c7bc16a5a44a5b8a5acb4feca1990ae1715 -->
 ## 1.0.0 (unreleased)
 
 The first public version.
 
+- `POST /v1/knowledge/wiki/command`: a `sources` reply cut inside one long source now has a cursor. Its
+  `after_source_id` ends in `#p` and a number, and continues after that many of the source's passages.
+  Send it back as given. A cursor without that ending works as before.
+- `POST /v1/knowledge/wiki/command` and `POST /v1/knowledge/research`: a source record that stands for several
+  messages of one chat channel or email thread carries `cited_messages`, how many. Its `retrieval`, when
+  present, reads one of them; `sources` on the page gives the calls of the passages it lists. `retrieval` no longer
+  reads the whole channel or thread when the cited message is known.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolutions`: `row_operation.kind` of a drafted
+  option can be `end`. The rows of `row_ids` stay on the card as past values, and `newer_row_id`, a
+  new field, names the row that took over. It is null for every other kind. A drafted option that
+  keeps the newest value now ends the older ones, where it used to delete them.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-rows`: a drafted option that would end a
+  row the review is not about, or delete every one of several values it asks about, answers `409`,
+  and changes nothing. Draft the options again.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` and
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolutions`: `section_content` and
+  `new_section_body` of a card's Facts or Connections table no longer hold the `[replaces: ...]` and
+  `[explains: ...]` notes that Beakr keeps in a row's Evidence. Nor do the `resolution_options` of a
+  proposal's `payload`.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` and
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: `newer_replaced` is also offered
+  for values whose start is known only to a month or a year. The older value ends on the day before
+  that month or year began.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: where no source of a row states a date (`documented_on` is
+  null), `file_modified_on` can now be the day an uploaded PDF, Word, PowerPoint or Excel file was last
+  edited. Show it as the row's Documented day, marked as from the file. The MCP tool
+  `knowledge_base` gives it as `documented ... (from the file)`, and its `documented_from` and
+  `documented_to` find rows by it.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` returns `choices_version` also for a
+  contradiction whose outcomes are in `removed_values` (`keep_disputed`, `adopt_disputing`,
+  `both_valid`). Send it as `expected_version` to
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: without it, the answer changes
+  nothing once a value in the review was given another date. The MCP tool `review_options` prints it.
+  It also returns `pairs`: the two values of each conflict, with their dates as they are now.
+- `GET /v1/artifacts/{artifact_id}` and `POST /v1/artifacts/read` return `knowledge_skip_reason`: with
+  `knowledge_status` `skipped`, why nothing was added to Knowledge from the file, in a sentence. It
+  is null otherwise, and for a caller who can open the file but not its project. The MCP tools
+  `read_file` and `upload_status` say it too.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` and
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: a contradiction review about
+  several rows that a source says cannot all be right, without saying which is wrong, lists
+  `choices`: one for each row, and `both_right`. So does one that sets three to six values of one
+  field and of one time against each other. Neither takes `keep_disputed` or `adopt_disputing` any more: these
+  deleted several of the values at once.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: an `outcome` that would leave none
+  of several values, or that has nothing to delete, answers `422 wrong_outcome` and names the
+  outcomes the review takes. `removed_values` of `GET .../conflict` lists only those.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` and
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: a review of three to six values
+  that start at different times has `newer_replaced` in place of `first_right` to `sixth_right`. It
+  ends each older value on the day before the next one started and deletes none, and `other` names
+  them joined by `and`. A review whose rows are not all alternatives to each other has only
+  `both_right`.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-rows`: a drafted option that would delete
+  a row the review is not about answers `409`, and changes nothing. Draft the options again.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-rows`: the reply has `note` when a drafted
+  option was chosen and Beakr did not record a value as turned down, so one of them can come back
+  from a source that states it again.
+- `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` and
+  `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: a review of three to six values
+  now has `choices`, `first_right` to `sixth_right` for one value each and `both_right` for all of
+  them. `other` then names all the values that do not hold. Such a review had no choices before.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards`: an `outcome` that a review with
+  `choices` does not take answers `422 wrong_outcome` with the ones it does take, and no longer
+  `409 choice_not_offered`.
+- `POST /v1/knowledge/wiki/command`: a `search` whose results are from cards in more than one
+  project starts with the projects, each with the id `scope` takes, and names the project on each
+  line. `coverage.projects` lists them and each of `results` has `project`. Results from one
+  project are unchanged.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: each of `card_rows` has `not_in_file`. True with the
+  state `corrected` when the latest version of the row's own file no longer says it, so nothing
+  calls the value a mistake. `rows`, `search` and `cat` of `POST /v1/knowledge/wiki/command` say
+  "no longer in the file" of the same rows.
+- `GET /v1/knowledge/wiki/pages/{page_id}/revisions`: each revision has `changes`, what it changed
+  from the one before, in words: rows added, ended, changed, renamed or removed, and sections
+  whose text changed. The `log` command of `POST /v1/knowledge/wiki/command` prints the same for
+  one page.
+- `POST /v1/knowledge/wiki/proposals/{proposal_id}/accept`: accepting a new page returns
+  `also_added` when others added pages to the project in the ten minutes before it (`page_id`,
+  `title`, `from`), so two pages about one thing can be made one.
+- `POST /v1/knowledge/wiki/command`: `given_by` names the person first, then their agent
+  ("Ana Ruiz, through Claude Code").
+- `POST /v1/knowledge/wiki/command`: `rows` takes `documented_from` and `documented_to` (the date the
+  source gives itself), `added_from` and `added_to` (when Beakr first held the row, a day or a UTC
+  time) and `state`: `future`, `started`, `ended`, `undated` or `any`, by the row's own date today.
+  `ended` means the row states an end that is past; "2026-03" states none. `query` takes `state`,
+  `current`, and `IS NULL` or `IS NOT NULL` on `when`, `documented` and `added`.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a row in `card_rows` carries `documented_precision`,
+  how much of `documented_on` its source states: `day`, `month` or `year`. For a month or a year
+  `documented_on` is the first day of it, so show `2004` and not 1 January 2004. A source's
+  `source_recorded_at` can likewise be a year or a month (`2004`, `2004-03`) for a file that states
+  no more, and so can the documented date in the replies of `POST /v1/knowledge/wiki/command`. In
+  `query`, a condition on `documented` keeps a year or a month when any day of it fits.
 - `POST /v1/knowledge/wiki/write`: a fact or connection can carry the reason it is so. `add_fact`,
   `add_connection` and each new row of `edit_rows` take `why`, and `why_evidence` when something
   other than the row's `evidence` gives the reason. The new action `add_why` (`row`, `why`,
   `evidence`) gives a reason for a row already on a card, named by the address reads print. Do
   not write a fact named "Why" or "Rationale" for it.
+- `POST /v1/knowledge/wiki/write`: `new` takes a card's rows. An entry of `sections` titled Facts or
+  Connections takes `rows` in place of `body`, each with the fields of `add_fact` or
+  `add_connection`, its `evidence`, `why` and `why_evidence` included. A row without `evidence`
+  cites its section's `citations`.
 - `POST /v1/knowledge/wiki/command`: `search`, `rows`, `query` and `cat` with `row` give a row's
   reasons with it, in the text and as `why` (`address`, `text`, `given_by`; in the `results` of
   `search` also `sources`, and `more_why` for a count of those not listed). A reason carries
   `explains` (`address`, `text`), or `explains_unknown` when it does not say which row it is for.
+  `rows` and `query` do not list or count a reason whose fact or connection is on its card: ask
+  for the field `Why` to list the reasons. In `query`, `why` can be selected and filtered by its
+  words.
 - `GET /v1/knowledge/wiki/proposals/{proposal_id}/conflict` returns `choices` and
   `choices_version`: for a review of two values that Beakr found in rows, often on two cards, the
   answers you can give, each with every row it would end or delete. Send the `outcome` of one to
@@ -43,6 +143,22 @@ The first public version.
   had, to give back with `POST .../tables/{table}/rows/replace`; null when it is not known for
   certain) and `replaced_by` (the row that replaced it, with the `page_id` and `page_title` of its
   card, which can be another one; null when it is not known to you). It is null for any other row, and once someone changes the row's date.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a fact in `card_rows` that Beakr wrote on this card
+  because a row of another card replaced its value carries `brought_by_beakr`: `at` and `from` (the
+  row it came from, with the `page_id` and `page_title` of its card; null when it is not known to
+  you). The `replacement` of the row it replaced carries the same. It is null for any other row,
+  and once someone edits it. In `POST /v1/knowledge/wiki/command`, `cat` with `row` says the same as
+  `brought_from`.
+- `GET /v1/knowledge/wiki/pages/{page_id}`: a row in `card_rows` that another row replaced carries
+  `replacement`, the row that replaced it, wherever that is recorded: `noted` is true when the card
+  itself says so and false when Beakr ended the row (`ended_by_beakr`), and `by_beakr_at` is when
+  Beakr recorded it, null when a person or an agent did. The replacing row carries `replaces`, the
+  rows of its card it replaced. In `POST /v1/knowledge/wiki/command`, `rows`, `query`, `search` and
+  `cat` with `row` say "replaced by" with the new value and its address on the old one.
+- **One undo for a replacement.** A person can take a replacement back on the card page however it
+  was made: a note goes; a row Beakr brought from another card goes with its note and its reasons,
+  unless it has gained a source, a reason or a note since; and a row Beakr ended gets the date it
+  had.
 - **A page cites only its own project's sources.** `POST /v1/knowledge/wiki/write` and
   `POST /v1/knowledge/wiki/proposals` now refuse,
   with `citation_not_citeable`, a source that only another project holds, also
@@ -91,7 +207,9 @@ The first public version.
 - `GET /v1/knowledge/wiki/pages/{page_id}`: a finding in `card_rows` also carries `rests_on`
   and `says_wrong`: the rows it relied on and those it says are wrong, on cards you can open,
   each with its card, field, value and date. `changed` says what happened to the row since:
-  `edited_or_removed`, `corrected`, `replaced`, `disputed` or `newer_value`.
+  `edited_or_removed`, `corrected`, `replaced`, `disputed`, `newer_value` or `ended`. A row
+  that is renamed, given a date or an end, or moved to another card with its value unchanged is
+  still the row the finding names.
 - `POST /v1/knowledge/wiki/write`: `add_finding` and `edit_rows` take two new optional
   fields, each a list of row addresses as a search result prints them (`address`), on any
   card of the same project. `disputes` names the fact and connection rows the finding says are
@@ -100,10 +218,17 @@ The first public version.
   believed and not yet tested, or `failure`, what was tried and did not work.
 - `POST /v1/knowledge/wiki/command`: a value a person chose where sources disagreed has
   `settled_by_person` in `search` results: `by`, `on`, and where known `instead_of` (every
-  value turned down, over all the times it was settled), `also_right` and `reason`. When the
+  value turned down, over all the times it was settled), `also_right`, `replaced` (values that were
+  true until this one), `other_values_when` (a list of `{value, when}`: the date recorded for each
+  value of those three lists when the choice was made, left out where none was) and `reason`. When the
   choice was made on another card, it also has `value` and `on_card`. The text of every read says
   the same. It is absent once the choice is undone, the value is edited, or the
-  value is no longer the current one of its field.
+  value is no longer the current one of its field. When a source disagrees with the value again and
+  nobody has decided since, the result has `decided_before` in its place, with the same fields. It
+  also has it when a later value has since replaced the chosen one, whoever wrote it: then both
+  that value and the current one have it, with `value` and `value_when` (what was chosen, and its
+  date) and `later_value` (`{value, when}`, the current one). Not when a later value was itself
+  settled.
 - `POST /v1/knowledge/wiki/command`: a row a finding disputes has `said_wrong_by` in
   `search` results, and a finding has `check` when a row it names was corrected, disputed,
   edited or removed, or has a newer value. Each is a list of `{address, text}`, there only

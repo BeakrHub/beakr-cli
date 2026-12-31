@@ -880,6 +880,7 @@ def show_file(
         for label, key in (
             ("Type", "artifact_type"),
             ("Knowledge", "knowledge_status"),
+            ("Why", "knowledge_skip_reason"),
             ("MIME", "mime_type"),
             ("Project", "home_project_id"),
             ("Written", "authored_at"),
@@ -919,6 +920,9 @@ def _show_lines(a: dict[str, Any]) -> list[str]:
     # ``origin_url`` (every field ending in ``url``); its name goes beside it.
     if a.get("origin_title"):
         columns.append(f"origin_title={cell(a['origin_title'])}")
+    # Why Knowledge took nothing from a skipped file: a sentence, so not cut short.
+    if a.get("knowledge_skip_reason"):
+        columns.append(f"knowledge_skip_reason={cell(a['knowledge_skip_reason'], width=2000)}")
     return ["\t".join(columns)]
 
 

@@ -1102,6 +1102,18 @@
             "description": "Whether retained Knowledge exists for this file, including partial writes or an earlier version, independently of the latest processing attempt. Null means this information is unavailable, not that Knowledge is absent.",
             "title": "Knowledge Present"
           },
+          "knowledge_skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `knowledge_status` `skipped`: why nothing was added to Knowledge, in a sentence. Null otherwise, and in lists; read one file to have it.",
+            "title": "Knowledge Skip Reason"
+          },
           "knowledge_status": {
             "anyOf": [
               {
@@ -1815,6 +1827,18 @@
             ],
             "description": "Whether retained Knowledge exists for this file, including partial writes or an earlier version, independently of the latest processing attempt. Null means this information is unavailable, not that Knowledge is absent.",
             "title": "Knowledge Present"
+          },
+          "knowledge_skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `knowledge_status` `skipped`: why nothing was added to Knowledge, in a sentence. Null otherwise, and in lists; read one file to have it.",
+            "title": "Knowledge Skip Reason"
           },
           "knowledge_status": {
             "anyOf": [
@@ -3294,6 +3318,33 @@
         "title": "CanvasSummary",
         "type": "object"
       },
+      "CardRowBrought": {
+        "description": "How Beakr came to write a fact on this card that another card gave.",
+        "properties": {
+          "at": {
+            "description": "When Beakr wrote it here, in UTC.",
+            "title": "At",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowReplacement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row it came from, on its own card, with the reasons for it. Null when it is not known to you."
+          }
+        },
+        "required": [
+          "at",
+          "from"
+        ],
+        "title": "CardRowBrought",
+        "type": "object"
+      },
       "CardRowEnding": {
         "description": "How Beakr came to end a row.",
         "properties": {
@@ -3404,7 +3455,8 @@
                   "corrected",
                   "replaced",
                   "disputed",
-                  "newer_value"
+                  "newer_value",
+                  "ended"
                 ],
                 "type": "string"
               },
@@ -3468,6 +3520,143 @@
           "changed"
         ],
         "title": "CardRowNamed",
+        "type": "object"
+      },
+      "CardRowReplaced": {
+        "description": "A row of this card that another replaced.",
+        "properties": {
+          "field": {
+            "description": "Its Attribute.",
+            "title": "Field",
+            "type": "string"
+          },
+          "row_id": {
+            "description": "The replaced row, on this card.",
+            "format": "uuid",
+            "title": "Row Id",
+            "type": "string"
+          },
+          "value": {
+            "description": "Its value, cut when long.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "description": "Its date as written; empty when it has none.",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id",
+          "field",
+          "value",
+          "when"
+        ],
+        "title": "CardRowReplaced",
+        "type": "object"
+      },
+      "CardRowReplacedBy": {
+        "description": "The row that replaced another, and who recorded that.",
+        "properties": {
+          "brought_by_beakr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowBrought"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Set when Beakr wrote the replacing row on this card because of a row of another: the same as that row's own `brought_by_beakr`."
+          },
+          "by_beakr_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Beakr recorded it itself, in UTC. Null when a person or an agent said so, or it is not known.",
+            "title": "By Beakr At"
+          },
+          "changed": {
+            "anyOf": [
+              {
+                "const": "edited_or_removed",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while the row stands as it did. Otherwise do not call it current.",
+            "title": "Changed"
+          },
+          "field": {
+            "description": "The Attribute of a Fact, the Relation of a Connection.",
+            "title": "Field",
+            "type": "string"
+          },
+          "noted": {
+            "description": "Whether a note on the card says so; when false, Beakr ended the row (`ended_by_beakr`). Either is taken back with `POST .../tables/facts/rows/not-replaced`, naming the replaced row.",
+            "title": "Noted",
+            "type": "boolean"
+          },
+          "page_id": {
+            "description": "The row's card, which can be another one.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          },
+          "page_title": {
+            "description": "That card's title today.",
+            "title": "Page Title",
+            "type": "string"
+          },
+          "row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row on that card; null when it was edited or removed since.",
+            "title": "Row Id"
+          },
+          "value": {
+            "description": "Its value, cut when long; what it said then, if edited or removed since.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "description": "Its date as written; empty when it has none.",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "page_title",
+          "row_id",
+          "field",
+          "value",
+          "when",
+          "changed",
+          "noted",
+          "by_beakr_at"
+        ],
+        "title": "CardRowReplacedBy",
         "type": "object"
       },
       "CardRowReplacement": {
@@ -7142,6 +7331,18 @@
             "title": "Has More",
             "type": "boolean"
           },
+          "knowledge_skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing was added to Knowledge from this file, in a sentence; null unless its current version was read for Knowledge and skipped",
+            "title": "Knowledge Skip Reason"
+          },
           "next_calls": {
             "description": "The calls that read on, as data ({tool, command, arguments, why}), so a client never builds one from next_offset and next_reference itself: read_file with the same reference and next_offset, then read_file with next_reference. Empty when nothing follows.",
             "items": {
@@ -10637,6 +10838,19 @@
             "description": "The Knowledge page type.",
             "title": "Page Type",
             "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Its card's project, when the results are from more than one.",
+            "title": "Project"
           },
           "section_id": {
             "description": "Id of the page section.",
@@ -19460,7 +19674,7 @@
               }
             ],
             "default": null,
-            "description": "When the source system recorded the quoted part: when a message was posted, an email sent, a comment written or a meeting held. An ISO 8601 time with the offset the source system gave, or a date (`2026-03-04`) for an all-day event. For a file, the date it gives itself, else the date its upload recorded (`authored_at`). Absent for a source with no time of its own.",
+            "description": "When the source system recorded the quoted part: when a message was posted, an email sent, a comment written or a meeting held. An ISO 8601 time with the offset the source system gave, or a date (`2026-03-04`) for an all-day event. For a file, the date it gives itself (`2004` or `2004-03` when it states no more), else the date its upload recorded (`authored_at`). Absent for a source with no time of its own.",
             "title": "Source Recorded At"
           }
         },
@@ -20019,6 +20233,19 @@
             "default": null,
             "description": "Key to cite it with.",
             "title": "Citation Key"
+          },
+          "cited_messages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How many different messages this record stands for, when it is a chat channel or an email thread cited at more than one. `retrieval`, when present, reads one of them; `sources` on the page gives the calls of the passages it lists.",
+            "title": "Cited Messages"
           },
           "cited_passages": {
             "anyOf": [
@@ -23339,6 +23566,18 @@
       "WikiCardRowOut": {
         "description": "One row of a card's Facts or Connections, in today's columns.",
         "properties": {
+          "brought_by_beakr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowBrought"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Set when a row of another card replaced a value of this one and Beakr wrote the new value here. Undo it with `POST .../tables/facts/rows/not-replaced`, naming the replaced row (`replaces`): this row goes and the other holds again. Null for any other row, and once someone edits it."
+          },
           "disputed": {
             "description": "Whether it is a side of an open dispute, either side.",
             "title": "Disputed",
@@ -23355,6 +23594,18 @@
             ],
             "description": "The day of its newest source, among those you can open; null when none has a day. A source that corrects the value to another one is not a source of it.",
             "title": "Documented On"
+          },
+          "documented_precision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much of `documented_on` that source states: `day`, `month` or `year`. For a month or a year `documented_on` is its first day: show `2004`, not a day of it. Null with it.",
+            "title": "Documented Precision"
           },
           "ended_by_beakr": {
             "anyOf": [
@@ -23413,12 +23664,18 @@
                 "type": "null"
               }
             ],
-            "description": "The latest day a source of it was last modified, `YYYY-MM-DD`, where that is later than the source's own date or it has none, from the sources you can open; null when there is none. Not the day of the value: say so when you show it.",
+            "description": "The latest day a source of it was last modified, `YYYY-MM-DD`, where that is later than the source's own date or it has none, from the sources you can open; null when there is none. Not the day of the value: where `documented_on` is null, show it as Documented, from the file.",
             "title": "File Modified On"
           },
           "in_force": {
             "description": "Whether it is in force today, as in `row_fields`.",
             "title": "In Force",
+            "type": "boolean"
+          },
+          "not_in_file": {
+            "default": false,
+            "description": "Whether `state` is `corrected` because a newer version of the row's own file no longer states it, not because a source says otherwise.",
+            "title": "Not In File",
             "type": "boolean"
           },
           "reasons": {
@@ -23435,6 +23692,26 @@
               "$ref": "#/components/schemas/CardRowFinding"
             },
             "title": "Relied On By",
+            "type": "array"
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardRowReplacedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The row that replaced this one, on this card or, for a row Beakr ended, on another. Null when nothing recorded says which did, also for an `earlier` row whose dates alone say so."
+          },
+          "replaces": {
+            "description": "The facts of this card that this one is recorded as having replaced.",
+            "items": {
+              "$ref": "#/components/schemas/CardRowReplaced"
+            },
+            "title": "Replaces",
             "type": "array"
           },
           "rests_on": {
@@ -23632,6 +23909,7 @@
           "reviewed_at",
           "written",
           "file_modified_on",
+          "documented_precision",
           "documented_on",
           "source_modified_later_on"
         ],
@@ -23895,6 +24173,10 @@
               "newer_wrong",
               "first_right",
               "second_right",
+              "third_right",
+              "fourth_right",
+              "fifth_right",
+              "sixth_right",
               "both_right"
             ],
             "title": "Outcome",
@@ -24009,11 +24291,11 @@
                 "type": "null"
               }
             ],
-            "description": "The value that does not hold, or no longer does. Null for both_right, and when no row states it.",
+            "description": "The value that does not hold, or no longer does; with several, all of them in one text, joined by `or`, and by `and` where a newer value replaced them. Null for both_right, and when no row states it.",
             "title": "Other"
           },
           "outcome": {
-            "description": "What to send to resolve-cards. newer_replaced: the newer value took over, so the older one gets an end date; newer_wrong: the newer value is deleted; first_right and second_right: `right` holds and the other value is deleted, where the dates do not say which is newer; both_right: nothing changes.",
+            "description": "What to send to resolve-cards. newer_replaced: the newer value took over, so the older one gets an end date; newer_wrong: the newer value is deleted; first_right and second_right: `right` holds and the other value is deleted, where the dates do not say which is newer; first_right to sixth_right, for three to six values: `right` holds and all the others are deleted; both_right: all of them hold and nothing changes.",
             "title": "Outcome",
             "type": "string"
           },
@@ -24131,7 +24413,7 @@
                 "type": "null"
               }
             ],
-            "description": "Names the review as you read it. Send it as `expected_version`. Null without choices.",
+            "description": "Names the review as you read it. Send it as `expected_version` with an outcome of `choices` or `removed_values`. Null when neither offers one.",
             "title": "Choices Version"
           },
           "conflict_kind": {
@@ -24213,6 +24495,14 @@
             "description": "The flagged page's title.",
             "title": "Page Title",
             "type": "string"
+          },
+          "pairs": {
+            "description": "For a contradiction between rows of cards: the two values of each conflict, with their dates as they are now, on every card you can open. Empty for any other flag.",
+            "items": {
+              "$ref": "#/components/schemas/WikiConflictPair"
+            },
+            "title": "Pairs",
+            "type": "array"
           },
           "proposal_id": {
             "description": "The review flag's id.",
@@ -24303,6 +24593,7 @@
           "sources",
           "contradicting_sources",
           "supporting_sources",
+          "pairs",
           "removed_values",
           "choices",
           "choices_version"
@@ -24347,6 +24638,83 @@
           "when_before"
         ],
         "title": "WikiConflictEndedRow",
+        "type": "object"
+      },
+      "WikiConflictPair": {
+        "description": "Two values of one field that a source says cannot both be right.",
+        "properties": {
+          "disputed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WikiConflictPairValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value the source disagrees with. Null when none was recorded."
+          },
+          "disputing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WikiConflictPairValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value the source gives. Null when none was recorded."
+          },
+          "field": {
+            "description": "The field.",
+            "title": "Field",
+            "type": "string"
+          },
+          "page_id": {
+            "description": "The card the values are on.",
+            "examples": [
+              "9d2e41b7-5c3a-4f6e-8b10-6a7c2d9e0f14"
+            ],
+            "format": "uuid",
+            "title": "Page Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "field",
+          "disputed",
+          "disputing"
+        ],
+        "title": "WikiConflictPair",
+        "type": "object"
+      },
+      "WikiConflictPairValue": {
+        "description": "One value of a conflict, as the card has it now.",
+        "properties": {
+          "value": {
+            "description": "The value.",
+            "title": "Value",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value's date, as the card writes it. Null: undated.",
+            "title": "When"
+          }
+        },
+        "required": [
+          "value",
+          "when"
+        ],
+        "title": "WikiConflictPairValue",
         "type": "object"
       },
       "WikiConflictResolutionOption": {
@@ -24583,6 +24951,19 @@
             "description": "The page's revision after the change.",
             "title": "New Revision"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Set when Beakr did not record a value as turned down, so one of them can come back from a source that states it again.",
+            "title": "Note"
+          },
           "page_id": {
             "description": "The page that changed.",
             "examples": [
@@ -24621,9 +25002,23 @@
       "WikiConflictRowOperation": {
         "properties": {
           "kind": {
-            "description": "replace (correct one row), delete (retire rows), merge (rows that say one thing become one row keeping every citation) or add (a new row).",
+            "description": "replace (correct one row), end (rows a newer one took over from stay, as past), delete (retire rows that were never right), merge (rows that say one thing become one row keeping every citation) or add (a new row).",
             "title": "Kind",
             "type": "string"
+          },
+          "newer_row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For end: the row that took over, by row id. Null for the others.",
+            "title": "Newer Row Id"
           },
           "reason": {
             "description": "Why, recorded with the revision.",
@@ -25376,7 +25771,7 @@
               }
             ],
             "default": null,
-            "description": "When the source system recorded the quoted part: when a message was posted, an email sent, a comment written or a meeting held. An ISO 8601 time with the offset the source system gave, or a date (`2026-03-04`) for an all-day event. For a file, the date it gives itself, else the date its upload recorded (`authored_at`). Absent for a source with no time of its own.",
+            "description": "When the source system recorded the quoted part: when a message was posted, an email sent, a comment written or a meeting held. An ISO 8601 time with the offset the source system gave, or a date (`2026-03-04`) for an all-day event. For a file, the date it gives itself (`2004` or `2004-03` when it states no more), else the date its upload recorded (`authored_at`). Absent for a source with no time of its own.",
             "title": "Source Recorded At"
           },
           "source_ref": {
@@ -27240,6 +27635,14 @@
             ],
             "default": null,
             "description": "Who and what wrote this revision."
+          },
+          "changes": {
+            "description": "What this revision changed from the one before, in words: rows added, ended, changed, renamed or removed, and sections whose text changed. Empty for the first revision, and for old ones past the size read at once.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changes",
+            "type": "array"
           },
           "compiled_by": {
             "anyOf": [
@@ -32787,6 +33190,13 @@
                     "description": "log, proposals: who accepted it: a person, or auto-approve.",
                     "type": "string"
                   },
+                  "added_from": {
+                    "description": "rows: a day or UTC time.",
+                    "type": "string"
+                  },
+                  "added_to": {
+                    "type": "string"
+                  },
                   "after_card": {
                     "description": "rows: continue a capped card scan after this card.",
                     "type": "string"
@@ -32804,7 +33214,7 @@
                     "type": "string"
                   },
                   "as_of": {
-                    "description": "rows: facts, each card's value per Attribute on this date; connections, the relations in effect that day. Not findings.",
+                    "description": "rows: what was true then (for \"in July\", a day in it): facts, each card's value per Attribute; connections, the relations in effect. Not findings.",
                     "type": "string"
                   },
                   "attribute": {
@@ -32916,6 +33326,13 @@
                       "out",
                       "both"
                     ],
+                    "type": "string"
+                  },
+                  "documented_from": {
+                    "description": "rows: its source's own date.",
+                    "type": "string"
+                  },
+                  "documented_to": {
                     "type": "string"
                   },
                   "end_date": {
@@ -33101,11 +33518,22 @@
                     "type": "object"
                   },
                   "sql": {
-                    "description": "query (where enabled for the organization): one SELECT over every card's rows, parsed and compiled into a spec; the text is never run as SQL. The reply's `query` object holds the spec it compiled to. Send sql or spec, not both; `topic: query` on `help` gives the grammar. one SELECT over every card's rows, parsed into a query (never run as SQL). FROM facts|connections|findings [AS OF 'YYYY-MM-DD'|CURRENT_DATE]; JOIN <table> b ON SAME_CARD(a)|TARGET_CARD(a) (up to 2); WHERE with AND/OR/NOT on entity, entity_type, field (= exact name, LIKE words, ~ meaning), value (=, <>, IN, CONTAINS, >, >=, <, <=, BETWEEN on numbers and dates), when, documented, added (to Beakr), to, connected_to; GROUP BY field|value|entity|entity_type; COUNT(*), COUNT(DISTINCT entity), MIN|MAX|SUM|AVG(value_number|value_amount|value_date); ORDER BY; LIMIT (50, max 200). Example: SELECT value, COUNT(DISTINCT entity) AS cards FROM facts AS OF CURRENT_DATE WHERE entity_type = 'matter' AND field = 'Current status' GROUP BY value ORDER BY cards DESC. help: query has the grammar.",
+                    "description": "query (where enabled for the organization): one SELECT over every card's rows, parsed and compiled into a spec; the text is never run as SQL. The reply's `query` object holds the spec it compiled to. Send sql or spec, not both; `topic: query` on `help` gives the grammar. one SELECT over every card's rows, parsed into a query (never run as SQL). FROM facts|connections|findings [AS OF 'YYYY-MM-DD'|CURRENT_DATE]; JOIN <table> b ON SAME_CARD(a)|TARGET_CARD(a) (up to 2); WHERE with AND/OR/NOT on entity, entity_type, field (= exact name, LIKE words, ~ meaning), value (=, <>, IN, CONTAINS, >, >=, <, <=, BETWEEN on numbers and dates), when, documented ('2004' when the source gives a year only), added (to Beakr; each of the three also IS NULL), state (future|started|ended|undated), current, to, connected_to; GROUP BY field|value|entity|entity_type; COUNT(*), COUNT(DISTINCT entity), MIN|MAX|SUM|AVG(value_number|value_amount|value_date); ORDER BY; LIMIT (50, max 200). Example: SELECT value, COUNT(DISTINCT entity) AS cards FROM facts AS OF CURRENT_DATE WHERE entity_type = 'matter' AND field = 'Current status' GROUP BY value ORDER BY cards DESC. help: query has the grammar.",
                     "type": "string"
                   },
                   "start_date": {
                     "description": "Start date YYYY-MM-DD (for timeline).",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "rows: its When, today; any by default. ended: its stated end is past (replaced values: current_only).",
+                    "enum": [
+                      "future",
+                      "started",
+                      "ended",
+                      "undated",
+                      "any"
+                    ],
                     "type": "string"
                   },
                   "status": {
@@ -35333,7 +35761,7 @@
     },
     "/v1/knowledge/wiki/proposals/{proposal_id}/accept": {
       "post": {
-        "description": "Accept a wiki proposal \u2014 apply the proposed changes.\n\nIn a project that requires a person to accept proposals\n(``GET /v1/knowledge/agent-review``), an API key or token accepting any\nproposal is refused with 403 ``person_review_required`` unless the key holds\nthe ``proposals:accept`` scope. The proposal read says so in\n``needs_person_to_accept``.\n\nAccepting a proposal that is already accepted (by a person, or by the\nfiler's auto-approve) succeeds without applying anything again:\n``already_accepted: true`` with ``reviewed_at``, ``reviewed_by_name`` (the\nperson who accepted it; null when auto-approve did) and ``auto_approved``.\nA dismissed or otherwise closed proposal answers 400 saying so.\n\nA proposal whose citations name a file or connected item the caller cannot\nopen (one only projects they cannot read hold), and the page does not\nalready cite, answers 400 ``citation_source_unresolved``, as for an id that\nnames nothing, and stays pending for someone who can open it.",
+        "description": "Accept a wiki proposal \u2014 apply the proposed changes.\n\nIn a project that requires a person to accept proposals\n(``GET /v1/knowledge/agent-review``), an API key or token accepting any\nproposal is refused with 403 ``person_review_required`` unless the key holds\nthe ``proposals:accept`` scope. The proposal read says so in\n``needs_person_to_accept``.\n\nAccepting a proposal that is already accepted (by a person, or by the\nfiler's auto-approve) succeeds without applying anything again:\n``already_accepted: true`` with ``reviewed_at``, ``reviewed_by_name`` (the\nperson who accepted it; null when auto-approve did) and ``auto_approved``.\nA dismissed or otherwise closed proposal answers 400 saying so.\n\nA proposal whose citations name a file or connected item the caller cannot\nopen (one only projects they cannot read hold), and the page does not\nalready cite, answers 400 ``citation_source_unresolved``, as for an id that\nnames nothing, and stays pending for someone who can open it.\n\nAccepting a new page also returns ``also_added`` when other people or agents\nadded pages to the project in the ten minutes before it: each with its\n``page_id``, ``title`` and ``from`` (who added it). Two may be about one thing.",
         "operationId": "accept_proposal_v1_knowledge_wiki_proposals__proposal_id__accept_post",
         "parameters": [
           {
@@ -35714,7 +36142,7 @@
     },
     "/v1/knowledge/wiki/proposals/{proposal_id}/resolve-cards": {
       "post": {
-        "description": "Settle a contradiction review on every card it lists with one `outcome`: `keep_disputed` (the value the card stated stands; the disputing row is deleted), `adopt_disputing` (the disputing value stands; the row it disputed is deleted) or `both_valid` (both rows stand). A value of another time than the disputing one, or whose date does not say, stays when the field has one of the same time. Each card is changed as the caller's own row edit, pinned to its revision; a card where a value in dispute changed since the review, or that the caller can open but not edit, is skipped and listed in `skipped`. With such a card left, the review stays pending for it (`status: partly_resolved`); with none changed it stays pending as it was (`status: unchanged`); otherwise it is resolved (`status: resolved`). Cards the caller cannot open are not named or counted: when only those are left, the review is resolved and one `skipped` entry says that some of the dispute could not be settled. A review that changed meanwhile answers `409 dispute_changed` and nothing is changed. A review whose `GET .../conflict` lists `choices` (two values Beakr found in rows, often on two cards) takes the `outcome` of one of them, with `end_date` where it says `needs_date`. It is changed on all its cards or on none: `409 choice_not_offered` when the choice cannot be made as the cards are now, `422 end_date_required` or `invalid_end` for the date. Any other flag answers 400. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise).",
+        "description": "Settle a contradiction review on every card it lists with one `outcome`: `keep_disputed` (the value the card stated stands; the disputing row is deleted), `adopt_disputing` (the disputing value stands; the row it disputed is deleted) or `both_valid` (both rows stand). A value of another time than the disputing one, or whose date does not say, stays when the field has one of the same time. Each card is changed as the caller's own row edit, pinned to its revision; a card where a value in dispute changed since the review, or that the caller can open but not edit, is skipped and listed in `skipped`. With such a card left, the review stays pending for it (`status: partly_resolved`); with none changed it stays pending as it was (`status: unchanged`); otherwise it is resolved (`status: resolved`). Cards the caller cannot open are not named or counted: when only those are left, the review is resolved and one `skipped` entry says that some of the dispute could not be settled. A review that changed meanwhile answers `409 dispute_changed` and nothing is changed. A review whose `GET .../conflict` lists `choices` (two values Beakr found in rows, often on two cards, or rows of which a source says one is wrong and not which) takes the `outcome` of one of them, with `end_date` where it says `needs_date`. It is changed on all its cards or on none: `409 choice_not_offered` when the choice cannot be made as the cards are now, `422 wrong_outcome` for an outcome no such review takes, or one that would leave none of several values or has nothing to delete, `422 end_date_required` or `invalid_end` for the date. Any other flag answers 400. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise).",
         "operationId": "resolve_conflict_on_every_card_v1_knowledge_wiki_proposals__proposal_id__resolve_cards_post",
         "parameters": [
           {
@@ -35794,7 +36222,7 @@
     },
     "/v1/knowledge/wiki/proposals/{proposal_id}/resolve-rows": {
       "post": {
-        "description": "Apply one drafted row option (`option_id`) to a flagged card's Facts or Connections table and clear the flag. The option must be one `POST .../resolutions` returned for `expected_revision`; it is decided again by the table's row rules and written as the caller's own row edit, pinned to that revision. A card that changed since answers `409` and nothing is applied: draft the options again. An `option_id` not among the drafts answers 404. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise). A flag that is no longer pending answers 400.",
+        "description": "Apply one drafted row option (`option_id`) to a flagged card's Facts or Connections table and clear the flag. The option must be one `POST .../resolutions` returned for `expected_revision`; it is decided again by the table's row rules and written as the caller's own row edit, pinned to that revision. A card that changed since answers `409` and nothing is applied: draft the options again. An `option_id` not among the drafts answers 404. Where a person must accept proposals, a person, or a key with the `proposals:accept` (reviewer) permission, must apply it (`403 person_review_required` otherwise). A flag that is no longer pending answers 400. The reply's `note` says when Beakr did not record a value as turned down.",
         "operationId": "resolve_conflict_with_rows_v1_knowledge_wiki_proposals__proposal_id__resolve_rows_post",
         "parameters": [
           {
@@ -36596,14 +37024,20 @@
                           "description": "Existing section id to preserve. Omit for new sections -- a readable id is derived from the title.",
                           "type": "string"
                         },
+                        "rows": {
+                          "description": "new only, in place of body, for a card's Facts and Connections: each row an object with the fields of add_fact (attribute, value) or add_connection (relation, to), its own evidence, when, and why with why_evidence.",
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "title": {
                           "description": "Section heading.",
                           "type": "string"
                         }
                       },
                       "required": [
-                        "title",
-                        "body"
+                        "title"
                       ],
                       "type": "object"
                     },
@@ -36672,7 +37106,7 @@
                     "type": "string"
                   },
                   "why": {
-                    "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, when a source or a person says; saved with the row and tied to it. add_why: the reason. The reason alone, without the value; never one you guessed.",
+                    "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, saved with the row and tied to it. add_why: the reason. Only a reason the source or the person gives, without the value: leave it out if none was given. That someone said it, or when, is not a reason.",
                     "type": "string"
                   },
                   "why_evidence": {

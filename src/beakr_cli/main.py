@@ -52,6 +52,7 @@ from beakr_cli.commands import (
     workflows,
 )
 from beakr_cli.commands.kb import app as kb_app
+from beakr_cli.commands.kb import search as kb_search
 from beakr_cli.commands.workspace import app as workspace_app
 from beakr_cli.errors import BeakrGroup
 from beakr_cli.project_ref import project_ref_callback
@@ -61,12 +62,26 @@ internal_app = typer.Typer(
     name="beakr",
     # Maps API errors to stable exit codes: 3 auth, 4 not found, 5 conflict, 6 needs a person.
     cls=BeakrGroup,
-    help=(
-        "CLI for Beakr: sign in, manage projects and members, upload files, read and "
-        "write Knowledge, sync skills, and connect Claude Code and Codex. Every command "
-        "takes --json; exit codes: 0 ok, 1 error, 2 usage, 3 auth, 4 not found, 5 conflict, "
-        "6 needs a person."
-    ),
+    # The first page an agent opens. ROOT CAUSE (agent runs, 2026-12-30): it named no read
+    # command, so 41 of 64 runs guessed `beakr search`, which did not exist, and a third of all
+    # calls read further help pages.
+    help="""Read and write your organization's Knowledge, and manage projects, files and people.
+
+    \b
+    To find                    Command
+    an answer in Knowledge     beakr search "who signs" "renewal date"
+    a search line cut short    beakr kb cat --row 2ea42e2f:9c41d07be2
+    an exact name or id        beakr kb grep "INV-2041"
+    a passage in the files     beakr documents search "renewal terms"
+    a word in the files        beakr documents grep "INV-2041"
+    a file's text              beakr documents read "contract.pdf"
+    a researched answer        beakr research "Why did we renew?"
+
+    Each stays in one project with -P "Project name" (`beakr projects list`).
+
+    Every command takes --json. Exit codes: 0 ok, 1 error, 2 usage, 3 auth, 4 not
+    found, 5 conflict, 6 needs a person.
+    """,
     no_args_is_help=True,
 )
 
@@ -348,6 +363,10 @@ def _update(*, check: bool, force: bool) -> dict[str, object]:
     )
     console.print("Restart Claude Code / Codex so they launch the new MCP server.")
     return {**report, "updated": True, "on_path": now}
+
+
+# The name people and agents try first; `beakr kb search` stays, and is the same function.
+internal_app.command("search")(kb_search)
 
 
 @internal_app.command()
