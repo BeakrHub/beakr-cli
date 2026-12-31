@@ -3656,6 +3656,10 @@
        "newer_wrong",
        "first_right",
        "second_right",
+       "third_right",
+       "fourth_right",
+       "fifth_right",
+       "sixth_right",
        "both_right"
       ],
       "name": "outcome",
@@ -3848,6 +3852,17 @@
       "type": "string"
      },
      {
+      "description": "rows: a day or UTC time.",
+      "name": "added_from",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "name": "added_to",
+      "required": false,
+      "type": "string"
+     },
+     {
       "description": "rows: continue a capped card scan after this card.",
       "name": "after_card",
       "required": false,
@@ -3872,7 +3887,7 @@
       "type": "string"
      },
      {
-      "description": "rows: facts, each card's value per Attribute on this date; connections, the relations in effect that day. Not findings.",
+      "description": "rows: what was true then (for \"in July\", a day in it): facts, each card's value per Attribute; connections, the relations in effect. Not findings.",
       "name": "as_of",
       "required": false,
       "type": "string"
@@ -4021,6 +4036,17 @@
        "both"
       ],
       "name": "direction",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "rows: its source's own date.",
+      "name": "documented_from",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "name": "documented_to",
       "required": false,
       "type": "string"
      },
@@ -4282,7 +4308,7 @@
       "type": "object"
      },
      {
-      "description": "query (where enabled for the organization): one SELECT over every card's rows, parsed and compiled into a spec; the text is never run as SQL. The reply's `query` object holds the spec it compiled to. Send sql or spec, not both; `topic: query` on `help` gives the grammar. one SELECT over every card's rows, parsed into a query (never run as SQL). FROM facts|connections|findings [AS OF 'YYYY-MM-DD'|CURRENT_DATE]; JOIN <table> b ON SAME_CARD(a)|TARGET_CARD(a) (up to 2); WHERE with AND/OR/NOT on entity, entity_type, field (= exact name, LIKE words, ~ meaning), value (=, <>, IN, CONTAINS, >, >=, <, <=, BETWEEN on numbers and dates), when, documented, added (to Beakr), to, connected_to; GROUP BY field|value|entity|entity_type; COUNT(*), COUNT(DISTINCT entity), MIN|MAX|SUM|AVG(value_number|value_amount|value_date); ORDER BY; LIMIT (50, max 200). Example: SELECT value, COUNT(DISTINCT entity) AS cards FROM facts AS OF CURRENT_DATE WHERE entity_type = 'matter' AND field = 'Current status' GROUP BY value ORDER BY cards DESC. help: query has the grammar.",
+      "description": "query (where enabled for the organization): one SELECT over every card's rows, parsed and compiled into a spec; the text is never run as SQL. The reply's `query` object holds the spec it compiled to. Send sql or spec, not both; `topic: query` on `help` gives the grammar. one SELECT over every card's rows, parsed into a query (never run as SQL). FROM facts|connections|findings [AS OF 'YYYY-MM-DD'|CURRENT_DATE]; JOIN <table> b ON SAME_CARD(a)|TARGET_CARD(a) (up to 2); WHERE with AND/OR/NOT on entity, entity_type, field (= exact name, LIKE words, ~ meaning), value (=, <>, IN, CONTAINS, >, >=, <, <=, BETWEEN on numbers and dates), when, documented ('2004' when the source gives a year only), added (to Beakr; each of the three also IS NULL), state (future|started|ended|undated), current, to, connected_to; GROUP BY field|value|entity|entity_type; COUNT(*), COUNT(DISTINCT entity), MIN|MAX|SUM|AVG(value_number|value_amount|value_date); ORDER BY; LIMIT (50, max 200). Example: SELECT value, COUNT(DISTINCT entity) AS cards FROM facts AS OF CURRENT_DATE WHERE entity_type = 'matter' AND field = 'Current status' GROUP BY value ORDER BY cards DESC. help: query has the grammar.",
       "name": "sql",
       "required": false,
       "type": "string"
@@ -4290,6 +4316,19 @@
      {
       "description": "Start date YYYY-MM-DD (for timeline).",
       "name": "start_date",
+      "required": false,
+      "type": "string"
+     },
+     {
+      "description": "rows: its When, today; any by default. ended: its stated end is past (replaced values: current_only).",
+      "enum": [
+       "future",
+       "started",
+       "ended",
+       "undated",
+       "any"
+      ],
+      "name": "state",
       "required": false,
       "type": "string"
      },
@@ -4815,7 +4854,7 @@
       "type": "string"
      },
      {
-      "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, when a source or a person says; saved with the row and tied to it. add_why: the reason. The reason alone, without the value; never one you guessed.",
+      "description": "add_fact / add_connection (and new rows of edit_rows): why it is so, saved with the row and tied to it. add_why: the reason. Only a reason the source or the person gives, without the value: leave it out if none was given. That someone said it, or when, is not a reason.",
       "name": "why",
       "required": false,
       "type": "string"

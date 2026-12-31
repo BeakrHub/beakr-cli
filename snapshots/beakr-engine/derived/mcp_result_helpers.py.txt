@@ -202,6 +202,8 @@ def file_read(data: dict[str, Any]) -> dict[str, Any]:
         # The line documents read leads a Beakr-written file with, said the same here.
         name = file.get("display_path") or file.get("title") or "this file"
         header = f"Written by Beakr: {name}. {data['agent_written_note']}\n\n{header}"
+    if data.get("knowledge_skip_reason") and not start:
+        header += f"\nNothing from this file is in Knowledge: {data['knowledge_skip_reason']}"
     more = bool(data.get("has_more"))
     # No blank stretch where a window past the end has no text.
     body = "\n\n".join([header, *([text] if text or not past_end else []), *hints])

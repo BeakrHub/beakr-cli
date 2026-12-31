@@ -268,6 +268,8 @@ def file_read(data: dict[str, Any]) -> dict[str, Any]:
         # The line documents read leads a Beakr-written file with, said the same here.
         name = file.get("display_path") or file.get("title") or "this file"
         header = f"Written by Beakr: {name}. {data['agent_written_note']}\n\n{header}"
+    if data.get("knowledge_skip_reason") and not start:
+        header += f"\nNothing from this file is in Knowledge: {data['knowledge_skip_reason']}"
     more = bool(data.get("has_more"))
     # No blank stretch where a window past the end has no text.
     body = "\n\n".join([header, *([text] if text or not past_end else []), *hints])
@@ -571,6 +573,8 @@ def public_source(source: dict, *, citation_key: str | None = None) -> dict:
         item["excerpts"] = excerpts
     if isinstance(source.get("cited_passages"), int):
         item["cited_passages"] = source["cited_passages"]
+    if isinstance(source.get("cited_messages"), int):
+        item["cited_messages"] = source["cited_messages"]
     # Every place the read cites in the document, and the name its text uses for
     # it (``kb_read_v2/readable_view.py``): the Sources list prints both.
     places = [str(place) for place in source.get("cited_places") or [] if place]
