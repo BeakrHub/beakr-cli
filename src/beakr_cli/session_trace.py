@@ -332,14 +332,15 @@ class _Usage:
     def _claude(self, record: dict[str, Any]) -> None:
         # One reply is written as a line for each of its blocks, each with the same usage.
         message = _dict(record.get("message"))
-        reply = message.get("id")
-        if record.get("type") != "assistant" or not isinstance(reply, str):
+        reply, model = message.get("id"), message.get("model")
+        if record.get("type") != "assistant" or model == _NO_MODEL or reply in self._replies:
             return
-        if reply in self._replies:
+        if not isinstance(reply, str) or not isinstance(model, str) or not model:
+            self._unknown = True
             return
         self._replies.add(reply)
         used = _dict(message.get("usage"))
-        if message.get("model") != _NO_MODEL and not (
+        if not (
             isinstance(used.get("input_tokens"), int) and isinstance(used.get("output_tokens"), int)
         ):
             self._unknown = True

@@ -239,6 +239,12 @@ def test_a_file_that_gives_no_tokens_is_sent_as_not_recorded_never_as_zero(tmp_p
         session_upload._send_file(Sdk(), "c", file, None)  # type: ignore[arg-type]
     assert len(sent) == 2 and all("usage" not in batch for batch in sent)
 
+    # Tokens, but of which model is not said.
+    not_counted["message"].update(id="m2", usage=_used(1, 2, 3))
+    del not_counted["message"]["model"]
+    _write(claude, [counted, not_counted])
+    assert read_trace(str(claude), "claude-code", SecretRemover({})).files[0].usage is None
+
     # Nothing answered yet: that is known.
     _write(claude, [_turn("user", "Hello?", promptSource="typed")])
     assert read_trace(str(claude), "claude-code", SecretRemover({})).files[0].usage == []
