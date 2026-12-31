@@ -50,6 +50,8 @@ from beakr_cli.transcripts import (
 MAIN = "main"
 #: What Claude Code writes as the model of a message no model wrote.
 _NO_MODEL = "<synthetic>"
+#: What only a model's reply holds in a Codex file, besides its words.
+_CODEX_ANSWERS = ("reasoning", "function_call", "custom_tool_call", "local_shell_call")
 #: The most text one trace may hold (the engine's limit).
 MAX_TRACE_BYTES = 50_000_000
 #: The most files, the session's own and its helpers' (the engine's limit).
@@ -106,8 +108,9 @@ class TraceFile:
     steps: list[dict[str, Any]] = field(default_factory=list)
     removed: int = 0
     left_out: int = 0
-    #: What each model used in the whole file, also in steps left out to make it fit.
-    usage: list[dict[str, Any]] = field(default_factory=list)
+    #: What each model used in the whole file, also in steps left out to make it fit. None: the
+    #: file does not say, which is never sent as zero.
+    usage: list[dict[str, Any]] | None = None
 
     @property
     def helper(self) -> bool:
@@ -299,13 +302,20 @@ def _count(value: Any) -> int:
 
 
 class _Usage:
-    """What each model used, counted from a file's records as they are read."""
+    """What each model used, counted from a file's records as they are read.
+
+    A file that does not give the tokens of its replies gives no usage at all: a part of it would
+    read as the whole. The last reply of a Codex turn that was stopped is told by nothing and is
+    not counted.
+    """
 
     def __init__(self) -> None:
         self._models: dict[str, dict[str, int]] = {}
         self._replies: set[str] = set()
         self._codex_model: str | None = None
         self._codex_total: Any = None
+        self._answered = False
+        self._unknown = False
 
     def _add(self, model: Any, fresh: int, cached: int, output: int) -> None:
         if not isinstance(model, str) or not model or model == _NO_MODEL:
@@ -329,6 +339,11 @@ class _Usage:
             return
         self._replies.add(reply)
         used = _dict(message.get("usage"))
+        if message.get("model") != _NO_MODEL and not (
+            isinstance(used.get("input_tokens"), int) and isinstance(used.get("output_tokens"), int)
+        ):
+            self._unknown = True
+            return
         self._add(
             message.get("model"),
             _count(used.get("input_tokens")) + _count(used.get("cache_creation_input_tokens")),
@@ -340,6 +355,8 @@ class _Usage:
         body = _dict(record.get("payload"))
         if record.get("type") == "turn_context":
             self._codex_model = body.get("model")
+        if body.get("role") == "assistant" or body.get("type") in _CODEX_ANSWERS:
+            self._answered = True
         if body.get("type") != "token_count":
             return
         # Told again when only the limits changed: then the total stays the same.
@@ -348,6 +365,8 @@ class _Usage:
         if not used or total == self._codex_total:
             return
         self._codex_total = total
+        if not self._codex_model:
+            self._unknown = True
         cached = _count(used.get("cached_input_tokens"))
         fresh = max(0, _count(used.get("input_tokens")) - cached)
         self._add(self._codex_model, fresh, cached, _count(used.get("output_tokens")))
@@ -360,7 +379,9 @@ class _Usage:
             count(record)
             yield line, record
 
-    def as_list(self) -> list[dict[str, Any]]:
+    def as_list(self) -> list[dict[str, Any]] | None:
+        if self._unknown or (self._answered and not self._models):
+            return None
         return [{"model": model, **used} for model, used in self._models.items()][:50]
 
 

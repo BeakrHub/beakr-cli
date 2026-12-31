@@ -206,6 +206,44 @@ def test_a_codex_session_counts_each_reply_once_for_the_model_of_its_turn(tmp_pa
     ]
 
 
+def test_a_file_that_gives_no_tokens_is_sent_as_not_recorded_never_as_zero(tmp_path):
+    """Root cause: a reply with no usage was counted as 0 tokens, and Codex with no count as []."""
+    body = {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "Hi"}]}
+    told_nothing = {"type": "event_msg", "payload": {"type": "token_count", "info": None}}
+    codex = _write(
+        tmp_path / "codex/sessions/2026/12/27" / f"rollout-2026-12-27T10-00-00-{ROOT}.jsonl",
+        [
+            {"type": "session_meta", "payload": {"id": ROOT, "originator": "codex-tui"}},
+            {"type": "turn_context", "payload": {"model": "model-large"}},
+            {"type": "response_item", "payload": body},
+            told_nothing,
+        ],
+    )
+    counted, not_counted = _turn("assistant", "One."), _turn("assistant", "Two.")
+    counted["message"].update(id="m1", model="model-large", usage=_used(1, 2, 3))
+    not_counted["message"].update(id="m2", model="model-large")
+    claude = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", [counted, not_counted])
+    sent: list[dict] = []
+
+    class Conversations:
+        def add_trace(self, _conversation, batch):
+            sent.append(batch)
+
+    class Sdk:
+        conversations = Conversations()
+
+    for path, client in ((codex, "codex"), (claude, "claude-code")):
+        (file,) = read_trace(str(path), client, SecretRemover({})).files
+        assert file.usage is None
+        assert file.steps[-1]["model"] == "model-large"  # which model is still known
+        session_upload._send_file(Sdk(), "c", file, None)  # type: ignore[arg-type]
+    assert len(sent) == 2 and all("usage" not in batch for batch in sent)
+
+    # Nothing answered yet: that is known.
+    _write(claude, [_turn("user", "Hello?", promptSource="typed")])
+    assert read_trace(str(claude), "claude-code", SecretRemover({})).files[0].usage == []
+
+
 def test_a_swarm_cut_to_fit_still_counts_all_its_models_used(tmp_path, monkeypatch):
     main = _swarm(tmp_path)
     for path in (main.with_suffix("") / "subagents").glob("*.jsonl"):
