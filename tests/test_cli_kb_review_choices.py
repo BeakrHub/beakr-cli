@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 import respx
 
 from tests.test_cli_kb_review import _invoke, _sent, _tool, authenticated  # noqa: F401
@@ -105,6 +104,25 @@ def test_nothing_is_sent_for_a_review_that_changed_or_an_answer_it_does_not_offe
     none = review.resolve("newer_replaced", version="")
     assert none.exit_code != 0 and "--choices-version is required" in none.output
     assert not sent.called
+
+
+@respx.mock
+def test_any_outcome_the_review_lists_can_be_chosen() -> None:
+    """ROOT CAUSE (30 Dec 2026): a fixed list left a third value out."""
+    review = Review("dated")
+    first = review.conflict["choices"][0]
+    review.conflict["choices"].append({**first, "outcome": "third_right", "needs_date": False})
+    sent = review.serve()
+    result = review.resolve("third_right")
+    assert result.exit_code == 0, result.output
+    assert _sent(sent)["outcome"] == "third_right"
+    _tool(
+        "resolve_review",
+        proposal_id=review.id,
+        outcome="third_right",
+        choices_version=review.version,
+    )
+    assert len(sent.calls) == 2
 
 
 @respx.mock
@@ -210,34 +228,3 @@ def test_an_older_outcome_is_listed_and_sent_with_the_version_shown() -> None:
         choices_version=review.version,
     )
     assert sent.call_count == 2 and _sent(sent) == want
-
-
-@respx.mock
-@pytest.mark.parametrize("through", ["tool", "command"])
-def test_the_third_of_several_values_can_be_the_right_one(through: str) -> None:
-    # ROOT CAUSE (31 Dec 2026): the tool's list of outcomes stopped at second_right.
-    review = Review("dated")
-    choice = {**review.conflict["choices"][0], "outcome": "third_right", "needs_date": False}
-    review.conflict["choices"] = [choice]
-    sent = review.serve()
-    if through == "command":
-        assert review.resolve("third_right").exit_code == 0
-    else:
-        _tool(
-            "resolve_review",
-            proposal_id=review.id,
-            outcome="third_right",
-            choices_version=review.version,
-        )
-    assert _sent(sent) == {"outcome": "third_right", "expected_version": review.version}
-
-
-def test_the_tool_takes_every_outcome_a_review_can_offer() -> None:
-    from typing import get_args, get_type_hints
-
-    from beakr_cli.mcp_server import resolve_review
-    from beakr_cli.review_flags import CHOICES
-    from beakr_cli.review_resolve import OUTCOMES
-
-    literal = get_args(get_type_hints(resolve_review)["outcome"])[0]
-    assert get_args(literal) == (*OUTCOMES, *CHOICES)

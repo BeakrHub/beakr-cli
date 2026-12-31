@@ -57,7 +57,6 @@ from beakr_cli.project_ref import project_ref_callback
 from beakr_cli.prompts import confirm_or_require_yes
 from beakr_cli.proposal_ids import resolve_proposal_id
 from beakr_cli.review_flags import (
-    CHOICES,
     choice_lines,
     decided_text,
     options_text,
@@ -69,6 +68,7 @@ from beakr_cli.review_resolve import (
     PERSON_ONLY_MESSAGE,
     ResolveRefused,
     choice_request,
+    is_choice,
     is_decided,
     option_request,
     outcome_request,
@@ -314,9 +314,7 @@ def review_resolve(
         "--outcome",
         help="For a contradiction between cards' rows, settled on every card it lists: "
         + ", ".join(OUTCOMES)
-        + "; or, where `options` lists choices, one of those: "
-        + ", ".join(CHOICES)
-        + ".",
+        + "; or, where `options` lists choices, any of those.",
     ),
     choices_version: str | None = typer.Option(
         None,
@@ -363,9 +361,7 @@ def review_resolve(
             "Choose exactly one of --option, --edit, --body or --outcome.",
             fix=f"See the options with `beakr kb review options {proposal_id}`.",
         )
-    if outcome is not None and outcome not in (*OUTCOMES, *CHOICES):
-        raise ValidationError(f"--outcome must be one of {', '.join((*OUTCOMES, *CHOICES))}.")
-    by_choice = outcome in CHOICES
+    by_choice = is_choice(outcome)
     if outcome is None and choices_version is not None:
         raise ValidationError(
             "--choices-version goes with --outcome.",
@@ -373,12 +369,13 @@ def review_resolve(
         )
     if not by_choice and end_date is not None:
         raise ValidationError(
-            f"--end-date goes with a choice: {', '.join(CHOICES)}.",
+            "--end-date goes with a choice that `options` lists.",
             fix=f"See what it offers with `beakr kb review options {proposal_id}`.",
         )
     if by_choice and not (choices_version or "").strip():
         raise ValidationError(
-            f"--choices-version is required with {outcome}: the version `options` printed.",
+            f"--choices-version is required with {outcome}: the version `options` printed. "
+            f"A review that lists no choices takes {', '.join(OUTCOMES)}.",
             fix=f"Run `beakr kb review options {proposal_id}`.",
         )
     with get_sdk(timeout=_DRAFT_TIMEOUT) as sdk:
