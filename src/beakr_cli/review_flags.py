@@ -34,7 +34,17 @@ _ANSWER_CHARS = 220
 #: Interview answers listed at most (the newest).
 _ANSWERS_LISTED = 8
 #: The outcomes that answer a review by one of its ``choices``.
-CHOICES = ("newer_replaced", "newer_wrong", "first_right", "second_right", "both_right")
+CHOICES = (
+    "newer_replaced",
+    "newer_wrong",
+    "first_right",
+    "second_right",
+    "third_right",
+    "fourth_right",
+    "fifth_right",
+    "sixth_right",
+    "both_right",
+)
 
 
 def _short(value: Any, width: int) -> str:
@@ -190,18 +200,22 @@ def decided_text(flag: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def outcome_lines(proposal_id: Any, removes: dict[str, list[dict[str, Any]]]) -> list[str]:
+def outcome_lines(
+    proposal_id: Any, removes: dict[str, list[dict[str, Any]]], version: str | None = None
+) -> list[str]:
     """What each outcome of a contradiction between card rows removes, with each value's date.
 
     ``removes`` is outcome -> the values it deletes (``wiki_conflict_told``), each told with its
-    card, since a dispute can be on several; empty for a flag no outcome settles.
+    card, since a dispute can be on several; empty for a flag no outcome settles. ``version`` names
+    the dispute as shown: sent without it, an answer is refused once a row was given another day.
     """
     if not any(removes.values()):
         return []
+    shown = f", choices_version='{version}'" if version else ""
     lines = [
         "",
         f"Or settle it on every card with resolve_review(proposal_id='{proposal_id}', "
-        "outcome='<outcome>'), only after the user chooses:",
+        f"outcome='<outcome>'{shown}), only after the user chooses:",
     ]
     for outcome, values in removes.items():
         named = dict.fromkeys(
@@ -229,6 +243,11 @@ def choice_lines(proposal_id: Any, choices: list[dict[str, Any]], version: str |
     for choice in choices:
         right, other = choice.get("right"), choice.get("other")
         about = f": {right} is right, not {other}" if right and other else ""
+        if choice["outcome"] == "both_right":
+            cards = choice.get("cards") or []
+            kept = [row.get("value") for card in cards for row in card.get("kept") or []]
+            if len(values := list(dict.fromkeys(kept))) > 2:
+                about = f": all of them are right ({', '.join(map(str, values))})"
         lines.append(f"- {choice['outcome']}{about}")
         for card in choice.get("cards") or []:
             for row in card.get("ended") or []:
@@ -290,7 +309,7 @@ def options_text(
     if not options:
         reason = drafted.get("no_draft_reason") or "no options"
         lines.append(f"No drafted options ({reason}). Resolve it with your own section text.")
-        lines.extend(outcome_lines(proposal_id, removes or {}))
+        lines.extend(outcome_lines(proposal_id, removes or {}, conflict.get("choices_version")))
         return "\n".join(lines)
     lines.append("")
     for number, option in enumerate(options, start=1):
@@ -304,7 +323,7 @@ def options_text(
         f"Apply one with resolve_review(proposal_id='{proposal_id}', option_id='<id>', "
         f"expected_revision={revision}), only after the user chooses it."
     )
-    lines.extend(outcome_lines(proposal_id, removes or {}))
+    lines.extend(outcome_lines(proposal_id, removes or {}, conflict.get("choices_version")))
     if answers:
         lines.append(
             "Applying the option an answer points to makes the row or section it leaves cite "

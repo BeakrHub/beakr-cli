@@ -129,14 +129,14 @@ def test_a_server_from_before_choices_is_named_plainly() -> None:
 
 
 @respx.mock
-@pytest.mark.parametrize("more", [("--choices-version", "x"), ("--end-date", "2026-12-07")])
-def test_a_choices_options_are_refused_with_another_outcome(more) -> None:
+def test_an_end_date_is_refused_with_an_outcome_that_ends_nothing() -> None:
     review = Review("dated")
     sent = review.serve()
     result = _invoke(
-        "kb", "review", "resolve", review.id, "--outcome", "both_valid", *more, "--yes"
-    )
-    assert result.exit_code != 0 and "go with a choice" in result.output
+        "kb", "review", "resolve", review.id, "--outcome", "both_valid",
+        "--end-date", "2026-12-07", "--yes",
+    )  # fmt: skip
+    assert result.exit_code != 0 and "goes with a choice" in result.output
     assert not sent.called
 
 
@@ -173,3 +173,71 @@ def test_the_stdio_tool_answers_the_same_way() -> None:
         "expected_version": review.version,
         "end_date": "2026-12-07",
     }
+
+
+def _older_outcomes() -> Review:
+    """A contradiction no choice settles: its outcomes are in ``removed_values``."""
+    review = Review("dated")
+    value = {"page_title": "Dryer 3", "field": "Temperature", "value": "180 C", "when": None}
+    review.conflict |= {"choices": [], "removed_values": {"adopt_disputing": [value]}}
+    review.told["drafted"] |= {"no_draft_reason": "not_draftable", "options": []}
+    return review
+
+
+@respx.mock
+def test_an_older_outcome_is_listed_and_sent_with_the_version_shown() -> None:
+    # ROOT CAUSE (31 Dec 2026): the CLI refused --choices-version with these outcomes and never
+    # listed them, and the API refuses an answer without it once a value has another date.
+    review = _older_outcomes()
+    sent = review.serve()
+    out = _invoke("kb", "review", "options", review.id).stdout
+    assert (
+        f"`beakr kb review resolve {review.id} --outcome <outcome> "
+        f"--choices-version {review.version}`" in out
+    )
+    assert "- adopt_disputing removes Dryer 3, Temperature: 180 C (undated)" in out
+    assert "resolve_review(" not in out
+    assert review.resolve("adopt_disputing").exit_code == 0
+    want = {"outcome": "adopt_disputing", "expected_version": review.version}
+    assert _sent(sent) == want
+
+    listed = _tool("review_options", proposal_id=review.id)
+    assert f"choices_version='{review.version}'" in listed
+    _tool(
+        "resolve_review",
+        proposal_id=review.id,
+        outcome="adopt_disputing",
+        choices_version=review.version,
+    )
+    assert sent.call_count == 2 and _sent(sent) == want
+
+
+@respx.mock
+@pytest.mark.parametrize("through", ["tool", "command"])
+def test_the_third_of_several_values_can_be_the_right_one(through: str) -> None:
+    # ROOT CAUSE (31 Dec 2026): the tool's list of outcomes stopped at second_right.
+    review = Review("dated")
+    choice = {**review.conflict["choices"][0], "outcome": "third_right", "needs_date": False}
+    review.conflict["choices"] = [choice]
+    sent = review.serve()
+    if through == "command":
+        assert review.resolve("third_right").exit_code == 0
+    else:
+        _tool(
+            "resolve_review",
+            proposal_id=review.id,
+            outcome="third_right",
+            choices_version=review.version,
+        )
+    assert _sent(sent) == {"outcome": "third_right", "expected_version": review.version}
+
+
+def test_the_tool_takes_every_outcome_a_review_can_offer() -> None:
+    from typing import get_args, get_type_hints
+
+    from beakr_cli.mcp_server import resolve_review
+    from beakr_cli.review_flags import CHOICES
+    from beakr_cli.review_resolve import OUTCOMES
+
+    literal = get_args(get_type_hints(resolve_review)["outcome"])[0]
+    assert get_args(literal) == (*OUTCOMES, *CHOICES)

@@ -1444,7 +1444,8 @@ async def review_options(proposal_id: str) -> str | dict[str, Any]:
     conflict = await _call_api(lambda sdk: sdk.request("GET", f"{base}/conflict"))
     drafted = await _call_api(lambda sdk: sdk.request("POST", f"{base}/resolutions"))
     flag = await _call_api(lambda sdk: sdk.request("GET", base)) or {}
-    return options_text(conflict or {}, drafted or {}, flag)
+    conflict = conflict or {}
+    return options_text(conflict, drafted or {}, flag, conflict.get("removed_values"))
 
 
 @mcp.tool(**tool_surface.tool_kwargs("resolve_review"))
@@ -1473,6 +1474,10 @@ async def resolve_review(
             "newer_wrong",
             "first_right",
             "second_right",
+            "third_right",
+            "fourth_right",
+            "fifth_right",
+            "sixth_right",
             "both_right",
         ]
         | None,
@@ -1483,10 +1488,7 @@ async def resolve_review(
     ] = None,
     choices_version: Annotated[
         str,
-        Field(
-            description="With an outcome review_options listed under a choices_version: "
-            "that version."
-        ),
+        Field(description="With an outcome: the choices_version review_options printed with it."),
     ] = "",
     end_date: Annotated[
         str,
@@ -1514,6 +1516,7 @@ async def resolve_review(
         checked_choice,
         choice_request,
         option_request,
+        outcome_request,
         page_changed,
         require_revision,
         review_changed,
@@ -1535,7 +1538,7 @@ async def resolve_review(
                 proposal_id, conflict, outcome, choices_version, end_date
             )
         elif how == "outcome":
-            path, body = "/resolve-cards", {"outcome": outcome}
+            path, body = outcome_request(outcome, choices_version)
         else:
             conflict = await _call_api(lambda sdk: sdk.request("GET", f"{base}/conflict")) or {}
             require_revision(proposal_id, conflict, expected_revision)

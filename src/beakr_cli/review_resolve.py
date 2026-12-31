@@ -145,6 +145,17 @@ def review_changed(proposal_id: str, code: str = "dispute_changed") -> ResolveRe
     )
 
 
+def outcome_request(outcome: str | None, version: str | None) -> tuple[str, dict[str, Any]]:
+    """One of ``OUTCOMES``, with the version of the dispute the person was shown when it has one.
+
+    Without it the API refuses the answer once a row was given another day.
+    """
+    body: dict[str, Any] = {"outcome": outcome}
+    if version := (version or "").strip():
+        body["expected_version"] = version
+    return "/resolve-cards", body
+
+
 def choice_request(
     proposal_id: str,
     conflict: dict[str, Any],
