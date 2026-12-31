@@ -1465,20 +1465,11 @@ async def resolve_review(
         ),
     ] = "",
     outcome: Annotated[
-        Literal[
-            "keep_disputed",
-            "adopt_disputing",
-            "both_valid",
-            "newer_replaced",
-            "newer_wrong",
-            "first_right",
-            "second_right",
-            "both_right",
-        ]
-        | None,
+        str | None,
         Field(
             description="Instead of an option, for a contradiction between cards' rows: "
-            "settle it on every card it lists, with an outcome review_options printed."
+            "settle it on every card it lists, with an outcome review_options printed: one of its "
+            "choices, or keep_disputed, adopt_disputing or both_valid where it lists none."
         ),
     ] = None,
     choices_version: Annotated[
@@ -1505,7 +1496,7 @@ async def resolve_review(
 ) -> str | dict[str, Any]:
     """Resolve a review flag the way the user chose, pinned to the revision they chose against."""
     from beakr_cli.mcp_errors import ApiCallError
-    from beakr_cli.review_flags import CHOICES, resolved_text
+    from beakr_cli.review_flags import resolved_text
     from beakr_cli.review_resolve import (
         PERSON_ONLY_FIX,
         PERSON_ONLY_MESSAGE,
@@ -1513,6 +1504,7 @@ async def resolve_review(
         base_path,
         checked_choice,
         choice_request,
+        is_choice,
         option_request,
         page_changed,
         require_revision,
@@ -1529,7 +1521,7 @@ async def resolve_review(
             outcome=outcome,
             expected_revision=expected_revision,
         )
-        if outcome in CHOICES:
+        if is_choice(outcome):
             conflict = await _call_api(lambda sdk: sdk.request("GET", f"{base}/conflict")) or {}
             _, path, body = choice_request(
                 proposal_id, conflict, outcome, choices_version, end_date
