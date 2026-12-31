@@ -357,11 +357,6 @@ Each release lists the public API changes it supports, taken from the API change
 - `beakr mcp`: agents save what is new without asking first. The instructions open with the
   rule, and a Knowledge read (`knowledge_base`, and `context` as markdown) ends with a
   one-line reminder. A lookup or a rewrite saves nothing.
-
-## Unreleased
-
-### Changes
-
 - `beakr conversations upload [session]`: new. Keeps a Claude Code or Codex session's
   whole record in Beakr, private to you: every message, tool call and result, and its
   helper agents'. Run it again and only what is new is sent. Inside an agent session
@@ -369,6 +364,11 @@ Each release lists the public API changes it supports, taken from the API change
   terminal before it sends. `--preview FILE` writes exactly what would be sent. The
   record is saved for you to open and search; it is not added to Knowledge. It needs
   full traces to be turned on for your organization.
+- `beakr conversations upload` and `beakr hooks capture full` also send the model of each
+  step, and for the main agent and each helper what each model used: replies, new input
+  tokens, tokens read from cache and output tokens. A file that does not give the tokens
+  for its replies is sent as not recorded, never as zero. To add this to a session you
+  sent before, upload it again.
 - `beakr hooks capture full`: new. Asks once, for one repository on this machine, and
   from then on the session hooks and `beakr codex` keep its sessions whole, and an
   agent there can run the upload itself. Messages are then not imported or compounded.
