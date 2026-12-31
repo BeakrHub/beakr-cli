@@ -634,6 +634,7 @@ headless.
 step, its tool calls and results, and its helper agents'. It is saved for you alone to
 open and search, and is not added to Knowledge. Run it again and only what is new is
 sent. Inside a Claude Code or Codex session you can leave the session out.
+Each step keeps the model that made it, with the tokens each model used.
 
 The command takes out what looks like a secret, shows what is left and asks you at a
 terminal. Some secrets can be missed (a bare hexadecimal token, or a password that

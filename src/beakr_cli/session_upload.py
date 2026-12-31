@@ -200,6 +200,7 @@ def _send_file(
                 "start": first,
                 "events": file.steps[first:end],
                 "removed": file.removed,
+                **({} if file.usage is None else {"usage": file.usage}),
                 "digest": digest.upto(end),
             },
         )

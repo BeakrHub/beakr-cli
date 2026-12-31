@@ -11,8 +11,9 @@ and what the host added, for the session and for each helper agent it started. R
 
 A user turn is ``person`` only when the host marked it as typed; every other one is ``host``.
 A helper's instructions were written by the agent that started it, so they are ``agent``.
-Records about the host itself (requests to the model, token counts, encrypted reasoning) are
-left out. A step's ``line`` is its line in the file, so the original can be checked.
+Records about the host itself (requests to the model, encrypted reasoning) are left out. What the
+agent wrote, thought or called names its ``model``, and each file says what every model used. A
+step's ``line`` is its line in the file, so the original can be checked.
 
 **A session of any size fits.** Its files are read once to learn every secret and to measure
 them, then again to keep the text at the first of ``_CUTS`` that fits, so a session of gigabytes
@@ -47,6 +48,10 @@ from beakr_cli.transcripts import (
 )
 
 MAIN = "main"
+#: What Claude Code writes as the model of a message no model wrote.
+_NO_MODEL = "<synthetic>"
+#: What only a model's reply holds in a Codex file, besides its words.
+_CODEX_ANSWERS = ("reasoning", "function_call", "custom_tool_call", "local_shell_call")
 #: The most text one trace may hold (the engine's limit).
 MAX_TRACE_BYTES = 50_000_000
 #: The most files, the session's own and its helpers' (the engine's limit).
@@ -103,6 +108,9 @@ class TraceFile:
     steps: list[dict[str, Any]] = field(default_factory=list)
     removed: int = 0
     left_out: int = 0
+    #: What each model used in the whole file, also in steps left out to make it fit. None: the
+    #: file does not say, which is never sent as zero.
+    usage: list[dict[str, Any]] | None = None
 
     @property
     def helper(self) -> bool:
@@ -289,6 +297,95 @@ def _step(kind: str, text: str, line: int, at: Any, **more: Any) -> dict[str, An
     return step
 
 
+def _count(value: Any) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+class _Usage:
+    """What each model used, counted from a file's records as they are read.
+
+    A file that does not give the tokens of its replies gives no usage at all: a part of it would
+    read as the whole. The last reply of a Codex turn that was stopped is told by nothing and is
+    not counted.
+    """
+
+    def __init__(self) -> None:
+        self._models: dict[str, dict[str, int]] = {}
+        self._replies: set[str] = set()
+        self._codex_model: str | None = None
+        self._codex_total: Any = None
+        self._answered = False
+        self._unknown = False
+
+    def _add(self, model: Any, fresh: int, cached: int, output: int) -> None:
+        if not isinstance(model, str) or not model or model == _NO_MODEL:
+            return
+        kept = self._models.setdefault(
+            model[:200],
+            {"replies": 0, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0},
+        )
+        kept["replies"] += 1
+        kept["input_tokens"] += fresh
+        kept["cached_input_tokens"] += cached
+        kept["output_tokens"] += output
+
+    def _claude(self, record: dict[str, Any]) -> None:
+        # One reply is written as a line for each of its blocks, each with the same usage.
+        message = _dict(record.get("message"))
+        reply, model = message.get("id"), message.get("model")
+        if record.get("type") != "assistant" or model == _NO_MODEL or reply in self._replies:
+            return
+        if not isinstance(reply, str) or not isinstance(model, str) or not model:
+            self._unknown = True
+            return
+        self._replies.add(reply)
+        used = _dict(message.get("usage"))
+        if not (
+            isinstance(used.get("input_tokens"), int) and isinstance(used.get("output_tokens"), int)
+        ):
+            self._unknown = True
+            return
+        self._add(
+            message.get("model"),
+            _count(used.get("input_tokens")) + _count(used.get("cache_creation_input_tokens")),
+            _count(used.get("cache_read_input_tokens")),
+            _count(used.get("output_tokens")),
+        )
+
+    def _codex(self, record: dict[str, Any]) -> None:
+        body = _dict(record.get("payload"))
+        if record.get("type") == "turn_context":
+            self._codex_model = body.get("model")
+        if body.get("role") == "assistant" or body.get("type") in _CODEX_ANSWERS:
+            self._answered = True
+        if body.get("type") != "token_count":
+            return
+        # Told again when only the limits changed: then the total stays the same.
+        info = _dict(body.get("info"))
+        total, used = info.get("total_token_usage"), _dict(info.get("last_token_usage"))
+        if not used or total == self._codex_total:
+            return
+        self._codex_total = total
+        if not self._codex_model:
+            self._unknown = True
+        cached = _count(used.get("cached_input_tokens"))
+        fresh = max(0, _count(used.get("input_tokens")) - cached)
+        self._add(self._codex_model, fresh, cached, _count(used.get("output_tokens")))
+
+    def watch(
+        self, records: Iterator[tuple[int, dict[str, Any]]], client: str
+    ) -> Iterator[tuple[int, dict[str, Any]]]:
+        count = self._claude if client == "claude-code" else self._codex
+        for line, record in records:
+            count(record)
+            yield line, record
+
+    def as_list(self) -> list[dict[str, Any]] | None:
+        if self._unknown or (self._answered and not self._models):
+            return None
+        return [{"model": model, **used} for model, used in self._models.items()][:50]
+
+
 def _claude_steps(
     records: Iterator[tuple[int, dict[str, Any]]], helper: bool
 ) -> Iterator[tuple[dict[str, Any], Any]]:
@@ -308,6 +405,7 @@ def _claude_steps(
         message = item.get("message")
         if kind not in ("user", "assistant") or not isinstance(message, dict):
             continue
+        by = message.get("model") if message.get("model") != _NO_MODEL else None
         content = message.get("content")
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
         for block in blocks if isinstance(blocks, list) else []:
@@ -315,7 +413,7 @@ def _claude_steps(
                 continue
             what = block.get("type")
             if what == "text" and kind == "assistant":
-                yield _step("agent", "", line, at), block.get("text")
+                yield _step("agent", "", line, at, model=by), block.get("text")
             elif what == "text":
                 text = str(block.get("text") or "")
                 typed = not item.get("isMeta") and _claude_user_author(item, text) == AUTHOR_HUMAN
@@ -324,9 +422,9 @@ def _claude_steps(
                 else:
                     yield _step("person" if typed else "host", "", line, at), text
             elif what == "thinking" and block.get("thinking"):
-                yield _step("thinking", "", line, at), block["thinking"]
+                yield _step("thinking", "", line, at, model=by), block["thinking"]
             elif what in ("tool_use", "server_tool_use"):
-                named = {"name": block.get("name"), "call_id": block.get("id")}
+                named = {"name": block.get("name"), "call_id": block.get("id"), "model": by}
                 yield _step("tool_call", "", line, at, **named), block.get("input")
             elif isinstance(what, str) and what.endswith("tool_result"):
                 failed = "error" if block.get("is_error") else None
@@ -338,6 +436,7 @@ def _codex_steps(
     records: Iterator[tuple[int, dict[str, Any]]], helper: bool
 ) -> Iterator[tuple[dict[str, Any], Any]]:
     person = False
+    by: Any = None
     seen: set[str] = set()
     for line, item in records:
         at = item.get("timestamp")
@@ -346,11 +445,13 @@ def _codex_steps(
         call = str(body.get("call_id") or body.get("id") or "")
         if item.get("type") == "session_meta":
             person = classify_codex(body.get("originator"), body.get("source")) == HUMAN
+        elif item.get("type") == "turn_context":
+            by = body.get("model")
         elif kind == "message":
             text = _codex_text(body.get("content"))
             role = body.get("role")
             if role == "assistant":
-                yield _step("agent", "", line, at), text
+                yield _step("agent", "", line, at, model=by), text
             elif role == "user" and person and not helper and not _CODEX_TAGGED.match(text):
                 yield _step("person", "", line, at), text
             else:
@@ -360,20 +461,20 @@ def _codex_steps(
             said = _codex_text(body.get("content"))  # never the encrypted part of it
             yield _step("agent", "", line, at, name=body.get("author")), said
         elif kind == "reasoning":
-            yield _step("thinking", "", line, at), _as_text(body.get("summary") or None)
+            yield _step("thinking", "", line, at, model=by), _as_text(body.get("summary") or None)
         elif kind in ("function_call", "custom_tool_call", "local_shell_call"):
             seen.add(call)
             sent = body.get("arguments", body.get("input", body.get("action")))
-            named = {"name": body.get("name") or "shell", "call_id": call}
+            named = {"name": body.get("name") or "shell", "call_id": call, "model": by}
             yield _step("tool_call", "", line, at, **named), sent
         elif kind in ("function_call_output", "custom_tool_call_output"):
             yield _step("tool_result", "", line, at, call_id=call), body.get("output")
         elif kind in ("item_completed", "mcp_tool_call_end"):
-            yield from _codex_item(body, call, seen, line, at)
+            yield from _codex_item(body, call, seen, line, at, by)
 
 
 def _codex_item(
-    body: dict[str, Any], call: str, seen: set[str], line: int, at: Any
+    body: dict[str, Any], call: str, seen: set[str], line: int, at: Any, by: Any
 ) -> Iterator[tuple[dict[str, Any], Any]]:
     """A tool the agent ran from inside another (its code): recorded only as a finished item."""
     item = _dict(body.get("item"))
@@ -402,7 +503,7 @@ def _codex_item(
     if isinstance(result, dict) and isinstance(result.get("content"), list):
         result = result["content"]
     sent = " ".join(map(str, sent)) if what == "CommandExecution" and sent else sent
-    yield _step("tool_call", "", line, at, name=name, call_id=call), sent
+    yield _step("tool_call", "", line, at, name=name, call_id=call, model=by), sent
     yield _step("tool_result", "", line, at, call_id=call), result
 
 
@@ -443,8 +544,11 @@ class _Source:
 
     def _clean(self, secrets: SecretRemover) -> Iterator[tuple[dict[str, Any], Any]]:
         read = _claude_steps if self.client == "claude-code" else _codex_steps
-        for step, raw in read(_records(self.file.path), self.file.helper):
+        usage = _Usage()
+        records = usage.watch(_records(self.file.path), self.client)
+        for step, raw in read(records, self.file.helper):
             yield step, secrets.clean_data(raw)
+        self.file.usage = usage.as_list()
 
     def measure(self, secrets: SecretRemover, hold: bool) -> None:
         """Learn its secrets and how large it is. Held content is not cleaned a second time."""

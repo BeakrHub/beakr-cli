@@ -109,6 +109,163 @@ def test_a_claude_session_keeps_every_step_and_its_helpers(tmp_path):
     assert _kinds(helper) == [("agent", "Read the label."), ("agent", "It says 4 mg.")]
 
 
+def _used(fresh: int, cached: int, output: int) -> dict:
+    return {
+        "input_tokens": fresh,
+        "cache_creation_input_tokens": 5,
+        "cache_read_input_tokens": cached,
+        "output_tokens": output,
+    }
+
+
+def test_each_step_names_its_model_and_a_reply_is_counted_once(tmp_path):
+    """Claude Code writes a reply as a line for each block, every one with the reply's usage."""
+
+    def said(reply: str, model: str, block: dict, usage: dict) -> dict:
+        turn = _turn("assistant", [block])
+        turn["message"].update(id=reply, model=model, usage=usage)
+        return turn
+
+    first, second = _used(10, 900, 40), _used(1, 0, 2)
+    main = _write(
+        tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl",
+        [
+            _turn("user", "Check the dose.", promptSource="typed"),
+            said("m1", "model-large", {"type": "text", "text": "Looking."}, first),
+            said("m1", "model-large", _call("toolu_1", {"command": "check"}), first),
+            _turn("user", [_result("toolu_1", "4 mg")]),
+            said("m2", "model-small", {"type": "text", "text": "4 mg."}, second),
+            said("m3", "<synthetic>", {"type": "text", "text": "Stopped."}, _used(0, 0, 0)),
+        ],
+    )
+    (file,) = read_trace(str(main), "claude-code", SecretRemover({})).files
+    assert [step.get("model") for step in file.steps] == [
+        None,
+        "model-large",
+        "model-large",
+        None,
+        "model-small",
+        None,
+    ]
+    assert file.usage == [
+        {
+            "model": "model-large",
+            "replies": 1,
+            "input_tokens": 15,
+            "cached_input_tokens": 900,
+            "output_tokens": 40,
+        },
+        {
+            "model": "model-small",
+            "replies": 1,
+            "input_tokens": 6,
+            "cached_input_tokens": 0,
+            "output_tokens": 2,
+        },
+    ]
+
+
+def test_a_codex_session_counts_each_reply_once_for_the_model_of_its_turn(tmp_path):
+    """Codex tells the same count again when only its limits changed."""
+
+    def count(total: int, fresh: int, cached: int, output: int) -> dict:
+        last = {"input_tokens": fresh + cached, "cached_input_tokens": cached}
+        info = {
+            "total_token_usage": {"total_tokens": total},
+            "last_token_usage": {**last, "output_tokens": output},
+        }
+        return {"type": "event_msg", "payload": {"type": "token_count", "info": info}}
+
+    def turn(model: str) -> dict:
+        return {"type": "turn_context", "payload": {"model": model}}
+
+    def said(text: str) -> dict:
+        content = [{"type": "output_text", "text": text}]
+        body = {"type": "message", "role": "assistant", "content": content}
+        return {"type": "response_item", "payload": body}
+
+    main = _write(
+        tmp_path / "codex/sessions/2026/12/27" / f"rollout-2026-12-27T10-00-00-{ROOT}.jsonl",
+        [
+            {"type": "session_meta", "payload": {"id": ROOT, "originator": "codex-tui"}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": None}},
+            turn("model-large"),
+            said("Looking."),
+            count(100, 20, 70, 10),
+            count(100, 20, 70, 10),
+            turn("model-small"),
+            said("4 mg."),
+            count(130, 5, 20, 5),
+        ],
+    )
+    (file,) = read_trace(str(main), "codex", SecretRemover({})).files
+    assert [step["model"] for step in file.steps] == ["model-large", "model-small"]
+    assert [tuple(used.values()) for used in file.usage] == [
+        ("model-large", 1, 20, 70, 10),
+        ("model-small", 1, 5, 20, 5),
+    ]
+
+
+def test_a_file_that_gives_no_tokens_is_sent_as_not_recorded_never_as_zero(tmp_path):
+    """Root cause: a reply with no usage was counted as 0 tokens, and Codex with no count as []."""
+    body = {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "Hi"}]}
+    told_nothing = {"type": "event_msg", "payload": {"type": "token_count", "info": None}}
+    codex = _write(
+        tmp_path / "codex/sessions/2026/12/27" / f"rollout-2026-12-27T10-00-00-{ROOT}.jsonl",
+        [
+            {"type": "session_meta", "payload": {"id": ROOT, "originator": "codex-tui"}},
+            {"type": "turn_context", "payload": {"model": "model-large"}},
+            {"type": "response_item", "payload": body},
+            told_nothing,
+        ],
+    )
+    counted, not_counted = _turn("assistant", "One."), _turn("assistant", "Two.")
+    counted["message"].update(id="m1", model="model-large", usage=_used(1, 2, 3))
+    not_counted["message"].update(id="m2", model="model-large")
+    claude = _write(tmp_path / "claude/projects/lab" / f"{SESSION}.jsonl", [counted, not_counted])
+    sent: list[dict] = []
+
+    class Conversations:
+        def add_trace(self, _conversation, batch):
+            sent.append(batch)
+
+    class Sdk:
+        conversations = Conversations()
+
+    for path, client in ((codex, "codex"), (claude, "claude-code")):
+        (file,) = read_trace(str(path), client, SecretRemover({})).files
+        assert file.usage is None
+        assert file.steps[-1]["model"] == "model-large"  # which model is still known
+        session_upload._send_file(Sdk(), "c", file, None)  # type: ignore[arg-type]
+    assert len(sent) == 2 and all("usage" not in batch for batch in sent)
+
+    # Tokens, but of which model is not said.
+    not_counted["message"].update(id="m2", usage=_used(1, 2, 3))
+    del not_counted["message"]["model"]
+    _write(claude, [counted, not_counted])
+    assert read_trace(str(claude), "claude-code", SecretRemover({})).files[0].usage is None
+
+    # Nothing answered yet: that is known.
+    _write(claude, [_turn("user", "Hello?", promptSource="typed")])
+    assert read_trace(str(claude), "claude-code", SecretRemover({})).files[0].usage == []
+
+
+def test_a_swarm_cut_to_fit_still_counts_all_its_models_used(tmp_path, monkeypatch):
+    main = _swarm(tmp_path)
+    for path in (main.with_suffix("") / "subagents").glob("*.jsonl"):
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        for place, record in enumerate(records):
+            if record["type"] == "assistant":
+                record["message"].update(id=f"m{place}", model="model-small", usage=_used(1, 2, 3))
+        _write(path, records)
+    whole = read_trace(str(main), "claude-code", SecretRemover({}))
+    monkeypatch.setattr(session_trace, "MAX_TRACE_BYTES", 6_000)
+    cut = read_trace(str(main), "claude-code", SecretRemover({}))
+    assert cut.left_out > 0
+    assert [file.usage for file in cut.files] == [file.usage for file in whole.files]
+    assert any(file.usage for file in cut.files)
+
+
 def test_what_the_host_adds_about_the_persons_account_is_not_sent(tmp_path):
     """Root cause: Claude Code writes the signed-in person's email into its own context note."""
 
