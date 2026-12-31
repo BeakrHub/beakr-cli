@@ -87,6 +87,12 @@ def with_read_call(record: dict[str, Any], source: dict[str, Any]) -> dict[str, 
     A file's download ``handle`` is the SDK's to forward and is never touched.
     ``tests/test_source_records_sdk_shapes.py`` runs both SDK shapes.
     """
+    messages = source.get("cited_messages")
+    if isinstance(messages, int) and not isinstance(messages, bool):
+        # How many messages of one channel or email thread the record stands for,
+        # which no SDK forwards yet: without it one message's call would read as
+        # the call for all of them.
+        record.setdefault("cited_messages", messages)
     forwarded = record.get("retrieval")
     if forwarded is None:
         call = native_read_call(source.get("retrieval"))

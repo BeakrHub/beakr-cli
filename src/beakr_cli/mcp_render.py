@@ -301,11 +301,19 @@ def sources_block(sources: list[Any], *, mode: str = "full", named_in: str = "")
             continue
         entry = documents.setdefault(
             _document_key(record),
-            {"record": record, "places": [], "excerpt": None, "excerpt_kind": _QUOTE},
+            {
+                "record": record,
+                "places": [],
+                "excerpt": None,
+                "excerpt_kind": _QUOTE,
+                "calls": [],
+                "messages": 0,
+            },
         )
         # A full record carries one passage (``evidence``) and its place; a
         # compact one carries its document's places (``cited_places``) and some
         # of its passages as ``excerpts``, each with its own place.
+        _add_message_call(entry, record)
         location = record.get("location") or {}
         excerpts = [e for e in record.get("excerpts") or [] if isinstance(e, dict)]
         places = [
@@ -411,10 +419,46 @@ def _brief_line(entry: dict[str, Any]) -> str:
     else:
         handle = ""
     tail = f" \u00b7 {handle}" if handle else ""
-    read_call = _read_call(record)
+    read_call = _entry_read_call(entry)
     if read_call:
         tail += f" \u00b7 {read_call}"
     return f"- {_line_label(record)}{head}{tail}".rstrip()
+
+
+#: The arguments by which a call reads one message of a channel or email thread.
+_MESSAGE_ARGUMENTS = ("thread_ts", "latest", "message_id")
+
+
+def _add_message_call(entry: dict[str, Any], record: dict[str, Any]) -> None:
+    """Note the cited message ``record`` opens, and how many it stands for."""
+    if isinstance(record.get("cited_messages"), int):
+        entry["messages"] = max(entry["messages"], record["cited_messages"])
+    retrieval = record.get("retrieval")
+    arguments = retrieval.get("arguments") if isinstance(retrieval, dict) else None
+    if (
+        isinstance(arguments, dict)
+        and any(arguments.get(name) for name in _MESSAGE_ARGUMENTS)
+        and retrieval not in entry["calls"]
+    ):
+        entry["calls"].append(retrieval)
+
+
+def _entry_read_call(entry: dict[str, Any]) -> str:
+    """The call that opens a listed source, and what it leaves out.
+
+    A channel or email thread is one entry, and its call reads one cited
+    message, so an entry that stands for several says how many and where the
+    call for each is.
+    """
+    calls = entry["calls"]
+    call = _read_call({"retrieval": calls[0]} if calls else entry["record"])
+    count = max(entry["messages"], len(calls))
+    if count < 2:
+        return call
+    rest = "knowledge_base command='sources' with the page gives the calls of those it lists"
+    if not calls:
+        return f"{count} messages cited: {rest}"
+    return f"{call} (1 of {count} messages cited; {rest})"
 
 
 def _read_call(record: dict[str, Any]) -> str:
@@ -619,7 +663,7 @@ def _document_lines(entry: dict[str, Any]) -> list[str]:
         where.append(f"{passages} passages cited")
     if record.get("source_ref"):
         where.append(f"source_ref {record['source_ref']}")
-    read_call = _read_call(record)
+    read_call = _entry_read_call(entry)
     if read_call:
         where.append(read_call)
     separator = " \u00b7 "

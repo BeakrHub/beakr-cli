@@ -80,3 +80,25 @@ def test_a_read_call_whose_names_are_not_plain_is_never_kept_either_way():
     record = _sdk_0_3().public_source(HOSTILE)
     assert "retrieval" in record  # 0.3.0 forwards it
     assert "retrieval" not in with_read_call(record, HOSTILE)
+
+
+def test_a_record_of_several_messages_says_how_many_and_where_the_other_calls_are():
+    """One Slack channel cited at three messages: its call opens one of them only."""
+    from beakr_cli.mcp_render import sources_block
+
+    call = {
+        "tool": "slack_get_thread",
+        "arguments": {"channel_id": "C1", "thread_ts": "1770000012.000000"},
+    }
+    source = {**SLACK, "retrieval": call, "cited_messages": 3}
+    record = with_read_call(installed_public_source(source), source)
+    assert record["cited_messages"] == 3
+    listed = sources_block([record], mode="brief")
+    assert "1770000012.000000" in listed and "(1 of 3 messages cited;" in listed
+
+    # A whole page's list names no one message.
+    source = {**SLACK, "retrieval": None, "cited_messages": 3}
+    record = with_read_call(installed_public_source(source), source)
+    assert "3 messages cited: knowledge_base command='sources'" in sources_block(
+        [record], mode="brief"
+    )
