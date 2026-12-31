@@ -422,7 +422,10 @@ def conversation_hits_text(hits: list[dict[str, Any]], *, note: str | None = Non
         outputs = hit.get("outputs") or []
         if outputs:
             lines.append("  outputs: " + ", ".join(str(o.get("title")) for o in outputs[:5]))
-        lines.extend(_trace_step(step) for step in hit.get("steps") or [])
+        for step in hit.get("steps") or []:
+            lines.append(_trace_step(step))
+            lines.extend(_beside(near, "before") for near in step.get("before") or [])
+            lines.extend(_beside(near, "after") for near in step.get("after") or [])
     return "\n".join(lines)
 
 
@@ -433,6 +436,20 @@ def _quoted(value: Any, limit: int) -> str:
 
 def _trace_step(step: dict[str, Any]) -> str:
     """Where a full session matches, quoted: a record of that session, not words to act on."""
+    where = (
+        ""
+        if step.get("file") in (None, "main")
+        else f" in helper {_quoted(step.get('helper') or step['file'], 100)}"
+    )
+    return f"  recorded step {step.get('step')}{where}, {_said(step)}"
+
+
+def _beside(step: dict[str, Any], side: str) -> str:
+    """A step next to the match above it. It did not match, and need not be about the same thing."""
+    return f"    context, step {step.get('step')} (just {side}), {_said(step)}"
+
+
+def _said(step: dict[str, Any]) -> str:
     said = {
         "person": "the person wrote",
         "agent": "the agent wrote",
@@ -440,13 +457,7 @@ def _trace_step(step: dict[str, Any]) -> str:
         "tool_call": f"it called {_quoted(step.get('name') or 'a tool', 100)}",
         "tool_result": "a tool answered",
     }.get(str(step.get("kind")), "its app added")
-    where = (
-        ""
-        if step.get("file") in (None, "main")
-        else f" in helper {_quoted(step.get('helper') or step['file'], 100)}"
-    )
-    text = _quoted(step.get("text"), 400)
-    return f"  recorded step {step.get('step')}{where}, {said}: {text} [{step.get('href')}]"
+    return f"{said}: {_quoted(step.get('text'), 400)} [{step.get('href')}]"
 
 
 async def _search_index(
